@@ -1,0 +1,870 @@
+<script setup lang="ts">
+import { computed, onMounted, onBeforeUnmount, ref, nextTick } from 'vue'
+import Icon from './Icon.vue'
+import Field from './Field.vue'
+import {
+  type MapData,
+  type State,
+  type Draft,
+  type Point,
+  type Site,
+  type Building,
+  type Peer,
+  colors,
+  clock,
+  duration,
+  dist,
+  point,
+  occupied,
+  sum,
+  emptyMine,
+  hint,
+  phase,
+  phases,
+  direction,
+} from './game'
+const props = defineProps<{
+  v: State
+  map: MapData
+  live: boolean
+  send: (cmd: Record<string, unknown>) => Promise<boolean>
+  flash: (s: string) => void
+}>()
+const me = computed(() => props.v.Me),
+  openMine = computed(() => emptyMine(props.v))
+const incoming = computed(() => props.v.Peers.find((a) => a.Incoming))
+const rest = (s: number) => duration(s / props.v.Speed)
+const field = ref<InstanceType<typeof Field>>()
+const title: Record<string, string> = {
+  build: '建造',
+  upgrade: '升级',
+  research: '科研',
+  army: '部队',
+  explore: '探索',
+  auto: '托管',
+  logs: '战报',
+  roster: '四方势力',
+  glance: '速览',
+  more: '更多',
+  jobs: '队列',
+  base: '基地管理',
+  site: '野外行动',
+  info: '指挥官',
+  battle: '编队出征',
+  enemy: '前线侦察',
+  beacon: '中央信标',
+}
+const nav = ['build', 'upgrade', 'research', 'army', 'explore', 'auto', 'logs'],
+  smallNav = ['build', 'jobs', 'auto', 'more']
+const construction: Record<string, string> = {
+  mine: '每小时 +8 金属',
+  wall: '拖动连建',
+  gate: '己方通行',
+  tower: '保护附近据点',
+  radar: '侦察周边',
+  repair: '缩短全军维修时间',
+  barracks: '训练速度 +10%，总加速上限 40%',
+  outpost: '在野外扩张领地',
+}
+const lanes = ['升级', '科研', '训练'],
+  icons = ['upgrade', 'research', 'army'],
+  policies = ['均衡', '经济', '军事']
+const slot = (lane: number, index: number) => (lane === 2 ? props.v.Train[index] : props.v.Quotes[index])
+const lane = ref(0),
+  tab = ref(''),
+  panel = ref<HTMLElement>()
+const selected = ref(0),
+  owner = ref(0),
+  siteID = ref(0),
+  draft = ref<Draft | null>(null),
+  marker = ref<Point | null>(null)
+const selectedBuilding = computed(() =>
+  (owner.value === me.value.ID ? me.value.Buildings : props.v.Peers[owner.value].Buildings)?.find(
+    (b) => b.ID === selected.value,
+  ),
+)
+const site = computed(() => props.v.Sites.find((s) => s.ID === siteID.value))
+const focusMode = ref(false),
+  tiny = ref(false),
+  glance = computed(() => focusMode.value || tiny.value)
+const scaleWindow = () => {
+  tiny.value = innerWidth < 320 || innerHeight < 280
+}
+const callsign = ref(''),
+  reserve = ref(300),
+  policy = ref(0),
+  goal = ref<number[]>([]),
+  squad = ref<number[]>([])
+const cost = computed(() => {
+  const d = draft.value
+  return !d || d.id ? 0 : props.map.Catalog[d.kind].Price * (d.at && d.to ? 1 + dist(d.at, d.to) : 1)
+})
+const outgoing = computed(() =>
+  Math.floor(
+    (squad.value.reduce((n, v, i) => n + v * props.map.Strength[i], 0) *
+      (100 + (me.value.Lv[4] - 1) * 4 + (me.value.Lv[5] - 1) * 3 + (me.value.Special === 2 ? 6 : 0))) /
+      100,
+  ),
+)
+const pvp = computed(() => !site.value || site.value.Owner !== -1)
+function close() {
+  tab.value = ''
+  draft.value = null
+  marker.value = null
+}
+function centerOn(target: 'home' | 'locate') {
+  close()
+  field.value?.[target]()
+}
+function show(page: string) {
+  close()
+  if (['upgrade', 'research', 'army', 'jobs'].includes(page)) {
+    lane.value = Math.max(0, icons.indexOf(page))
+    page = 'jobs'
+  }
+  if (page === 'auto') {
+    reserve.value = me.value.Reserve
+    policy.value = me.value.Focus
+    goal.value = [...me.value.TrainGoal]
+  }
+  if (page === 'info') callsign.value = me.value.Name
+  tab.value = page
+  nextTick(() => {
+    if (panel.value) panel.value.scrollTop = 0
+  })
+}
+function startBuild(kind: string, b?: Building) {
+  close()
+  const at = b ? point(b.X, b.Y) : kind === 'mine' ? openMine.value : null
+  if (kind === 'mine' && !at) {
+    props.flash('两片矿脉均已开采')
+    return
+  }
+  if (at) field.value?.focusAt(me.value.Home)
+  draft.value = { kind, id: b?.ID || 0, dir: b?.Dir || 0, at: at || null, to: at || null }
+}
+function place(a: Point, b: Point) {
+  const d = draft.value!
+  if (d.kind === 'mine') {
+    const v = me.value.Veins.find((v) => occupied(a, v, 2))
+    if (v) a = b = v
+  }
+  d.at = a
+  d.to = b
+}
+async function confirm() {
+  const d = draft.value
+  if (!d?.at) return
+  if (
+    await props.send({
+      Kind: d.id ? 'relocate' : 'build',
+      Item: d.kind,
+      ID: d.id,
+      At: d.at,
+      To: d.to,
+      Dir: d.dir,
+    })
+  )
+    close()
+}
+function details(b: Building, o = me.value.ID) {
+  owner.value = o
+  selected.value = b.ID
+  show(o === me.value.ID ? 'base' : 'enemy')
+  marker.value = point(b.X, b.Y)
+}
+function inspect(s: Site) {
+  siteID.value = s.ID
+  show('site')
+  marker.value = point(s.X, s.Y)
+}
+function tap(a: Point) {
+  close()
+  const self = me.value
+  const here = (b: Building) => occupied(a, b, props.map.Catalog[b.Kind].Size)
+  const b = self.Buildings.find(here)
+  if (b) return details(b)
+  for (const peer of props.v.Peers) {
+    const other = peer.Buildings?.find(here)
+    if (other) return details(other, peer.ID)
+  }
+  if (openMine.value && occupied(a, openMine.value, 2)) return startBuild('mine')
+  const target = props.v.Sites.find((s) => !dist(s, a) || (s.X === a.X && s.Y === a.Y + 1))
+  if (target) return inspect(target)
+  if (!dist(self.Mech, a)) {
+    show('explore')
+    return
+  }
+  props.send({ Kind: 'move', At: a })
+}
+async function doClose(action: Record<string, unknown>) {
+  if (await props.send(action)) close()
+}
+function depart() {
+  if (tab.value === 'enemy') siteID.value = 0
+  squad.value = [0, 0, 0, 0, 0]
+  for (let n = 1; n <= 12; n++)
+    for (let i = 0; i < 5 && sum(squad.value) < 12; i++) if (n <= me.value.Troops[i]) squad.value[i]++
+  show('battle')
+}
+function visit(s: Site) {
+  field.value?.focusAt(s)
+  inspect(s)
+}
+function returnHome() {
+  const b = me.value.Buildings.find((b) => b.Kind === 'hq')!
+  const delta = [
+    [1, 3],
+    [-1, 1],
+    [1, -1],
+    [3, 1],
+  ][b.Dir]
+  moveTo(point(b.X + delta[0], b.Y + delta[1]))
+}
+function moveTo(a: Point) {
+  close()
+  field.value?.locate()
+  props.send({ Kind: 'explore', At: a })
+}
+function scout(p: Peer) {
+  if (p.ID === me.value.ID) {
+    close()
+    field.value?.home()
+    return
+  }
+  moveTo(point(p.Home.X, p.Home.Y + (p.Home.Y > 40 ? -6 : 6)))
+}
+function switchGlance() {
+  close()
+  focusMode.value = !focusMode.value
+}
+const nextSite = computed(() => props.v.Sites.find((s) => s.Kind === 'ruin' && !s.Inspected[me.value.ID]))
+const objective = computed(() =>
+  openMine.value
+    ? '建造第二座采矿站'
+    : nextSite.value
+      ? '探索' + nextSite.value.Name
+      : props.v.Land === 0
+        ? '占领远望哨塔'
+        : '查看中央信标',
+)
+function guide() {
+  if (openMine.value) startBuild('mine')
+  else if (nextSite.value) visit(nextSite.value)
+  else if (!props.v.Land) show('explore')
+  else show('roster')
+}
+function adjust(i: number, delta: number) {
+  const isAuto = tab.value === 'auto',
+    a = isAuto ? goal.value : squad.value
+  if (delta > 0 && (sum(a) >= (isAuto ? props.v.Capacity : 12) || (!isAuto && a[i] >= me.value.Troops[i])))
+    return
+  a[i] = Math.max(0, a[i] + delta)
+}
+let lastKey = 0
+function key(e: KeyboardEvent) {
+  if (e.key === 'Escape') {
+    close()
+    return
+  }
+  if ((e.target as HTMLElement)?.tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey || glance.value)
+    return
+  const key = e.key.toLowerCase()
+  if (draft.value) {
+    if (key === 'r') draft.value.dir = (draft.value.dir + 1) % 4
+    if (key === 'enter' && (e.target as HTMLElement).tagName !== 'BUTTON') confirm()
+    return
+  }
+  if (tab.value) return
+  if (key === 'h') field.value?.home()
+  if (key === 'b') show('build')
+  if (key === ' ') {
+    e.preventDefault()
+    field.value?.locate()
+  }
+  const i = ['s', 'a', 'd', 'w', 'arrowdown', 'arrowleft', 'arrowright', 'arrowup'].indexOf(key)
+  if (i >= 0) {
+    e.preventDefault()
+    if (performance.now() - lastKey > 120) {
+      lastKey = performance.now()
+      field.value?.locate()
+      props.send({ Kind: 'step', Dir: i % 4 })
+    }
+  }
+}
+onMounted(() => {
+  scaleWindow()
+  window.addEventListener('resize', scaleWindow)
+  window.addEventListener('keydown', key)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', scaleWindow)
+  window.removeEventListener('keydown', key)
+})
+scaleWindow()
+</script>
+<template>
+  <main :class="{ compact: glance, placing: !!draft }" :data-seat="me.ID">
+    <header>
+      <button class="brand" @click="show('info')" title="指挥官与操作说明">
+        <Icon name="mech" :size="47" /><b>星野<span>前哨</span></b>
+      </button>
+      <button class="metal" @click="show('info')" title="库存上限 24,000">
+        <Icon name="metal" :size="29" /><strong>{{ me.Metal.toLocaleString('en-US') }}</strong
+        ><em>+{{ v.Rate }}/时</em>
+      </button>
+      <button class="stat energy" @click="show('explore')" title="行动点，每 4 小时恢复 1 点">
+        <Icon name="energy" /><b>{{ me.AP }}<small>/6</small></b>
+      </button>
+      <button class="stat" @click="show('army')" title="部队与兵位">
+        <Icon name="army" /><b
+          >{{ v.Population }}<small>/{{ v.Capacity }}</small></b
+        >
+      </button>
+      <div class="grow"></div>
+      <span class="offline" v-if="!live">重连中</span>
+      <button v-else class="autoTop" @click="show('auto')">
+        <i class="dot" :class="{ off: !me.Auto.some(Boolean) }"></i
+        >{{ me.Auto.some(Boolean) ? policies[me.Focus] + '托管' : '手动' }}
+      </button>
+      <button class="peers" @click="show('roster')">
+        <Icon name="roster" :size="24" />{{ v.Peers.filter((p) => p.Online).length }}/4
+      </button>
+      <button class="quick" :disabled="tiny" @click="switchGlance">
+        <Icon name="glance" :size="19" />{{ glance ? (tiny ? '速览' : '地图') : '速览' }}
+      </button>
+      <button class="help" aria-label="帮助" @click="show('info')">?</button>
+    </header>
+    <template v-if="!glance">
+      <section class="world">
+        <Field
+          ref="field"
+          :v="v"
+          :map="map"
+          :draft="draft"
+          :focus="marker"
+          @tap="tap"
+          @place="place"
+          @cancel="close"
+        />
+        <div class="hud" v-if="!draft">
+          <button class="time" @click="show('info')">
+            <Icon :name="phase(v.Time) === 3 ? 'moon' : 'sun'" :size="22" />{{ phases[phase(v.Time)] }}
+            <span>第 {{ 1 + Math.floor(v.Time / 86400) }} 天</span><b>世界 Lv.{{ v.Level }}</b>
+          </button>
+          <button class="objective" @click="guide">
+            <span class="objectiveMark">!</span><span><small>开拓任务</small>{{ objective }}</span
+            ><strong>›</strong>
+          </button>
+        </div>
+        <div class="alerts" v-if="!draft">
+          <button v-if="incoming" class="danger" @click="show('logs')">
+            {{ incoming.Name }} 来袭 · {{ rest(incoming.Incoming!.End - v.War) }}
+          </button>
+          <button v-if="me.March" @click="show('army')">
+            部队{{ v.War < me.March.Arrive ? '行军' : '交战' }}中 · {{ rest(me.March.End - v.War) }}
+          </button>
+          <button v-if="me.Route?.length" @click="send({ Kind: 'stop' })">
+            停止移动 · {{ me.Route.length }} 格
+          </button>
+        </div>
+        <div v-if="draft" class="placementHint">
+          {{ draft.id ? '搬迁' : '建造' }}{{ map.Catalog[draft.kind].Name }} ·
+          {{
+            draft.at
+              ? '朝' + direction[draft.dir] + '  ' + draft.at.X + ', ' + draft.at.Y
+              : draft.kind === 'wall'
+                ? '按住拖动连建'
+                : '点击地图选址'
+          }}
+          <span>{{ cost ? cost + ' 金属' : '免费' }}</span>
+        </div>
+        <div class="hints" v-else><span>点击移动</span><span>拖动地图</span><span>滚轮缩放</span></div>
+      </section>
+      <nav v-if="draft" class="placement">
+        <button @click="close">取消</button>
+        <button @click="draft.dir = (draft.dir + 1) % 4">↻ 旋转</button>
+        <button class="primary" :disabled="!draft.at" @click="confirm">
+          {{ draft.id ? '确认搬迁' : '确认建造' }}
+        </button>
+      </nav>
+      <nav v-else>
+        <button class="pilot" @click="show('info')">
+          <Icon name="hq" :size="52" /><span
+            >{{ me.Name }}<small>基地 Lv.{{ me.Lv[0] }}</small></span
+          >
+        </button>
+        <div class="dock full">
+          <button
+            v-for="id in nav"
+            :key="id"
+            :class="{ active: tab === id || (tab === 'jobs' && id === icons[lane]) }"
+            @click="show(id)"
+          >
+            <Icon :name="id" :size="30" />{{ title[id] }}<i v-if="id === 'logs' && incoming" class="dot"></i>
+          </button>
+        </div>
+        <div class="dock narrow">
+          <button v-for="id in smallNav" :key="id" @click="show(id)">
+            <Icon :name="id === 'jobs' ? 'upgrade' : id" :size="21" />{{ title[id] }}
+          </button>
+        </div>
+        <button class="speed" @click="show('info')">
+          <strong>×{{ v.Speed }}</strong
+          ><small>世界速度</small>
+        </button>
+      </nav>
+    </template>
+    <div class="overview" v-else>
+      <button class="task" v-for="(job, i) in me.Jobs" :key="i" @click="show(icons[i])">
+        <Icon :name="icons[i]" :size="20" /><span>{{ lanes[i] }}</span>
+        <b>{{ job ? slot(i, job.Index).Name : me.Queues[i]?.length ? '等待条件' : '空闲' }}</b>
+        <small>{{ job ? rest(job.End - v.Time) : me.Auto[i] ? '托管中' : '手动' }}</small>
+      </button>
+      <button class="last" @click="show('logs')">
+        {{
+          incoming
+            ? '⚠ ' + incoming.Name + ' 正在进攻'
+            : me.March
+              ? '部队出征中 · ' + rest(me.March.End - v.War)
+              : me.Logs[0].Text
+        }}
+      </button>
+    </div>
+    <div class="shade" v-if="tab" @click.self="close">
+      <aside @contextmenu.prevent="close">
+        <div class="bar">
+          <h2>{{ title[tab] }}</h2>
+          <button aria-label="关闭" @click="close">×</button>
+        </div>
+        <div class="content" ref="panel">
+          <template v-if="tab === 'more'">
+            <div class="menu">
+              <button
+                v-for="id in ['explore', 'army', 'research', 'logs', 'roster', 'info']"
+                @click="show(id)"
+                :key="id"
+              >
+                <Icon :name="id === 'info' ? 'mech' : id" />{{ title[id] }}
+              </button>
+            </div>
+            <button
+              class="row"
+              @click="centerOn('home')"
+            >
+              返回基地</button
+            ><button
+              class="row"
+              @click="centerOn('locate')"
+            >
+              定位机甲
+            </button>
+          </template>
+          <template v-if="tab === 'build'">
+            <p>选择建筑后在地图上选址。拖动可以连续建墙。</p>
+            <button
+              v-for="id in Object.keys(construction)"
+              :key="id"
+              class="row"
+              :disabled="id === 'mine' && !openMine"
+              @click="startBuild(id)"
+            >
+              <Icon :name="id" :size="40" /><span
+                >{{ map.Catalog[id].Name }}<small>{{ construction[id] }}</small></span
+              >
+              <em>{{ id === 'mine' ? (openMine ? '免费' : '已建满') : map.Catalog[id].Price + ' 金属' }}</em>
+            </button>
+          </template>
+          <template v-else-if="tab === 'base' || tab === 'enemy'">
+            <template v-if="selectedBuilding">
+              <div class="row">
+                <Icon :name="selectedBuilding.Kind" :size="56" /><span
+                  >{{ map.Catalog[selectedBuilding.Kind].Name
+                  }}<small
+                    >{{ v.Peers[owner].Name }} · {{ selectedBuilding.X }}, {{ selectedBuilding.Y }} · 朝{{
+                      direction[selectedBuilding.Dir]
+                    }}</small
+                  ></span
+                >
+              </div>
+              <p>{{ hint[selectedBuilding.Kind] }}</p>
+              <template v-if="tab === 'base'">
+                <button
+                  class="row"
+                  v-if="selectedBuilding.Kind === 'outpost' && me.Blueprint?.length"
+                  @click="doClose({ Kind: 'rebuild', ID: selected })"
+                >
+                  复建失地蓝图 · {{ me.Blueprint.reduce((n, b) => n + map.Catalog[b.Kind].Price, 0) }} 金属
+                </button>
+                <div v-if="selectedBuilding.Kind === 'hq'" class="segments">
+                  <button @click="show('upgrade')"><Icon name="upgrade" />升级建筑</button>
+                  <button @click="show('research')"><Icon name="research" />科研</button>
+                </div>
+                <button v-else-if="selectedBuilding.Kind === 'mine'" class="primary" @click="show('upgrade')">
+                  升级建筑
+                </button>
+                <button v-else-if="selectedBuilding.Kind === 'barracks'" class="primary" @click="show('army')">
+                  训练部队
+                </button>
+                <button
+                  v-if="selectedBuilding.Kind !== 'outpost'"
+                  class="row"
+                  @click="startBuild(selectedBuilding.Kind, selectedBuilding)"
+                >
+                  搬迁或旋转
+                </button>
+                <button
+                  v-if="['gate', 'wall'].includes(selectedBuilding.Kind)"
+                  class="row"
+                  @click="doClose({ Kind: 'convert', ID: selected })"
+                >
+                  改为{{ selectedBuilding.Kind === 'wall' ? '大门' : '围墙' }}
+                </button>
+                <button
+                  v-if="
+                    selectedBuilding.Kind !== 'hq' &&
+                    (selectedBuilding.Kind !== 'mine' || !openMine) &&
+                    (selectedBuilding.Kind !== 'barracks' ||
+                      me.Buildings.filter((b) => b.Kind === 'barracks').length > 1)
+                  "
+                  class="row danger"
+                  @click="doClose({ Kind: 'remove', ID: selected })"
+                >
+                  拆除 · 返还 {{ Math.floor(selectedBuilding.Paid / 2) }} 金属
+                </button>
+              </template>
+              <button v-else-if="selectedBuilding.Kind === 'outpost'" class="primary" @click="depart">
+                进攻前哨站
+              </button>
+              <p v-else>家园受保护，只能争夺野外前哨站与哨塔。</p>
+            </template>
+            <p v-else>目标已离开视野。</p>
+          </template>
+          <template v-else-if="tab === 'jobs'">
+            <div class="segments">
+              <button v-for="(name, i) in lanes" :key="name" :class="{ on: lane === i }" @click="lane = i">
+                {{ name }}
+              </button>
+            </div>
+            <div class="progress">
+              <template v-if="me.Jobs[lane]">
+                <b>{{ slot(lane, me.Jobs[lane]!.Index).Name }}</b> · 还需
+                {{ rest(me.Jobs[lane]!.End - v.Time) }}
+                <progress
+                  :max="me.Jobs[lane]!.End - me.Jobs[lane]!.Start"
+                  :value="v.Time - me.Jobs[lane]!.Start"
+                ></progress>
+              </template>
+              <template v-else
+                >{{
+                  me.Queues[lane]?.length
+                    ? slot(lane, me.Queues[lane]![0]).Reason || '等待金属入库'
+                    : '当前队列空闲'
+                }}
+                · {{ me.Auto[lane] ? '托管开启' : '手动安排' }}</template
+              >
+            </div>
+            <button
+              v-for="(idx, j) in me.Queues[lane]"
+              :key="j"
+              class="row"
+              @click="send({ Kind: 'cancel', Lane: lane, Index: j })"
+            >
+              等待 {{ j + 1 }} · {{ slot(lane, idx).Name }}<em>取消</em>
+            </button>
+            <div v-if="lane === 2">
+              <p>兵位 {{ v.Population }} / {{ v.Capacity }} · 每支出征队伍最多 12 台</p>
+              <div class="box" v-if="me.March">
+                <b
+                  >{{ v.War < me.March.Arrive ? '正在行军' : '交战中' }} · 还需
+                  {{ rest(me.March.End - v.War) }}</b
+                >
+                <p>战力 {{ me.March.Power }}，预估守军 {{ me.March.Resist }}</p>
+                <button v-if="v.War < me.March.Arrive" class="row" @click="send({ Kind: 'recall' })">
+                  撤回部队 · 不退行动点
+                </button>
+              </div>
+            </div>
+            <template v-for="i in lane === 0 ? [0, 1, 2] : lane === 1 ? [3, 4, 5] : [0, 1, 2, 3, 4]" :key="i">
+              <button
+                class="row"
+                @click="send({ Kind: 'enqueue', Lane: lane, Index: i })"
+                :disabled="
+                  (lane < 2 &&
+                    (me.Lv[i] >= v.Level || me.Jobs[lane]?.Index === i || me.Queues[lane]?.includes(i))) ||
+                  (lane === 2 && v.Population >= v.Capacity)
+                "
+              >
+                <span
+                  >{{ slot(lane, i).Name }} {{ lane === 2 ? '× ' + me.Troops[i] : 'Lv.' + me.Lv[i] }}
+                  <small v-if="lane === 2 && me.Repairing[i]"
+                    >{{ me.Repairing[i] }} 台维修中 · {{ rest(me.Repaired[i] - v.Time) }}</small
+                  >
+                  <small v-else>{{
+                    slot(lane, i).Reason || slot(lane, i).Cost + ' 金属 · ' + rest(slot(lane, i).Duration)
+                  }}</small> </span
+                ><em>{{
+                  lane === 2
+                    ? '训练'
+                    : me.Lv[i] >= v.Level
+                      ? '已满'
+                      : me.Jobs[lane]?.Index === i
+                        ? '进行中'
+                        : me.Queues[lane]?.includes(i)
+                          ? '已排队'
+                          : '安排'
+                }}</em>
+              </button>
+            </template>
+            <button v-if="lane === 2" class="primary" @click="show('explore')">前往探索与出征</button>
+            <template v-if="lane === 1">
+              <h3>阵营专精</h3>
+              <button
+                class="row"
+                v-for="(name, i) in ['开采 · 每小时多 4 金属', '突击 · 部队战力 +6%', '坚守 · 守军防御 +8']"
+                :key="i"
+                @click="send({ Kind: 'special', Index: i })"
+              >
+                {{ name }}<em>{{ me.Special === i + 1 ? '已选' : '选择' }}</em>
+              </button>
+            </template>
+            <p>
+              每列可再排 3 项。开工时扣费，受等级或金属限制的任务会等待。时间已按 {{ v.Speed }} 倍速换算。
+            </p>
+          </template>
+          <template v-else-if="tab === 'explore'">
+            <div class="row">
+              <Icon name="mech" :size="45" /><span
+                >机甲 · {{ me.Mech.X }}, {{ me.Mech.Y
+                }}<small>行动点 {{ me.AP }} / 6 · 每 4 小时恢复 1 点</small></span
+              >
+            </div>
+            <div class="segments">
+              <button
+                @click="centerOn('locate')"
+              >
+                定位机甲</button
+              ><button @click="returnHome">机甲回家</button>
+            </div>
+            <h3>已发现的地点</h3>
+            <small>今日探索与讨伐回收 {{ me.Bonus }} / 144 金属</small>
+            <button class="row" v-for="s in v.Sites" :key="s.ID" @click="visit(s)">
+              <Icon :name="s.Kind" :size="38" /><span
+                >{{ s.Name }}<small>{{ s.X }}, {{ s.Y }} · 距离 {{ dist(s, me.Mech) }} 格</small></span
+              >
+              <em>{{
+                s.Inspected[me.ID]
+                  ? '已探索'
+                  : s.Owner >= 0
+                    ? v.Peers[s.Owner].Name
+                    : s.Ready > v.War
+                      ? '恢复中'
+                      : s.Kind === 'camp'
+                        ? '讨伐'
+                        : s.Kind === 'relay'
+                          ? '争夺'
+                          : '查看'
+              }}</em>
+            </button>
+            <button class="row" @click="show('roster')">其他玩家与中央信标 <em>›</em></button>
+          </template>
+          <template v-else-if="tab === 'site' && site">
+            <div class="row">
+              <Icon :name="site.Kind" :size="51" /><span
+                >{{ site.Name
+                }}<small>{{ site.X }}, {{ site.Y }} · 距机甲 {{ dist(me.Mech, site) }} 格</small></span
+              >
+            </div>
+            <template v-if="site.Kind === 'ruin'">
+              <p>
+                {{
+                  site.Inspected[me.ID]
+                    ? '探索完成，已获得金属和周边情报。'
+                    : '机甲靠近 2 格内可探索，最多获得 ' +
+                      Math.min(120, 144 - me.Bonus) +
+                      ' 金属、附近视野，并缩短进行中的科研。'
+                }}
+              </p>
+              <button
+                v-if="!site.Inspected[me.ID] && dist(me.Mech, site) <= 2"
+                class="primary"
+                @click="doClose({ Kind: 'salvage', ID: site.ID })"
+              >
+                搜寻遗迹
+              </button>
+              <button v-else-if="!site.Inspected[me.ID]" class="primary" @click="moveTo(site)">
+                派遣机甲前往
+              </button>
+            </template>
+            <button v-else-if="site.Kind === 'beacon'" class="primary" @click="show('roster')">
+              协作修复信标
+            </button>
+            <template v-else>
+              <p>
+                {{
+                  site.Kind === 'camp'
+                    ? '本次最多回收 ' + Math.min(60, 144 - me.Bonus) + ' 金属。击退后敌营 4 小时恢复。'
+                    : '占领后每小时获得荣誉，额外金属产量按领地总数递减。'
+                }}
+              </p>
+              <p>
+                {{
+                  site.Owner >= 0
+                    ? '控制者 · ' + v.Peers[site.Owner].Name
+                    : '预计守军战力 ' + (site.Kind === 'relay' ? 80 : site.Name === '赤蚀前锋' ? 140 : 95)
+                }}
+              </p>
+              <button
+                class="primary"
+                v-if="site.Owner !== me.ID"
+                :disabled="site.Ready > v.War || !!me.March"
+                @click="depart"
+              >
+                {{
+                  me.March
+                    ? '部队出征中'
+                    : site.Ready > v.War
+                      ? '恢复中 · ' + rest(site.Ready - v.War)
+                      : '编队出征'
+                }}
+              </button>
+              <button class="row" @click="moveTo(site)">机甲前往侦察</button>
+            </template>
+          </template>
+          <template v-else-if="tab === 'auto' || tab === 'battle'">
+            <template v-if="tab === 'auto'">
+              <p v-if="v.Time < me.AutoAt">自动升级与补兵将在 {{ rest(me.AutoAt - v.Time) }} 后开始。</p>
+              <p>手动队列优先。离线后托管持续生效，不会主动攻击同事。</p>
+              <button
+                class="row"
+                v-for="(name, i) in ['建筑升级', '科技研究', '自动补兵', '自动讨伐敌营 · 每天最多 2 次']"
+                :key="i"
+                @click="send({ Kind: 'auto', Lane: i, Enable: !(i === 3 ? me.AutoPatrol : me.Auto[i]) })"
+              >
+                {{ name }}<em>{{ (i === 3 ? me.AutoPatrol : me.Auto[i]) ? '已开启' : '已关闭' }}</em>
+              </button>
+              <h3>发展偏好</h3>
+              <div class="segments">
+                <button
+                  v-for="(name, i) in policies"
+                  :key="i"
+                  :class="{ on: policy === i }"
+                  @click="policy = i"
+                >
+                  {{ name }}
+                </button>
+              </div>
+              <label>保留金属 <input type="number" v-model.number="reserve" min="0" max="24000" /></label>
+              <h3>补兵目标 · {{ sum(goal) }} / {{ v.Capacity }}</h3>
+            </template>
+            <template v-else
+              ><p>
+                {{ site?.Name || '敌方前哨站' }} · 预计战力 <b>{{ outgoing }}</b> · {{ sum(squad) }} / 12
+              </p></template
+            >
+            <div class="row number" v-for="(u, i) in v.Train" :key="i">
+              <span
+                >{{ u.Name }}<small>可用 {{ me.Troops[i] }} · 战力 {{ map.Strength[i] }}</small></span
+              ><button @click="adjust(i, -1)">−</button><b>{{ tab === 'auto' ? goal[i] : squad[i] }}</b
+              ><button @click="adjust(i, 1)">+</button>
+            </div>
+            <button
+              v-if="tab === 'auto'"
+              class="primary"
+              @click="doClose({ Kind: 'plan', Index: policy, ID: reserve, Force: goal })"
+            >
+              保存发展计划
+            </button>
+            <template v-else>
+              <p v-if="pvp" class="danger">即将攻击其他玩家。对方会收到预警，进攻将取消自身护盾。</p>
+              <button
+                class="primary"
+                :disabled="!sum(squad) || !me.AP || !!me.March"
+                @click="
+                  doClose({
+                    Kind: 'dispatch',
+                    ID: siteID,
+                    Enemy: owner,
+                    Index: selected,
+                    Force: squad,
+                    Confirm: pvp,
+                  })
+                "
+              >
+                {{ pvp ? '确认进攻' : '派出部队' }} · 1 行动点
+              </button>
+            </template>
+          </template>
+          <template v-else-if="tab === 'logs'">
+            <div class="row record" v-for="(l, i) in me.Logs" :key="i">
+              <small>第 {{ Math.floor(l.Time / 86400) + 1 }} 天 {{ clock(l.Time) }}</small
+              >{{ l.Text }}
+            </div>
+          </template>
+          <template v-else-if="tab === 'roster'">
+            <p>每周荣誉 · 领地每小时各贡献 1 点，每天上限 24 点。点击阵营可派机甲前往。</p>
+            <button
+              class="row"
+              v-for="o in [...v.Peers].sort((a, b) => b.Score - a.Score)"
+              :key="o.ID"
+              @click="scout(o)"
+            >
+              <i class="flag" :style="{ background: colors[o.ID] }"></i>
+              <span
+                >{{ o.Name }} {{ o.ID === me.ID ? '· 我' : v.Ally === o.ID ? '· 盟友' : ''
+                }}<small
+                  >{{ o.Online ? '在线' : o.Claimed ? '离线' : '待加入' }} · 进度 {{ o.Power }}
+                  {{ o.Shield > v.War ? '· 保护中' : '' }}</small
+                ></span
+              ><em>{{ o.Score }} 荣誉</em>
+            </button>
+            <p v-if="Math.max(me.LastRaid, me.Shield) > v.War">
+              保护剩余 {{ rest(Math.max(me.LastRaid, me.Shield) - v.War) }}
+            </p>
+            <button v-else-if="v.Gap > 0" class="row" @click="send({ Kind: 'truce' })">
+              申请 6 小时停战保护
+            </button>
+            <h3>中央信标 · {{ v.Beacon }} / 4</h3>
+            <p>每人每周最多贡献两份。修复成功后全员下周维修缩短 15 分钟，失败返还捐款。</p>
+            <button
+              class="primary"
+              @click="send({ Kind: 'donate' })"
+              :disabled="me.Donations >= 2 || v.Beacon === 4"
+            >
+              捐献 300 金属
+            </button>
+          </template>
+          <template v-else-if="tab === 'info'">
+            <label
+              >指挥官 <input v-model="callsign" maxlength="8" /><button
+                @click="send({ Kind: 'rename', Name: callsign })"
+              >
+                改名
+              </button></label
+            >
+            <p>
+              席位 {{ me.ID + 1 }} · 第 {{ Math.floor(v.Time / 86400) + 1 }} 天 {{ clock(v.Time) }} ·
+              {{ v.Speed }} 倍速
+            </p>
+            <p>
+              库存 {{ me.Metal }} / 24,000 · 每小时 +{{ v.Rate }} 金属<br />领地 {{ v.Land }} · 世界上限 Lv.{{
+                v.Level
+              }}
+              · 追赶折扣 {{ Math.min(50, v.Gap * 5) }}% · 补助 {{ me.Aid }}
+            </p>
+            <h3>操作指南</h3>
+            <p>点击地面自动寻路，WASD 逐格移动。按住拖动地图，滚轮缩放。H 返回基地，空格定位机甲。</p>
+            <p>点击带加号的矿脉免费建矿。点建筑可升级、搬迁或拆除。B 建造，R 旋转，右键或 Esc 取消。</p>
+            <p>
+              在「探索」中派遣机甲到遗迹，抵达后再次点击搜寻。部队可独立讨伐敌营和争夺哨塔，受损后自动维修。
+            </p>
+            <p>
+              天色每小时循环。基础产量与在线时长无关，世界上限约每周提升一级。主机关闭时，经济继续，战争暂停。
+            </p>
+            <button class="row" @click="show('roster')">四方势力与信标 <em>›</em></button>
+          </template>
+        </div>
+      </aside>
+    </div>
+  </main>
+</template>

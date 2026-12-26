@@ -1,0 +1,158 @@
+export interface Point {
+  X: number
+  Y: number
+}
+export interface Building extends Point {
+  ID: number
+  Kind: string
+  Dir: number
+  Zone: number
+  Paid: number
+}
+export interface Site extends Point {
+  ID: number
+  Kind: string
+  Name: string
+  Owner: number
+  Ready: number
+  Inspected: boolean[]
+}
+export interface MapData {
+  Ground: string[]
+  Catalog: Record<string, { Name: string; Size: number; Price: number }>
+  Strength: number[]
+}
+export interface March {
+  Kind: string
+  Target: number
+  Enemy: number
+  Start: number
+  Arrive: number
+  End: number
+  Route: Point[]
+  Force: number[]
+  Power: number
+  Resist: number
+}
+interface Task {
+  Index: number
+  Start: number
+  End: number
+}
+interface Player {
+  ID: number
+  Name: string
+  Home: Point
+  Mech: Point
+  Veins: Point[]
+  Buildings: Building[]
+  Seen: string
+  Route: Point[] | null
+  Metal: number
+  AP: number
+  Lv: number[]
+  Jobs: (Task | null)[]
+  Queues: (number[] | null)[]
+  Auto: boolean[]
+  AutoPatrol: boolean
+  Reserve: number
+  Focus: number
+  Special: number
+  Troops: number[]
+  Repairing: number[]
+  Repaired: number[]
+  TrainGoal: number[]
+  March: March | null
+  Joined: number
+  AutoAt: number
+  TruceAt: number
+  Bonus: number
+  Blueprint: Building[] | null
+  Shield: number
+  LastRaid: number
+  Aid: number
+  Score: number
+  Donations: number
+  Discoveries: number
+  Logs: { Time: number; Text: string }[]
+  Seq: number
+}
+interface Quote {
+  Name: string
+  Cost: number
+  Duration: number
+  Reason: string
+}
+export interface Peer {
+  ID: number
+  Name: string
+  Power: number
+  Score: number
+  Shield: number
+  Online: boolean
+  Claimed: boolean
+  Home: Point
+  Mech: Point | null
+  Buildings: Building[] | null
+  Incoming: March | null
+}
+export interface State {
+  Me: Player
+  Rev: number
+  Time: number
+  War: number
+  Level: number
+  Speed: number
+  Rate: number
+  Gap: number
+  Land: number
+  Population: number
+  Capacity: number
+  Beacon: number
+  Buff: number
+  Ally: number
+  AlliedUntil: number
+  Quotes: Quote[]
+  Train: Quote[]
+  Peers: Peer[]
+  Sites: Site[]
+}
+export interface Draft {
+  kind: string
+  id: number
+  dir: number
+  at: Point | null
+  to: Point | null
+}
+export const point = (X: number, Y: number) => ({ X, Y })
+export const dist = (a: Point, b: Point) => Math.max(Math.abs(a.X - b.X), Math.abs(a.Y - b.Y))
+export const clamp = (n: number, l: number, h: number) => Math.max(l, Math.min(h, n))
+export const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
+export const occupied = (a: Point, b: Point, n: number) =>
+  a.X >= b.X && a.Y >= b.Y && a.X < b.X + n && a.Y < b.Y + n
+export const colors = ['#6ce9ed', '#ff8871', '#cea0ff', '#ffcf64']
+export const phases = ['清晨', '白昼', '黄昏', '夜晚']
+export const phase = (t: number) => (t % 3600 < 300 ? 0 : t % 3600 < 2400 ? 1 : t % 3600 < 2700 ? 2 : 3)
+export const direction = ['南', '西', '北', '东']
+export function duration(seconds: number) {
+  const s = Math.max(0, Math.ceil(seconds))
+  if (s < 60) return s + '秒'
+  if (s < 3600) return Math.floor(s / 60) + '分' + (s % 60 ? (s % 60) + '秒' : '')
+  return Math.floor(s / 3600) + '时' + (s % 3600 >= 60 ? Math.floor((s % 3600) / 60) + '分' : '')
+}
+export function clock(t: number) {
+  return [Math.floor(t / 3600) % 24, Math.floor(t / 60) % 60].map((n) => String(n).padStart(2, '0')).join(':')
+}
+export const emptyMine = (v: State) =>
+  v.Me.Veins.find((at) => !v.Me.Buildings.some((b) => b.Kind === 'mine' && !dist(b, at)))
+export const hint: Record<string, string> = {
+  hq: '指挥中心决定建筑和科技的等级上限。升级与科研可同时进行，阵营专精在科研中选择。',
+  mine: '矿脉自动生产金属。第二站每小时额外提供 8 金属，两站共享等级。',
+  barracks: '训练部队。每升一级增加 2 个兵位，训练加速 6%，最高 40%。',
+  tower: '保护 5 格内的前线据点，每座提供 12 防御，最多叠加两座。',
+  wall: '按住拖出一排围墙。前线每一格墙或门提供 1 防御，最多 10 点。',
+  gate: '只允许己方单位通过，可与围墙免费互换。',
+  radar: '点亮附近区域，可探测 10 格内的敌方建筑和机甲。',
+  repair: '全军并行维修耗时从 2 小时缩短到 90 分钟，建造多座不重复加速。',
+  outpost: '在探索过的空地扩张 6 格领地。距各基地至少 14 格，距其他前哨至少 13 格。',
+}

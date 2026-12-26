@@ -1,0 +1,466 @@
+<script setup lang="ts">
+import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
+import {
+  type State,
+  type MapData,
+  type Point,
+  type Draft,
+  colors,
+  dist,
+  clamp,
+  point,
+  phase,
+  emptyMine,
+  occupied,
+} from './game'
+import { art, pen, ink } from './art'
+import { terrain } from './terrain'
+import Icon from './Icon.vue'
+const props = defineProps<{ v: State; map: MapData; draft: Draft | null; focus: Point | null }>()
+const emit = defineEmits<{ tap: [a: Point]; place: [a: Point, b: Point]; cancel: [] }>()
+const host = ref<HTMLElement>(),
+  mini = ref<HTMLCanvasElement>()
+const center = ref({ ...props.v.Me.Home })
+let game: import('phaser').Game | undefined, land: HTMLCanvasElement, observer: ResizeObserver
+let w = 0,
+  h = 0,
+  zoom = 1,
+  scale = 1,
+  seen = atob(props.v.Me.Seen),
+  dead = false,
+  tracking = false
+let lastMiniState = -1,
+  miniX = -1,
+  miniY = -1,
+  miniW = -1,
+  miniH = -1
+let frameTime = performance.now(),
+  moved = 0
+let last = props.v.Me.Mech
+const isReady = ref(false)
+const size = () => Math.max(8, Math.round(16 * scale))
+const recalc = () => {
+  const mobile = w < 760 || h < 370
+  scale = (clamp(Math.min(w / (mobile ? 19 : 25), h / (mobile ? 10.6 : 13.3)), 12, 64) * zoom) / 16
+}
+function focusAt(p: Point, follow = false) {
+  center.value = point(clamp(p.X, 0, 79), clamp(p.Y, 0, 79))
+  tracking = follow
+}
+function setZoom(factor: number) {
+  zoom = clamp(zoom * factor, 0.42, 2.15)
+  recalc()
+}
+function home() {
+  zoom = 1
+  recalc()
+  focusAt(props.v.Me.Home)
+}
+function locate() {
+  focusAt(props.v.Me.Mech, true)
+}
+defineExpose({ focusAt, home, locate })
+watch(
+  () => props.v,
+  (v, old) => {
+    frameTime = performance.now()
+    if (v.Me.Seen !== old.Me.Seen) seen = atob(v.Me.Seen)
+    if (dist(v.Me.Mech, old.Me.Mech)) {
+      last = old.Me.Mech
+      moved = frameTime
+      if (tracking || (v.Me.Route && dist(v.Me.Mech, center.value) > (Math.min(w, h) / size()) * 0.42))
+        focusAt(v.Me.Mech, true)
+    }
+  },
+)
+function miniClick(e: MouseEvent) {
+  const el = mini.value!,
+    r = el.getBoundingClientRect()
+  focusAt(
+    point(
+      Math.floor(((e.clientX - r.left) * 80) / r.width),
+      Math.floor(((e.clientY - r.top) * 80) / r.height),
+    ),
+  )
+}
+function minimap() {
+  if (!mini.value || mini.value.offsetWidth === 0) return
+  const ctx = mini.value.getContext('2d')!,
+    v = props.v
+  if (
+    v.Rev === lastMiniState &&
+    miniX === center.value.X &&
+    miniY === center.value.Y &&
+    miniW === w / size() &&
+    miniH === h / size()
+  )
+    return
+  lastMiniState = v.Rev
+  miniX = center.value.X
+  miniY = center.value.Y
+  miniW = w / size()
+  miniH = h / size()
+  ctx.fillStyle = '#172e39'
+  ctx.fillRect(0, 0, 160, 160)
+  for (let y = 0; y < 80; y++)
+    for (let x = 0; x < 80; x++) {
+      const known = seen.charCodeAt(y * 80 + x),
+        water = props.map.Ground[y][x] === '~'
+      ctx.fillStyle = known
+        ? water
+          ? '#328b9b'
+          : '#729d60'
+        : water
+          ? '#1b4051'
+          : x % 20 === 0 || y % 20 === 0
+            ? '#375353'
+            : '#2f4949'
+      ctx.fillRect(2 * x, 2 * y, 2, 2)
+    }
+  for (const peer of v.Peers) {
+    ctx.fillStyle = ink
+    ctx.fillRect(peer.Home.X * 2 - 5, peer.Home.Y * 2 - 5, 12, 12)
+    ctx.fillStyle = colors[peer.ID]
+    ctx.fillRect(peer.Home.X * 2 - 3, peer.Home.Y * 2 - 3, 8, 8)
+  }
+  for (const s of v.Sites) {
+    ctx.fillStyle = s.Owner !== -1 ? colors[s.Owner] : s.Kind === 'camp' ? '#ff6852' : '#ffdb75'
+    ctx.fillRect(s.X * 2 - 1, s.Y * 2 - 1, 4, 4)
+  }
+  ctx.fillStyle = '#fbffde'
+  ctx.fillRect(v.Me.Mech.X * 2, v.Me.Mech.Y * 2, 3, 3)
+  const x = center.value.X * 2 + 1,
+    y = center.value.Y * 2 + 1
+  ctx.strokeStyle = '#ffffe6'
+  ctx.lineWidth = 2
+  ctx.strokeRect(
+    Math.floor(x - w / size()),
+    Math.floor(y - h / size()),
+    Math.ceil((2 * w) / size()),
+    Math.ceil((2 * h) / size()),
+  )
+}
+function render() {
+  if (!game || !land || !w || !h || document.hidden) return
+  const c = game.canvas.getContext('2d')!,
+    { p } = pen(c)
+  const t = performance.now(),
+    tick = Math.floor(t / 320),
+    v = props.v,
+    me = v.Me,
+    d = props.draft
+  const s = size(),
+    ox = Math.round(w / 2 - (center.value.X + 0.5) * s),
+    oy = Math.round(h / 2 - (center.value.Y + 0.5) * s)
+  const left = Math.max(0, Math.floor(-ox / s) - 2),
+    right = Math.min(79, Math.floor((w - ox) / s) + 2)
+  const top = Math.max(0, Math.floor(-oy / s) - 2),
+    bottom = Math.min(79, Math.floor((h - oy) / s) + 2)
+  c.save()
+  c.setTransform(1, 0, 0, 1, 0, 0)
+  c.imageSmoothingEnabled = false
+  p(0, 0, w, h, '#132933')
+  c.drawImage(land, ox, oy, s * 80, s * 80)
+  c.translate(ox, oy)
+  c.scale(s / 16, s / 16)
+  function show(pt: Point) {
+    return pt.X >= left && pt.X <= right && pt.Y >= top && pt.Y <= bottom
+  }
+  function draw(kind: string, a: Point, tint?: string, dir = 0) {
+    const img = art(kind, tint),
+      x = Math.round(a.X * 16),
+      y = Math.round(a.Y * 16)
+    c.save()
+    if (dir && (kind === 'tower' || kind === 'gate')) {
+      c.translate(x + 8, y + 8)
+      c.rotate((Math.PI * dir) / 2)
+      c.translate(-8 - x, -8 - y)
+    }
+    c.drawImage(img, x, y - 12)
+    c.restore()
+    if (dir && kind !== 'gate' && kind !== 'tower') {
+      const n = img.width * 0.5
+      c.save()
+      c.translate(x + n, y + n)
+      c.rotate((Math.PI * dir) / 2)
+      p(-3, n - 3, 6, 1, '#ffdda0')
+      p(-2, n - 2, 4, 1, '#ffbb3e')
+      p(-1, n - 1, 2, 1, '#ffb13e')
+      c.restore()
+    }
+  }
+  function brackets(a: Point, n: number, col: string) {
+    const l = Math.min(7, n * 3 + 1),
+      x = a.X * 16,
+      y = a.Y * 16
+    for (const i of [0, 1])
+      for (const j of [0, 1]) {
+        p(x + i * (n * 16 - l), y + j * (n * 16 - 1), l, 1, col)
+        p(x + i * (n * 16 - 1), y + j * (n * 16 - l), 1, l, col)
+      }
+  }
+  function badge(x: number, y: number, col: string, plus: boolean) {
+    y += tick % 2
+    p(x - 5, y - 5, 11, 10, ink)
+    p(x - 4, y - 6, 9, 12, ink)
+    p(x - 2, y + 6, 5, 1, ink)
+    p(x - 1, y + 7, 3, 1, ink)
+    p(x - 4, y - 4, 9, 8, col)
+    p(x - 3, y - 5, 7, 10, col)
+    p(x - 1, y + 5, 3, 1, col)
+    if (plus) {
+      p(x - 3, y - 1, 7, 2, ink)
+      p(x - 1, y - 4, 3, 8, ink)
+      p(x - 4, y - 1, 9, 2, ink)
+    } else {
+      p(x - 1, y - 4, 3, 5, ink)
+      p(x - 1, y + 2, 3, 2, ink)
+    }
+  }
+  for (let y = top; y <= bottom; y++)
+    for (let x = left; x <= right; x++) {
+      if (props.map.Ground[y][x] === '~' && (x * 79 + y * 17 + tick) % 7 === 0) {
+        p(16 * x + 3, 16 * y + 7, 4, 1, '#7ac9bc')
+        p(16 * x + 8, 16 * y + 6, 2, 1, '#55b8b4')
+      }
+    }
+  const open = emptyMine(v)
+  if (open) {
+    draw('ore', open)
+    brackets(open, 2, '#ffe48b')
+  }
+  for (const st of v.Sites) {
+    if (!show(st)) continue
+    const col = st.Owner === -1 ? (st.Kind === 'camp' ? '#ff8c61' : '#ffdd74') : colors[st.Owner]
+    c.globalAlpha = st.Ready > v.War || st.Inspected[me.ID] ? 0.55 : 1
+    draw(st.Kind, st, col)
+    if (st.Kind === 'ruin' && !st.Inspected[me.ID]) badge(st.X * 16 + 8, st.Y * 16 - 10, col, false)
+    else p(st.X * 16 + 2, st.Y * 16 + 15, 12, 2, col)
+    c.globalAlpha = 1
+  }
+  for (const peer of v.Peers) {
+    const buildings = peer.ID === me.ID ? me.Buildings : peer.Buildings
+    for (const b of buildings || []) {
+      if (!show(b)) continue
+      if (d?.id === b.ID) c.globalAlpha = 0.35
+      draw(b.Kind, b, colors[peer.ID], b.Dir)
+      if (b.Kind === 'mine') {
+        for (let j = 0; j < 3; j++) {
+          const k = (tick + j * 4) % 12
+          p(b.X * 16 + 7 + Math.floor(k / 4), b.Y * 16 - k, 2, 2, '#e4eddb90')
+        }
+      }
+      c.globalAlpha = 1
+    }
+    if (peer.Mech) draw('mech', point(peer.Mech.X - 0.125, peer.Mech.Y - 0.1), colors[peer.ID])
+  }
+  if (open && !d) badge(open.X * 16 + 16, open.Y * 16 + 5, '#ffcd59', true)
+  if (open && tick % 4 < 2) {
+    p(open.X * 16 + 23, open.Y * 16 + 14, 5, 1, '#ffffdf')
+    p(open.X * 16 + 25, open.Y * 16 + 12, 1, 5, '#ffffdf')
+  }
+  for (const pt of me.Route || []) p(pt.X * 16 + 7, pt.Y * 16 + 7, 3, 3, '#f9e886')
+  if (me.Route?.length) brackets(me.Route[me.Route.length - 1], 1, '#fff4ab')
+  const progress = clamp((t - moved) / 155, 0, 1)
+  const pos = point(last.X + (me.Mech.X - last.X) * progress, last.Y + (me.Mech.Y - last.Y) * progress)
+  draw('mech', point(pos.X - 0.125, pos.Y - 0.12), colors[me.ID])
+  const mx = pos.X * 16 + 8,
+    my = pos.Y * 16 - 10 + (tick % 2)
+  for (let i = 0; i < 4; i++) p(mx - 4 + i, my + i, 8 - 2 * i, 1, '#fff48a')
+  if (me.March) {
+    const m = me.March,
+      war = v.War + Math.min(1, (t - frameTime) / 1000) * v.Speed
+    const k = Math.floor(clamp((war - m.Start) / (m.Arrive - m.Start), 0, 1) * (m.Route.length - 1))
+    for (let j = k + 1; j < m.Route.length; j++) {
+      const pt = m.Route[j]
+      p(pt.X * 16 + 7, pt.Y * 16 + 7, 2, 2, '#57e4ef')
+    }
+    for (let j = 0; j < Math.min(3, k + 1); j++) {
+      const pt = m.Route[k - j]
+      draw('tower', pt)
+    }
+    if (war >= m.Arrive) {
+      const end = m.Route[m.Route.length - 1]
+      p(end.X * 16 + 4, end.Y * 16 + 5, 8, 6, tick % 2 ? '#ffad3c' : '#fff3ae')
+    }
+  }
+  if (phase(v.Time) >= 2) {
+    p(0, 0, 1280, 1280, phase(v.Time) === 2 ? '#ed77322e' : '#101f536a')
+    for (const b of me.Buildings)
+      if (['hq', 'mine', 'barracks'].includes(b.Kind)) {
+        const x = b.X * 16 + props.map.Catalog[b.Kind].Size * 8,
+          y = b.Y * 16 + props.map.Catalog[b.Kind].Size * 13
+        const light = c.createRadialGradient(x, y, 0, x, y, 24)
+        light.addColorStop(0, '#ffd87555')
+        light.addColorStop(1, '#ffbc4c00')
+        c.fillStyle = light
+        c.fillRect(x - 24, y - 24, 48, 48)
+      }
+  }
+  for (let y = top; y <= bottom; y++)
+    for (let x = left; x <= right; x++) {
+      const a = point(x, y),
+        k = y * 80 + x
+      if (!seen.charCodeAt(k)) {
+        p(x * 16, y * 16, 16, 16, (x * 13 + y * 19) % 3 ? '#1a3441' : '#1b3644')
+        if ((x * 9 + y * 11) % 7 === 0) p(16 * x + 7, 16 * y + 8, 2, 1, '#3b5863')
+      } else if (d) {
+        const within =
+          dist(a, me.Home) <= 10 || me.Buildings.some((b) => b.Kind === 'outpost' && dist(a, b) <= 6)
+        if (!within && d.kind !== 'outpost') p(x * 16, y * 16, 16, 16, '#07212e66')
+        p(x * 16, y * 16, 16, 1, '#e2f9f13e')
+        p(x * 16, y * 16, 1, 16, '#e2f9f13e')
+      }
+    }
+  if (props.focus) brackets(props.focus, 1, '#ffffab')
+  if (d?.at) {
+    const end = d.to || d.at,
+      len = dist(d.at, end),
+      n = props.map.Catalog[d.kind].Size
+    for (let j = 0; j <= len; j++) {
+      const pt = point(d.at.X + j * Math.sign(end.X - d.at.X), d.at.Y + j * Math.sign(end.Y - d.at.Y))
+      let good = true
+      for (let x = pt.X; x < pt.X + n; x++)
+        for (let y = pt.Y; y < pt.Y + n; y++) {
+          const a = point(x, y)
+          if (
+            props.map.Ground[y]?.[x] !== '.' ||
+            !seen.charCodeAt(y * 80 + x) ||
+            !dist(me.Mech, a) ||
+            me.Buildings.some((b) => b.ID !== d.id && occupied(a, b, props.map.Catalog[b.Kind].Size))
+          )
+            good = false
+        }
+      c.globalAlpha = 0.65
+      draw(d.kind, pt, colors[me.ID], d.dir)
+      c.globalAlpha = 1
+      const col = good ? '#77ffd2' : '#ff7161'
+      p(pt.X * 16, pt.Y * 16, n * 16, n * 16, col + '44')
+      brackets(pt, n, col)
+      if (['radar', 'tower', 'outpost'].includes(d.kind)) {
+        c.strokeStyle = '#bcffdc'
+        c.setLineDash([3, 3])
+        c.lineWidth = 1
+        const r = d.kind === 'radar' ? 10 : d.kind === 'tower' ? 5 : 6
+        c.strokeRect((pt.X - r) * 16, (pt.Y - r) * 16, (r * 2 + 1) * 16, (r * 2 + 1) * 16)
+      }
+    }
+  }
+  c.restore()
+  minimap()
+}
+let drag: { x: number; y: number; at: Point; origin: Point; wall: boolean; pan: boolean } | null = null
+function coord(e: PointerEvent) {
+  const r = host.value!.getBoundingClientRect()
+  return point(
+    Math.round((e.clientX - r.left - w / 2) / size() + center.value.X),
+    Math.round((e.clientY - r.top - h / 2) / size() + center.value.Y),
+  )
+}
+function down(e: PointerEvent) {
+  if (e.button === 2) return
+  host.value!.setPointerCapture(e.pointerId)
+  drag = {
+    x: e.clientX,
+    y: e.clientY,
+    at: coord(e),
+    origin: center.value,
+    wall: props.draft?.kind === 'wall' && !props.draft?.id && e.button === 0 && !e.shiftKey,
+    pan: false,
+  }
+}
+function move(e: PointerEvent) {
+  if (!drag) return
+  const dx = e.clientX - drag.x,
+    dy = e.clientY - drag.y
+  if (!drag.pan && Math.hypot(dx, dy) < 5) return
+  drag.pan = true
+  if (drag.wall) {
+    const a = drag.at,
+      b = coord(e)
+    if (Math.abs(dx) > Math.abs(dy)) b.Y = a.Y
+    else b.X = a.X
+    emit('place', a, b)
+  } else focusAt(point(drag.origin.X - dx / size(), drag.origin.Y - dy / size()))
+}
+function up(e: PointerEvent) {
+  if (!drag) return
+  if (!drag.pan) {
+    const a = drag.at
+    if (a.X >= 0 && a.Y >= 0 && a.X < 80 && a.Y < 80) {
+      if (props.draft) emit('place', a, a)
+      else emit('tap', a)
+    }
+  }
+  drag = null
+}
+function resize() {
+  if (!host.value) return
+  w = host.value.clientWidth
+  h = host.value.clientHeight
+  if (!w || !h) return
+  recalc()
+  if (game?.isBooted) game.scale.resize(w, h)
+}
+onMounted(async () => {
+  const Phaser = await import('phaser')
+  if (dead) return
+  land = terrain(
+    props.map.Ground,
+    props.v.Peers.map((o) => o.Home),
+  )
+  resize()
+  game = new Phaser.Game({
+    type: Phaser.CANVAS,
+    parent: host.value,
+    width: w,
+    height: h,
+    banner: false,
+    pixelArt: true,
+    backgroundColor: '#132933',
+    audio: { noAudio: true },
+    fps: { target: 24, limit: 24 },
+    input: { keyboard: false, mouse: false, touch: false, gamepad: false },
+    scene: {
+      create(this: import('phaser').Scene) {
+        this.game.events.on('postrender', render)
+        isReady.value = true
+      },
+    },
+  })
+  observer = new ResizeObserver(resize)
+  observer.observe(host.value!)
+})
+onBeforeUnmount(() => {
+  dead = true
+  observer?.disconnect()
+  game?.events.off('postrender', render)
+  game?.destroy(true)
+})
+</script>
+<template>
+  <div
+    ref="host"
+    class="field"
+    :data-ready="isReady"
+    @pointerdown="down"
+    @pointermove="move"
+    @pointerup="up"
+    @pointercancel="drag = null"
+    @contextmenu.prevent="emit('cancel')"
+    @wheel.prevent="setZoom($event.deltaY > 0 ? 0.9 : 1.11)"
+  ></div>
+  <div v-if="!isReady" class="loading">正在展开地图…</div>
+  <div class="minimap">
+    <canvas width="160" height="160" ref="mini" @click="miniClick" title="点击查看地图位置"></canvas>
+    <div><span>地图</span>{{ Math.round(center.X) }} , {{ Math.round(center.Y) }}</div>
+  </div>
+  <div class="viewtools">
+    <button title="返回基地 (H)" aria-label="返回基地" @click="home"><Icon name="home" :size="21" /></button>
+    <button title="定位机甲 (空格)" aria-label="定位机甲" @click="locate">
+      <Icon name="locate" :size="21" />
+    </button>
+    <button class="zoom" aria-label="放大" @click="setZoom(1.2)">+</button>
+    <button class="zoom" aria-label="缩小" @click="setZoom(0.83)">−</button>
+  </div>
+</template>
