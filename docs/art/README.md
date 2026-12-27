@@ -18,6 +18,12 @@
 
 ![托管试算对比未来三天的库存](outlook-480x320.png)
 
+## 320 × 280 行军选择
+
+两种方案同时显示最后一段路线和预计拦截次数。示例中右侧绕行更远，两条路线都受开服世界 10 分钟最低预警限制，所以在 25 倍速下都显示 24 秒。真正到达前仍可能遇到未侦察的工事。
+
+![小窗口内并排比较直达和绕行的拦截次数](approach-320x280.png)
+
 ## 320 × 180 速览
 
 宽度小于 320 或高度小于 280 时自动收起地图。也可以在任意大窗口点「速览」。速览仍能操作队列、查看预警、调整托管和打开今日安排。待确认的操作需要本人提交。只要窗口够大就能恢复地图。
@@ -43,7 +49,7 @@
 在项目根目录构建后运行以下命令。每个场景自动建立隔离主机和临时数据库。
 
 ```sh
-DEMO_SHOTS=/tmp/wgjx-shots ./scripts/test-browser.sh demo placement brief outlook sizes layers replay
+DEMO_SHOTS=/tmp/wgjx-shots ./scripts/test-browser.sh demo placement brief outlook sizes layers replay approach
 ```
 
 [尺寸测试](../../tests/sizes.mjs)会切换 7 种入场尺寸和 22 次游戏窗口尺寸，核对顶栏、底栏、满仓金额、缩放、回执位置、画布与连接数量。[触控测试](../../tests/placement.mjs)覆盖两点选墙、预检、双指缩放和取消。[绘制测试](../../tests/render.mjs)检查后台停绘、视口变化和下载体积。

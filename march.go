@@ -98,6 +98,12 @@ func (w *World) findApproach(id int, origins []Point, m *March, observer *Player
 	if m.Kind == "siege" {
 		base = func(at Point) bool { return dist(m.TargetAt, at) == 2 }
 	}
+	// The heap orders by the planning score. Record elapsed time separately
+	// so longer but less exposed approaches still move at normal speed.
+	var exposure []int
+	if m.AvoidFire {
+		exposure = w.exposure(&w.Players[id], m)
+	}
 	var trace flood
 	var cost [N * N]int
 	for i := range trace.prev {
@@ -111,7 +117,10 @@ func (w *World) findApproach(id int, origins []Point, m *March, observer *Player
 		}
 		i := pt.idx()
 		trace.prev[i] = int16(i)
-		heap.Push(&q, tileCost{i, 0, seq})
+		if exposure != nil {
+			cost[i] = exposure[i]
+		}
+		heap.Push(&q, tileCost{i, cost[i], seq})
 		seq++
 	}
 	for len(q) > 0 {
@@ -122,7 +131,18 @@ func (w *World) findApproach(id int, origins []Point, m *March, observer *Player
 		pt := atIndex(tile.index)
 		if base(pt) {
 			m.Route = trace.path(pt)
-			travel := max(75, tile.cost)
+			elapsed := tile.cost
+			if exposure != nil {
+				// Positive edge weights make every prefix optimal. Strip
+				// the risk component from each timestamp in route order.
+				extra := 0
+				for _, pt := range m.Route {
+					extra += exposure[pt.idx()]
+					cost[pt.idx()] -= extra
+				}
+				elapsed -= extra
+			}
+			travel := max(75, elapsed)
 			if m.Enemy >= 0 && m.Kind != "siege" {
 				travel = max(600, travel)
 			} else if m.Kind == "siege" && m.Target == 0 {
@@ -138,7 +158,7 @@ func (w *World) findApproach(id int, origins []Point, m *March, observer *Player
 				if penalty[r.idx()] > 0 && penalty[r.idx()] != structureDelay {
 					m.Breaches++
 				}
-				m.Times[i] = m.Start + cost[r.idx()]*travel/max(1, tile.cost)
+				m.Times[i] = m.Start + cost[r.idx()]*travel/max(1, elapsed)
 			}
 			if m.Enemy >= 0 {
 				m.Batteries = w.batteries(m, sight)
@@ -156,6 +176,9 @@ func (w *World) findApproach(id int, origins []Point, m *March, observer *Player
 				continue
 			}
 			val := tile.cost + st + penalty[i]
+			if exposure != nil {
+				val += exposure[i]
+			}
 			if dist(pt, next) > 1 {
 				val += 45
 			}
@@ -194,7 +217,7 @@ func (m *March) defendedBy(b Building) bool {
 func (w *World) batteries(m *March, sight coverage) []Battery {
 	var hits []Battery
 	for _, b := range w.Players[m.Enemy].Buildings {
-		if b.Kind != "tower" || b.RepairUntil > w.Time || !m.defendedBy(b) || sight != nil && !sight.sees(b.Point) {
+		if !w.activeBattery(m, b, sight) {
 			continue
 		}
 		var times [3]int
@@ -357,11 +380,7 @@ func (w *World) marchPlan(p *Player, a Action, preview bool) (*March, error) {
 			return nil, err
 		}
 	}
-	var observer *Player
-	if preview {
-		observer = p
-	}
-	if err := w.marchPath(p, m, observer); err != nil {
+	if err := w.planApproach(p, m, a.AvoidFire, preview); err != nil {
 		return nil, err
 	}
 	if m.Operation != 0 && m.End > m.Operation*Week {

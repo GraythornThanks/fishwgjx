@@ -11,6 +11,7 @@ type blockedTile struct {
 }
 
 type Preview struct {
+	Alternative         *March        `json:",omitempty"`
 	ExpansionDelay      int           `json:",omitempty"`
 	Home                *HomePreview  `json:",omitempty"`
 	Route               []Point       `json:",omitempty"`
@@ -45,6 +46,9 @@ func (w *World) preview(id int, a Action) Preview {
 		}
 	case "dispatch":
 		v.March, err = w.marchPlan(&w.Players[id], a, true)
+		if err == nil && !a.AvoidFire {
+			v.Alternative = w.coveredAlternative(p, v.March)
+		}
 		if err == nil && v.March.Exchange == 0 && (v.March.Kind == "relay" || v.March.Kind == "pvp") {
 			v.ExpansionDelay = expansionDelay(w.lands(p) + 1)
 		}

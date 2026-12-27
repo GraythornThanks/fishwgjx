@@ -4,6 +4,7 @@ import { type State, type Site, type March, type Point, duration, sum, dist } fr
 import { usePreview, type Plan } from './preview'
 import { abilities, doctrine, tactics, roles } from './units'
 import Icon from './Icon.vue'
+import Approach from './Approach.vue'
 import { exchangeChoices, expansionBlock, organizing, remaining } from './expansion'
 
 const props = defineProps<{
@@ -35,7 +36,8 @@ const protection = computed(() => {
   return enemy.value >= 0 && !changed.value && until > props.v.War ? until : 0
 })
 const waived = ref(false)
-watch([protection, enemy, changed, pledge], () => (waived.value = false), { flush: 'sync' })
+const avoidFire = ref(false)
+watch([protection, enemy, changed, pledge, avoidFire], () => (waived.value = false), { flush: 'sync' })
 const needsWaiver = computed(() => protection.value > 0 && !waived.value)
 const shieldName = computed(() => (me.value.LastRaid > props.v.War ? '失地保护' : '停战保护'))
 const tactic = ref(0)
@@ -133,7 +135,8 @@ const condition = computed(() =>
   ].join(','),
 )
 const { result, failed, refresh } = usePreview<Plan>(order, condition)
-const march = computed(() => result.value?.March)
+const staleApproach = computed(() => avoidFire.value && result.value?.OK && !result.value.Alternative)
+const march = computed(() => (avoidFire.value ? result.value?.Alternative : result.value?.March))
 const tooLate = computed(
   () =>
     operation && march.value && props.v.Operation.Ends - props.v.War < march.value.End - march.value.Start,
@@ -150,6 +153,7 @@ const confirmText = computed(() => {
   if (expired.value || tooLate.value) return '结束编队'
   if (staleTrade.value) return '换防已变化 · 重新预检'
   if (changed.value) return '控制者已变化 · 重新预检'
+  if (staleApproach.value) return '改走直达 · 重新预检'
   if (failed.value || result.value?.Reason) return '重新预检'
   if (trading.value && !chosen.value) return unavailable.value ? '暂时无法出征' : '请先选择换出设施'
   const action = trading.value
@@ -171,10 +175,16 @@ async function dispatch() {
     return
   }
   if ((changed.value || staleTrade.value) && props.site) {
+    avoidFire.value = false
     pledge.value = ''
     flank.value = undefined
     enemy.value = props.site.Owner
     infested.value = !!props.site.Infested
+    refresh()
+    return
+  }
+  if (staleApproach.value) {
+    avoidFire.value = false
     refresh()
     return
   }
@@ -188,6 +198,7 @@ async function dispatch() {
     if (
       await props.send({
         ...order.value,
+        AvoidFire: avoidFire.value || undefined,
         ExpectedThreat: march.value?.Threat,
         WaiveUntil: protection.value,
         ConfirmExchange: !!chosen.value,
@@ -221,6 +232,13 @@ async function dispatch() {
       </select>
       <small>胜利后原设施归还中立守军，24 个开服世界小时后可再次换防。撤军或战败保留原设施。</small>
     </div>
+    <Approach
+      v-if="!changed && result?.March && result.Alternative"
+      v-model="avoidFire"
+      :fast="result.March"
+      :detour="result.Alternative"
+      :speed="v.Speed"
+    />
     <div class="box route" aria-live="polite">
       <span class="danger" v-if="expired || tooLate">{{
         expired ? '母舰已换防，请重新选择联合行动。' : '即将换防，来不及完成交火，请等下一轮。'
@@ -228,10 +246,13 @@ async function dispatch() {
       <span v-else-if="staleTrade" class="danger">整备时间或设施状态已变化，请重新预检。</span>
       <span v-else-if="unavailable" class="danger">{{ unavailable }}</span>
       <span v-else-if="trading && !chosen">换防不会增加领地总数。先选择愿意交出的设施。</span>
+      <span v-else-if="staleApproach" class="danger"
+        >已知火力有变化，绕行不再减少拦截。请重新确认直达路线。</span
+      >
       <template v-else-if="march">
         <div>
-          <b v-if="march.Flank">侧翼 · </b><b>{{ march.Route.length - 1 }} 格</b> · 行军
-          {{ rest(march.Arrive - march.Start) }} · 交火
+          <b v-if="march.Flank">侧翼 · </b><b v-if="march.AvoidFire">绕行 · </b
+          ><b>{{ march.Route.length - 1 }} 格</b> · 行军 {{ rest(march.Arrive - march.Start) }} · 交火
           {{ rest(march.End - march.Arrive) }}
         </div>
         <small
@@ -255,7 +276,9 @@ async function dispatch() {
         </template>
         <p v-else class="danger">
           进攻{{ v.Peers[enemy].Name }}会发出预警。未侦察的工事可能改变路线或拦截部队。2 级起的兵营可调动最多
-          12 台驻军，接敌时确认守军与援军。
+          12 台驻军，接敌时确认守军与援军。<template v-if="result?.Alternative"
+            >绕过炮塔也可能遇到更多驻军。</template
+          >
         </p>
       </template>
       <span v-else-if="!total">选择 1 至 12 台单位</span>
@@ -338,7 +361,7 @@ async function dispatch() {
         class="primary"
         :disabled="
           submitting ||
-          (!(expired || tooLate || changed || staleTrade) &&
+          (!(expired || tooLate || changed || staleTrade || staleApproach) &&
             (!total || (!failed && !result) || (result?.OK && needsWaiver)))
         "
         @click="dispatch"

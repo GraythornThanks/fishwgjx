@@ -3,6 +3,7 @@ package main
 import "errors"
 
 type BattleRecord struct {
+	AvoidFire                                                  bool `json:",omitempty"`
 	Draw                                                       bool `json:",omitempty"`
 	ReplayID                                                   int  `json:",omitempty"`
 	Flank                                                      bool `json:",omitempty"`
@@ -121,6 +122,7 @@ func (w *World) recordBattle(p *Player, m *March, c *Combat, won bool, loot int)
 		r.Time = w.Time
 		r.At = m.TargetAt
 		r.Flank = m.Flank
+		r.AvoidFire = i == p.ID && m.AvoidFire
 		r.Enemy = m.Enemy
 		r.Kind = m.Kind
 		r.Won = won

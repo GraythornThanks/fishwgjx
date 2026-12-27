@@ -59,6 +59,8 @@ func TestBrowserFixture(t *testing.T) {
 		counterattack(t, w)
 	case "flank":
 		extendFront(t, w)
+	case "approach":
+		approachExample(t, w)
 	case "honor":
 		outposts(t, w)
 		p := &w.Players[0]

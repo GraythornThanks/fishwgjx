@@ -183,6 +183,7 @@ const title = (m: March) =>
     </template>
     <small v-else>{{ doctrine[me.DefenseOrder] }}只会失去首个被突破的阵地，其余进攻自动撤回。</small>
     <p v-if="m.Flank"><em>机甲引导侧击</em> · 机甲仅标记部署点，不参加交火</p>
+    <p v-if="m.AvoidFire"><em>绕行</em> · 正沿出发时选定的路线行军</p>
     <p v-if="m.Exchange">
       <em>换防</em> · 胜利后交出{{ v.Sites.find((s) => s.ID === m.Exchange)?.Name }}，撤军或失利保留。
     </p>
@@ -274,6 +275,7 @@ const title = (m: March) =>
         <em v-if="r.Loot">· +{{ r.Loot }} 金属</em><br />{{ units(r.Troops) }}
       </p>
       <p v-if="r.Flank">机甲引导侧击 · 侧翼部署</p>
+      <p v-if="r.AvoidFire">行军路线 · 绕行</p>
       <p v-if="r.Pilot">机甲协同参战 · {{ r.PilotDown ? '已返航维修' : '原地待命' }}</p>
       <p v-if="sum(r.Damaged)">送修 · {{ units(r.Damaged) }}</p>
       <p v-if="r.Kind !== 'duel'">

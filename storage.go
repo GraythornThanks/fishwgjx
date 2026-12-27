@@ -333,6 +333,10 @@ func decodeWorld(data []byte) (*World, int, error) {
 		w.Speed = defaultSpeed
 		w.Version = 26
 	}
+	if w.Version == 26 {
+		// Existing deployments retain their selected path and exact ETA.
+		w.Version = 27
+	}
 	if w.Version != saveVersion {
 		return nil, original, fmt.Errorf("无法识别存档版本 %d，原文件未改动", original)
 	}

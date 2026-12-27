@@ -24,7 +24,7 @@
 | 世界、时间和托管 | [world.go](../world.go)、[economy.go](../economy.go)、[steward.go](../steward.go)、[ledger.go](../ledger.go)、[outlook.go](../outlook.go) |
 | 网络、命令和视图 | [server.go](../server.go)、[api.go](../api.go)、[stream.go](../stream.go)、[commands.go](../commands.go)、[preview.go](../preview.go) |
 | 地形、建设和探路 | [regions.go](../regions.go)、[navigation.go](../navigation.go)、[layout.go](../layout.go)、[sight.go](../sight.go)、[recon.go](../recon.go) |
-| 编队、行军与战斗 | [roster.go](../roster.go)、[march.go](../march.go)、[interception.go](../interception.go)、[fronts.go](../fronts.go)、[combat.go](../combat.go)、[encounter.go](../encounter.go)、[battle.go](../battle.go) |
+| 编队、行军与战斗 | [roster.go](../roster.go)、[march.go](../march.go)、[approach.go](../approach.go)、[interception.go](../interception.go)、[fronts.go](../fronts.go)、[combat.go](../combat.go)、[encounter.go](../encounter.go)、[battle.go](../battle.go) |
 | 军团、合作和赛季 | [invasion.go](../invasion.go)、[operation.go](../operation.go)、[alliance.go](../alliance.go)、[honor.go](../honor.go)、[spotlight.go](../spotlight.go)、[records.go](../records.go) |
 | 客户端 | [connection.ts](../web/src/connection.ts)、[stream.ts](../web/src/stream.ts)、[game.ts](../web/src/game.ts)、[Play.vue](../web/src/Play.vue)、[Field.vue](../web/src/Field.vue)、[ui.css](../web/src/ui.css) |
 | 验证环境 | 根目录 Go 测试、[浏览器隔离主机](../tests/harness.mjs)、[场景清单](../scripts/test-browser.sh)、[长期客户端](../tests/soak/main.go) |
@@ -81,6 +81,8 @@
 [约战模块](../duel.go)用发起席位与开服时钟标识本次邀请，定向冷却防止同一时刻重发。只有双方可见邀请和战斗。未应战的来宾只得到随行数量，服务端在确认时重新核对双方位置、连接、空闲状态、邀请编号、队伍数量与可用库存。双方已确认的战斗通过开服时钟推进，复用齐射、并行维修和回放。加载存档时核对约战与其他战场合计占用的兵力，以及每场约战的机甲归属、时间、胜负和维修记录。
 
 ### 战斗回放
+
+出征预检只用当前视野内的工事规划。绕行方案给每个被已知有效炮塔覆盖的格子增加每塔 60 秒的寻路权重，回溯后扣除这部分权重，再按实际步速、桥梁、破墙和预警下限计算时间。沿用同一套拦截结算计算预计射击次数，少于直达才提供第二条路线。出发时仍只用己方视野决定是否允许绕行和计算避险权重，但实际地形、障碍物与拦截按完整战场结算。不会因为暗塔存在而拒绝已确认的绕行。路线偏好仅写入攻方的私人记录。
 
 [回放模块](../replay.go)在正式接敌和每一轮交火后记录实际坐标、剩余耐久和命中。战术与回合总数沿用战报摘要，人员角色与最大耐久每场只写一份。预演不生成回放。交战中存档会保存已发生的回合，重开后接着记录。载入时按记录核对攻守、引用、逐轮伤害与存活人数，不用新版本数值重新推演旧战斗。
 

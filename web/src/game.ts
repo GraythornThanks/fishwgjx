@@ -82,6 +82,7 @@ export interface Combat {
   Round: number
 }
 export interface BattleRecord {
+  AvoidFire?: boolean
   Draw?: boolean
   ReplayID?: number
   Flank?: boolean
@@ -126,6 +127,7 @@ export interface AidAlert {
   Plan: Support | null
 }
 export interface March {
+  AvoidFire?: boolean
   Exchange?: number
   Flank?: boolean
   Operation?: number

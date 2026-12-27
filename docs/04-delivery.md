@@ -27,7 +27,7 @@ go test -race -count=1 ./...
 | 自由建设 | layers、placement、layout、home | 领地与射程、侦察隔离、触屏连墙、冲突、搬迁、镜头恢复、前哨蓝图复建、家园方案切换和战损比较 |
 | 发展 | roster、steward、special、queue | 留守与改训、自动任务、专精预约、等待顺序和任务取消 |
 | 探索 | pilot、recon、mech、relics、islands | 协同参战、三站巡察、机甲导航、矿道与科研、岛屿限制 |
-| 领地 | claims、expansion、exchange、flank、protection | 易主、整备预演、换防、侧击、失守后解保确认与冷却 |
+| 领地 | claims、expansion、exchange、approach、flank、protection | 易主、整备预演、换防、避开已知炮塔、侧击、失守后解保确认与冷却 |
 | 作战 | front、replay、duel、fronts、alerts、line | 约战同意与离线交火、前线战术、逐轮回放与单次命中、多路来袭、预警与停止键、驻防名额和离线防御 |
 | 合作和军团 | operation、defense、pact、signals | 母舰分头进攻、家园预演与实战、盟约观察与支援、错峰标记、回执隐私和迷雾 |
 | 战绩 | records、honor、spotlight | 私人记录、地点每日荣誉、持有时数和周榜 |

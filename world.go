@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	saveVersion  = 26
+	saveVersion  = 27
 	defaultSpeed = 30
 	maxSpeed     = 120
 	N            = 128
@@ -108,6 +108,7 @@ func (s Squad) count() int {
 }
 
 type March struct {
+	AvoidFire                 bool `json:",omitempty"`
 	Exchange                  int  `json:",omitempty"`
 	LaunchOrder               int  `json:",omitempty"`
 	Flank                     bool `json:",omitempty"`
