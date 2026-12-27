@@ -234,6 +234,18 @@ const focusMode = ref(false),
   tiny = ref(false),
   glance = computed(() => focusMode.value || tiny.value)
 const smallPanel = ref(false)
+// The alerts below all open the same front panel. Keep a stationary,
+// separate stop button for the pilot even when a new threat appears.
+const combinedFront = computed(() => {
+  if (!smallPanel.value) return ''
+  const parts: string[] = []
+  if (siege.value) parts.push('赤蚀来袭')
+  if (incoming.value) parts.push(attacks.value.length + ' 路来袭')
+  if (assistance.value)
+    parts.push(assistance.value.Ready ? '盟友求援' : assistance.value.Plan ? '增援中' : '盟友受袭')
+  if (me.value.March) parts.push(props.v.War < me.value.March.Arrive ? '部队行军中' : '部队交战中')
+  return parts.length > 1 ? parts.join(' · ') + ' ›' : ''
+})
 const modal = computed(() => !!tab.value && smallPanel.value)
 const drawer = ref<HTMLElement>()
 let opener: HTMLElement | null = null
@@ -471,6 +483,15 @@ function switchGlance() {
 }
 const suggestions = computed(() => agenda(props.v, !!unread.value))
 const lead = computed(() => suggestions.value[0])
+const showBulletin = computed(
+  () =>
+    unread.value &&
+    !siege.value &&
+    !incoming.value &&
+    !assistance.value &&
+    !me.value.Route?.length &&
+    !me.value.March,
+)
 function goTo(a: Suggestion) {
   if (a.site) return visit(a.site)
   if (a.go === 'mine') {
@@ -615,7 +636,7 @@ scaleWindow()
             <Icon :name="phase(v.Time) === 3 ? 'moon' : 'sun'" :size="22" />{{ phases[phase(v.Time)] }}
             <span>第 {{ 1 + Math.floor(v.Time / 86400) }} 天</span><b>世界 Lv.{{ v.Level }}</b>
           </button>
-          <button class="objective" :key="lead.key" @click="guide">
+          <button v-if="!lead.urgent && !showBulletin" class="objective" :key="lead.key" @click="guide">
             <span class="objectiveMark">!</span
             ><span
               ><small>{{ lead.key === 'mine' ? '开拓任务' : '今日安排' }}</small
@@ -624,23 +645,29 @@ scaleWindow()
           </button>
         </div>
         <div class="alerts" v-if="!draft && !scanning">
-          <button v-if="siege" class="danger" @click="show('front')">
-            赤蚀来袭 · {{ rest(siege.March.End - v.War) }}
-          </button>
-          <button v-if="incoming" class="danger" @click="show('front')">
-            {{ warning }}
-          </button>
-          <button v-if="assistance" @click="show('front')">{{ aidText }}</button>
           <button
-            v-if="unread && !siege && !incoming && !assistance && !me.Route?.length && !me.March"
-            @click="show('report')"
-            class="bulletin"
+            v-if="combinedFront"
+            :class="{ danger: siege || incoming }"
+            class="grouped"
+            @click="show('front')"
           >
-            <Icon name="logs" :size="19" />{{ headline }} ›
+            {{ combinedFront }}
           </button>
-          <button v-if="me.March" @click="show('front')">
-            部队{{ v.War < me.March.Arrive ? '行军' : '交战' }}中 · {{ rest(me.March.End - v.War) }}
-          </button>
+          <template v-else>
+            <button v-if="siege" class="danger" @click="show('front')">
+              赤蚀来袭 · {{ rest(siege.March.End - v.War) }}
+            </button>
+            <button v-if="incoming" class="danger" @click="show('front')">
+              {{ warning }}
+            </button>
+            <button v-if="assistance" @click="show('front')">{{ aidText }}</button>
+            <button v-if="showBulletin" @click="show('report')" class="bulletin">
+              <Icon name="logs" :size="19" />{{ headline }} ›
+            </button>
+            <button v-if="me.March" @click="show('front')">
+              部队{{ v.War < me.March.Arrive ? '行军' : '交战' }}中 · {{ rest(me.March.End - v.War) }}
+            </button>
+          </template>
           <button v-if="me.Route?.length" @click="send({ Kind: 'stop' })">
             停止{{ mission }} · {{ me.Route.length }} 格 · {{ rest(v.TravelTime) }}
           </button>

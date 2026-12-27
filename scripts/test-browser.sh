@@ -8,7 +8,7 @@ if [[ ! -x "$binary" ]]; then
   exit 1
 fi
 if (( $# == 0 )); then
-  set -- demo sizes brief outlook chart placement layout claims exchange flank protection front fronts pilot recon operation defense mech relics islands records honor spotlight roster steward special queue return connection stream pact
+  set -- demo sizes brief outlook chart placement layout claims exchange flank protection front fronts alerts pilot recon operation defense mech relics islands records honor spotlight roster steward special queue return connection stream pact
 fi
 for scenario in "$@"; do
   if [[ ! "$scenario" =~ ^[a-z][a-z0-9-]*$ || ! -f "tests/$scenario.mjs" || "$scenario" == harness ]]; then

@@ -407,6 +407,11 @@ header button {
   border-left: 1px solid #67807f;
   padding-left: 12px;
 }
+.alerts .grouped {
+  max-width: min(248px, 100vw - 72px);
+  padding: 4px 8px;
+  text-align: left;
+}
 .alerts {
   position: absolute;
   bottom: 72px;
