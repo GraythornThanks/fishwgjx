@@ -38,6 +38,7 @@ export async function sandbox() {
     if (child || existsSync(save)) throw Error('Only seed an empty test directory')
     execFileSync('go', ['test', '-count=1', '-run', '^TestBrowserFixture$', '.'], {
       cwd: root,
+      encoding: 'utf8',
       env: { ...process.env, WGJX_FIXTURE_KIND: kind, WGJX_FIXTURE_DIR: temp },
     })
   }

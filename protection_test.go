@@ -9,11 +9,15 @@ import (
 // A real defeat, automatic repair and an outpost within range of a counterattack.
 func counterattack(t *testing.T, w *World) Action {
 	t.Helper()
+	// A host with automation on can finish its second barracks level
+	// before contact. Prepare a real counter to the larger reserve.
+	raider := &w.Players[2]
+	run(t, w, raider, Action{Kind: "enqueue", Lane: 2, Index: artillery})
+	run(t, w, raider, Action{Kind: "enqueue", Lane: 2, Index: tank})
 	action := extendFront(t, w)
 	w.site(9).Owner = 1
-	raider := &w.Players[2]
 	raider.reveal(w.site(9).Point, 6)
-	run(t, w, raider, Action{Kind: "dispatch", ID: 9, Force: raider.Troops, Confirm: true})
+	run(t, w, raider, Action{Kind: "dispatch", ID: 9, Force: Squad{1, 5, 3, 2, 1}, Confirm: true})
 	step(w, raider.March.End-w.War+2*Hour, true)
 	p := &w.Players[1]
 	if p.Totals.Lost != 1 || w.shieldUntil(p) != w.War+70*Hour || p.Troops.count() != 12 {
