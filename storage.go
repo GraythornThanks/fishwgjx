@@ -303,6 +303,9 @@ func decodeWorld(data []byte) (*World, int, error) {
 	if w.Version == 23 {
 		w.Version = 24
 	}
+	if w.Version == 24 {
+		w.Version = 25
+	}
 	if w.Version != saveVersion {
 		return nil, original, fmt.Errorf("无法识别存档版本 %d，原文件未改动", original)
 	}
@@ -469,6 +472,9 @@ func (w *World) validate() error {
 		return err
 	}
 	if err := w.checkReplays(); err != nil {
+		return err
+	}
+	if err := w.checkSignals(); err != nil {
 		return err
 	}
 	return w.checkFights()

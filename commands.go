@@ -293,6 +293,8 @@ func (w *World) command(p *Player, a Action) (string, error) {
 		}
 	}
 	switch a.Kind {
+	case "signal":
+		return w.signalCommand(p, a)
 	case "recon":
 		return w.recon(p, a)
 	case "tunnel":
@@ -409,6 +411,7 @@ func (w *World) command(p *Player, a Action) (string, error) {
 		p.spend(300, &p.Totals.Donated)
 		p.Donations++
 		w.Beacon++
+		w.expireSignals()
 		for i := range w.Players {
 			w.Players[i].log(w.Time, "%s 捐献了 300 金属，信标修复进度 %d/4", p.Name, w.Beacon)
 		}

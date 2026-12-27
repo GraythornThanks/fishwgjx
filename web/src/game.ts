@@ -296,7 +296,27 @@ export interface Siege {
   March: March
   Fight: Combat | null
 }
+export const signalLabels = {
+  meet: '在此会合',
+  scout: '协助侦察',
+  watch: '注意此处',
+  beacon: '修复信标',
+  carrier: '合击母舰',
+}
+export interface Signal {
+  ID: number
+  From: number
+  To: number
+  At: Point
+  Kind: keyof typeof signalLabels
+  Until: number
+  Ack: boolean[]
+}
+export const incomingSignals = (v: State) =>
+  (v.Signals || []).filter((m) => m.From !== v.Me.ID && !m.Ack[v.Me.ID])
 export interface State {
+  Signals: Signal[] | null
+  SignalAt: number
   HomePlans: { Rev: number; SavedAt: number; Count: number }[]
   Duel: {
     ID: number

@@ -10,6 +10,7 @@ import {
   occupied,
   dist,
   colors,
+  signalLabels,
   point,
   clamp,
 } from './game'
@@ -33,6 +34,7 @@ const emit = defineEmits<{
   atlas: []
   front: []
   explore: []
+  signal: [at?: Point]
 }>()
 const start = props.center ? point(Math.round(props.center.X), Math.round(props.center.Y)) : props.v.Me.Mech
 const startArea = props.map.Regions.findIndex(
@@ -136,6 +138,18 @@ const points = computed(() => {
       owner: me.ID,
       detail: me.Route?.length ? '行进中' : '当前位置',
     })
+  for (const m of v.Signals || []) {
+    if (!inside(m.At)) continue
+    items.push({
+      key: 'signal' + m.From + '-' + m.ID,
+      signal: true,
+      name: signalLabels[m.Kind],
+      at: m.At,
+      owner: m.From,
+      icon: 'locate',
+      detail: (m.From === me.ID ? '我的' : v.Peers[m.From].Name) + '标记',
+    })
+  }
   return items
 })
 const initial = points.value.find((m) => !dist(m.at, start))
@@ -163,6 +177,7 @@ const ordered = computed(() =>
   [...points.value].sort(
     (a, b) =>
       Number(!!b.alert) - Number(!!a.alert) ||
+      Number(!!b.signal) - Number(!!a.signal) ||
       Number(b.owner === props.v.Me.ID) - Number(a.owner === props.v.Me.ID),
   ),
 )
@@ -247,6 +262,13 @@ watchEffect(
             </button>
           </div>
           <div v-else>
+            <button v-if="selected.signal" @click="emit('signal')">查看标记</button>
+            <button
+              v-else-if="known.charCodeAt(selected.at.Y * map.Ground.length + selected.at.X)"
+              @click="emit('signal', selected.at)"
+            >
+              标记
+            </button>
             <button v-if="!tiny" @click="emit('locate', selected.at)">定位</button>
             <button v-if="selected.alert" class="danger" @click="emit('front')">应战</button>
             <button v-else-if="selected.site" @click="emit('inspect', selected.site)">详情</button>
@@ -281,7 +303,9 @@ watchEffect(
     </div>
     <p v-if="choosing?.length === 3">已选三处，可返回路线调整站点顺序。金色虚线为预估路线。</p>
     <p v-else-if="choosing">选择坐标或地点后点「加入路线」。返回路线确认后才会派出机甲。</p>
-    <p v-else-if="!tiny">方框代表基地和前哨，菱形代表已发现的地点或登陆点。「定位」只移动镜头。</p>
+    <p v-else-if="!tiny">
+      方框代表基地和前哨，菱形代表已发现的地点或登陆点。旗帜代表协作标记。「定位」只移动镜头。
+    </p>
   </div>
 </template>
 <style scoped>
@@ -440,6 +464,10 @@ p {
   }
   .current div {
     flex: 1;
+    gap: 2px;
+  }
+  .current button {
+    padding: 0 4px;
   }
   .current > span {
     min-width: 0;
@@ -463,6 +491,16 @@ p {
     position: sticky;
     top: 0;
     background: var(--bg);
+  }
+}
+@media (max-width: 319px) {
+  .sectors {
+    gap: 3px;
+  }
+  .sectors .sail,
+  select {
+    padding: 0 3px;
+    font-size: 13px;
   }
 }
 </style>

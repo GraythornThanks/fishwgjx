@@ -339,6 +339,7 @@ func (w *World) advance(nowMS int64, speed int, running bool) {
 		}
 		w.refreshInvitations()
 	}
+	w.expireSignals()
 }
 func (w *World) needsBudgetCheck(running bool) bool {
 	for i := range w.Players {

@@ -15,6 +15,7 @@ import { expansionBlock, organizing, remaining } from './expansion'
 import Front from './Front.vue'
 import Replay from './Replay.vue'
 import Duel from './Duel.vue'
+import Signals from './Signals.vue'
 import Defense from './Defense.vue'
 import Atlas from './Atlas.vue'
 import Chart from './Chart.vue'
@@ -47,6 +48,7 @@ import {
   occupied,
   emptyMine,
   incomingAttacks,
+  incomingSignals,
   siteArt,
   hint,
   phase,
@@ -80,6 +82,19 @@ const headline = computed(() => {
 })
 const managed = computed(() => me.value.Auto.some(Boolean) || me.value.AutoPatrol)
 const duelTarget = ref(-1)
+const signalDraft = ref<Point>()
+function openSignals(at?: Point) {
+  show('signals')
+  if (at) signalDraft.value = point(at.X, at.Y)
+}
+function signalChart(at?: Point) {
+  show('chart')
+  if (at) chartCenter = at
+}
+function openBeacon() {
+  show('roster')
+  nextTick(() => panel.value?.querySelector('.beaconHead')?.scrollIntoView({ block: 'start' }))
+}
 const duelNotice = computed(() => {
   const d = props.v.Duel
   return d
@@ -169,6 +184,7 @@ const title: Record<string, string> = {
   front: '前线指挥',
   replay: '战斗回放',
   duel: '野外约战',
+  signals: '协作标记',
   formation: '编队与改训',
   layouts: '前哨蓝图',
   homes: '家园布防方案',
@@ -431,6 +447,7 @@ function centerOn(target: 'home' | 'locate') {
   nextTick(() => field.value?.[target]())
 }
 function show(page: string) {
+  if (page === 'signals') signalDraft.value = undefined
   if (page === 'chart') chartCenter = field.value?.currentCenter() || camera?.center
   props.flash('')
   close()
@@ -537,6 +554,7 @@ function tap(a: Point) {
     show('explore')
     return
   }
+  if (props.v.Signals?.some((m) => !dist(m.At, a))) return openSignals()
   if (busyPilot.value) return props.flash(busyPilot.value)
   props.send({ Kind: 'move', At: a })
 }
@@ -600,13 +618,10 @@ function goTo(a: Suggestion) {
     if (openMine.value && !glance.value) startBuild('mine')
     return
   }
-  if (a.go === 'beacon' || a.go === 'special') {
-    show(a.go === 'beacon' ? 'roster' : 'research')
-    nextTick(() =>
-      panel.value
-        ?.querySelector(a.go === 'beacon' ? '.beaconHead' : '.special')
-        ?.scrollIntoView({ block: 'start' }),
-    )
+  if (a.go === 'beacon') return openBeacon()
+  if (a.go === 'special') {
+    show('research')
+    nextTick(() => panel.value?.querySelector('.special')?.scrollIntoView({ block: 'start' }))
     return
   }
   show(a.go)
@@ -1193,6 +1208,7 @@ scaleWindow()
           />
           <Chart
             v-else-if="tab === 'chart'"
+            @signal="openSignals"
             :v="v"
             :map="map"
             :tiny="tiny"
@@ -1431,6 +1447,19 @@ scaleWindow()
             @front="show('front')"
             @path="plannedMarch = $event"
           />
+          <Signals
+            v-else-if="tab === 'signals'"
+            :width="map.Ground.length"
+            :v="v"
+            :initial="signalDraft"
+            :busy="busyPilot"
+            :send="send"
+            @beacon="openBeacon"
+            @carrier="show('operation')"
+            @chart="signalChart"
+            @locate="visitFront"
+            :tiny="tiny"
+          />
           <Duel
             v-else-if="tab === 'duel'"
             :v="v"
@@ -1473,6 +1502,12 @@ scaleWindow()
           </template>
           <Records v-else-if="tab === 'records'" :v="v" :send="send" @back="show('roster')" />
           <template v-else-if="tab === 'roster'">
+            <button class="row" @click="openSignals()">
+              <Icon name="locate" />协作标记
+              <em
+                >{{ incomingSignals(v).length ? incomingSignals(v).length + ' 条待回应' : '分享坐标' }} ›</em
+              >
+            </button>
             <button class="row" @click="openDuel()">
               <Icon name="mech" />野外约战 <em>{{ duelNotice || '与同事会合' }} ›</em>
             </button>

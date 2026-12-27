@@ -73,6 +73,8 @@ type Peer struct {
 	Incoming                   *March
 }
 type View struct {
+	Signals                                                                                         []Signal
+	SignalAt                                                                                        int
 	HomePlans                                                                                       [3]HomeSlot
 	Duel                                                                                            *DuelView
 	InField                                                                                         bool
@@ -112,6 +114,7 @@ func (s *server) view(id int) View {
 	p := &w.Players[id]
 	sight := w.sight(p)
 	v := View{
+		Signals: w.signalsFor(id), SignalAt: w.SignalAt[id],
 		HomePlans: w.homeSlots(id),
 		Duel:      w.duelView(id), InField: inField(p.Mech),
 		Sight: sight, Boot: s.boot, Paused: s.failed, BackupWarning: s.backupWarning, Rev: s.rev,

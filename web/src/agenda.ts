@@ -1,4 +1,14 @@
-import { type State, type Site, dist, duration, emptyMine, incomingAttacks, sum } from './game'
+import {
+  type State,
+  type Site,
+  dist,
+  duration,
+  emptyMine,
+  incomingAttacks,
+  incomingSignals,
+  signalLabels,
+  sum,
+} from './game'
 export interface Suggestion {
   key: string
   title: string
@@ -64,6 +74,17 @@ export function agenda(v: State, unread: boolean): Suggestion[] {
         gains +
         (d.Overflow ? ' · 仓满溢出 ' + d.Overflow : ' · 完成任务 ' + sum(d.Completed) + ' 项'),
       'report',
+    )
+  }
+  const notes = incomingSignals(v)
+  if (notes.length) {
+    const first = notes[0]
+    add(
+      'signals',
+      'locate',
+      notes.length + ' 条协作标记',
+      v.Peers[first.From].Name + ' · ' + signalLabels[first.Kind] + ' · 查看不会派兵',
+      'signals',
     )
   }
   if (emptyMine(v)) add('mine', 'mine', '建造第二座采矿站', '免费 · 每小时多产 8 金属', 'mine')

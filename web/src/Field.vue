@@ -358,7 +358,8 @@ function render() {
     p(mx - 1, my + 1, 3, 7, '#7bf5b7')
     p(mx - 3, my + 3, 7, 3, '#7bf5b7')
   } else
-    for (let i = 0; i < 4; i++) p(mx - 4 + i, my + i, 8 - 2 * i, 1, me.March?.Pilot ? '#ffaa74' : '#fff48a')
+    for (let i = 0; i < 4; i++)
+      p(mx - 4 + i, my + i, 8 - 2 * i, 1, me.March?.Pilot || v.Duel?.Fight ? '#ffaa74' : '#fff48a')
   const war = v.War + Math.min(1, (t - frameTime) / 1000) * v.Speed
   if (props.planned) drawMarch(c, v, props.planned, me.ID, war, t, true)
   if (v.Frontier.Siege) drawMarch(c, v, v.Frontier.Siege.March, -1, war, t)
@@ -384,6 +385,18 @@ function render() {
         c.fillRect(x - 24, y - 24, 48, 48)
       }
   }
+  if (!d && !props.overlay)
+    for (const m of v.Signals || []) {
+      if (!show(m.At)) continue
+      const x = m.At.X * 16 + 1,
+        y = m.At.Y * 16
+      p(x, y - 12, 3, 17, ink)
+      p(x + 1, y - 12, 11, 9, ink)
+      p(x + 1, y - 11, 1, 15, '#fff8bf')
+      p(x + 2, y - 11, 9, 4, colors[m.From])
+      p(x + 2, y - 7, 7, 3, colors[m.From])
+      brackets(m.At, 1, colors[m.From])
+    }
   if (d)
     for (let y = top; y <= bottom; y++) {
       for (let x = left; x <= right; x++) {

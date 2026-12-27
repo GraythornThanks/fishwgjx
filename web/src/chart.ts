@@ -9,6 +9,7 @@ export interface Marker {
   owner: number
   detail: string
   alert?: boolean
+  signal?: boolean
 }
 
 const water = '#245a75'
@@ -120,7 +121,13 @@ export function chart(
     function rect(dx: number, dy: number, w: number, h: number, c: string) {
       p(x + dx * size, y + dy * size, w * size, h * size, c)
     }
-    if (k === 'mech') {
+    if (m.signal) {
+      rect(-2, -9, 3, 12, '#0c2331')
+      rect(-1, -9, 9, 7, '#0c2331')
+      rect(-1, -8, 1, 10, '#fff7bd')
+      rect(0, -8, 7, 3, color)
+      rect(0, -5, 5, 2, color)
+    } else if (k === 'mech') {
       rect(-3, -3, 7, 7, '#0b202f')
       rect(-2, -2, 5, 5, '#fafaff')
       rect(-1, -1, 3, 3, color)
