@@ -322,7 +322,10 @@ scaleWindow()
         >
       </button>
       <div class="grow"></div>
-      <span class="offline" v-if="!live">重连中</span>
+      <span class="offline" role="status" v-if="!live">重连中</span>
+      <button class="offline" v-else-if="v.Paused || v.BackupWarning" @click="show('info')">
+        {{ v.Paused ? '存档暂停' : '备份异常' }}
+      </button>
       <button v-else class="autoTop" @click="show('auto')">
         <i class="dot" :class="{ off: !me.Auto.some(Boolean) }"></i
         >{{ me.Auto.some(Boolean) ? policies[me.Focus] + '托管' : '手动' }}
@@ -835,6 +838,8 @@ scaleWindow()
             </button>
           </template>
           <template v-else-if="tab === 'info'">
+            <p class="danger" v-if="v.Paused">主机写入失败，已暂停游戏。请检查存档目录和磁盘空间，主机将自动重试。</p>
+            <p class="danger" v-else-if="v.BackupWarning">游戏正常保存，自动备份失败。请检查主机备份目录的空间和权限。</p>
             <label
               >指挥官 <input v-model="callsign" maxlength="8" /><button
                 @click="send({ Kind: 'rename', Name: callsign })"

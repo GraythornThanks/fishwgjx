@@ -2,27 +2,22 @@ package main
 
 import (
 	"crypto/rand"
-	"database/sql"
 	"encoding/base32"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"log"
 	"net"
 	"net/http"
 	"net/url"
-	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
-	_ "modernc.org/sqlite"
 )
 
 type server struct {
-	mu     sync.Mutex
-	db     *sql.DB
+	mu sync.Mutex
+	storage
 	w      *World
 	speed  int
 	rev    int64
@@ -36,63 +31,10 @@ func randomCode(n int) string {
 	}
 	return base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(buf)
 }
-func openServer(path string, speed int) (*server, error) {
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		return nil, err
-	}
-	db.SetMaxOpenConns(1)
-	s := &server{db: db, speed: speed, rev: time.Now().UnixMilli()}
-	if err = s.load(); err != nil {
-		db.Close()
-		return nil, err
-	}
-	return s, nil
-}
-func (s *server) load() error {
-	if _, err := s.db.Exec("PRAGMA locking_mode=EXCLUSIVE; CREATE TABLE IF NOT EXISTS world (id INTEGER PRIMARY KEY, state BLOB NOT NULL)"); err != nil {
-		return err
-	}
-	var data []byte
-	err := s.db.QueryRow("SELECT state FROM world WHERE id=1").Scan(&data)
-	if errors.Is(err, sql.ErrNoRows) {
-		s.w = newWorld()
-		for i := range s.w.Keys {
-			s.w.Keys[i] = randomCode(5)
-		}
-	} else if err != nil {
-		return err
-	} else {
-		if err := json.Unmarshal(data, &s.w); err != nil {
-			return err
-		}
-		if s.w != nil && s.w.Version == 1 {
-			// Research belongs to the player. Retire only the physical buildings,
-			// preserving other IDs, queue deadlines, levels and specialization.
-			isLab := func(b Building) bool { return b.Kind == "lab" }
-			for i := range s.w.Players {
-				p := &s.w.Players[i]
-				p.Buildings = slices.DeleteFunc(p.Buildings, isLab)
-				p.Blueprint = slices.DeleteFunc(p.Blueprint, isLab)
-			}
-			s.w.Version = 2
-		}
-		if s.w == nil || s.w.Version != saveVersion {
-			return errors.New("未知的存档版本，请先备份原文件")
-		}
-		s.w.advance(time.Now().UnixMilli(), s.speed, false)
-	}
-	return s.save()
-}
-func (s *server) save() error {
-	data, err := json.Marshal(s.w)
-	if err != nil {
-		return err
-	}
-	_, err = s.db.Exec("INSERT OR REPLACE INTO world(id,state) VALUES(1,?)", data)
-	return err
-}
 func (s *server) tick() {
+	if s.failed {
+		return
+	}
 	now := time.Now().UnixMilli()
 	before := s.w.Time
 	s.w.advance(now, s.speed, now-s.w.LastMS < 5000)
@@ -103,23 +45,13 @@ func (s *server) tick() {
 func (s *server) run(stop <-chan struct{}) {
 	timer := time.NewTicker(160 * time.Millisecond)
 	defer timer.Stop()
-	last := time.Now()
 	for {
 		select {
 		case <-stop:
 			return
-		case <-timer.C:
+		case now := <-timer.C:
 			s.mu.Lock()
-			s.tick()
-			if s.w.walk() {
-				s.rev++
-			}
-			if time.Since(last) > 5*time.Second && s.w.LastMS != 0 {
-				if err := s.save(); err != nil {
-					log.Println("存档失败", err)
-				}
-				last = time.Now()
-			}
+			s.pulse(now)
 			s.mu.Unlock()
 		}
 	}
@@ -135,6 +67,7 @@ type Peer struct {
 	Incoming                 *March
 }
 type View struct {
+	Paused, BackupWarning                                                                           bool
 	Me                                                                                              *Player
 	Rev                                                                                             int64
 	Time, War, Level, Speed, Rate, Gap, Land, Population, Capacity, Beacon, Buff, Ally, AlliedUntil int
@@ -147,7 +80,7 @@ type View struct {
 func (s *server) view(id int) View {
 	w := s.w
 	p := &w.Players[id]
-	v := View{Me: p, Rev: s.rev, Time: w.Time, War: w.War, Level: w.Level, Speed: s.speed, Rate: w.rate(p), Gap: w.gap(p), Land: w.lands(p), Population: p.population(), Capacity: p.capacity(), Beacon: w.Beacon, Buff: w.TeamBuff, Ally: w.ally(id), AlliedUntil: w.AlliedUntil}
+	v := View{Paused: s.failed, BackupWarning: s.backupWarning, Me: p, Rev: s.rev, Time: w.Time, War: w.War, Level: w.Level, Speed: s.speed, Rate: w.rate(p), Gap: w.gap(p), Land: w.lands(p), Population: p.population(), Capacity: p.capacity(), Beacon: w.Beacon, Buff: w.TeamBuff, Ally: w.ally(id), AlliedUntil: w.AlliedUntil}
 	for i := range v.Quotes {
 		v.Quotes[i] = w.quote(p, i/3, i)
 	}
@@ -224,6 +157,12 @@ func (s *server) join(rw http.ResponseWriter, r *http.Request) {
 			jsonResponse(rw, 200, s.view(id))
 			return
 		}
+		// A restored world invalidates earlier cookies. Never silently assign the
+		// returning player a different seat on the same computer.
+		if _, err := r.Cookie("wgjx"); err == nil || s.w.RequireCode {
+			jsonResponse(rw, 200, map[string]bool{"needCode": true})
+			return
+		}
 	}
 	id := -1
 	for i, key := range s.w.Keys {
@@ -242,7 +181,6 @@ func (s *server) join(rw http.ResponseWriter, r *http.Request) {
 	}
 	p := &s.w.Players[id]
 	if s.w.Sessions[id] == "" {
-		before, _ := json.Marshal(s.w)
 		if s.w.LastMS == 0 {
 			s.w.LastMS = time.Now().UnixMilli()
 			for i := range s.w.Players {
@@ -252,21 +190,16 @@ func (s *server) join(rw http.ResponseWriter, r *http.Request) {
 		p.Joined = s.w.Time
 		p.AutoAt = p.Joined + max(300, 120*s.speed)
 		s.w.Sessions[id] = randomCode(24)
-		if !s.commit(before, rw) {
+		if !s.commit(rw) {
 			return
 		}
 	}
 	http.SetCookie(rw, &http.Cookie{Name: "wgjx", Value: s.w.Sessions[id], HttpOnly: true, Path: "/", SameSite: http.SameSiteStrictMode, MaxAge: 365 * 86400})
 	jsonResponse(rw, 200, s.view(id))
 }
-func (s *server) commit(before []byte, rw http.ResponseWriter) bool {
+func (s *server) commit(rw http.ResponseWriter) bool {
 	if err := s.save(); err != nil {
-		log.Print("存档失败 ", err)
-		var old World
-		if err := json.Unmarshal(before, &old); err != nil {
-			panic(err)
-		}
-		s.w = &old
+		s.pauseWrites(err)
 		reject(rw, 500, "本次操作未保存，请检查主机磁盘")
 		return false
 	}
@@ -287,6 +220,10 @@ func (s *server) api(rw http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.tick()
+	if s.failed && r.Method == "POST" {
+		reject(rw, 503, "主机存档暂停，请稍后重试")
+		return
+	}
 	if r.URL.Path == "/api/join" {
 		s.join(rw, r)
 		return
@@ -314,14 +251,13 @@ func (s *server) api(rw http.ResponseWriter, r *http.Request) {
 		jsonResponse(rw, 409, map[string]any{"error": "进度有变化，已同步，请重新操作", "state": s.view(id)})
 		return
 	}
-	before, _ := json.Marshal(s.w)
 	msg, err := s.w.command(p, action)
 	if err != nil {
 		reject(rw, 422, err.Error())
 		return
 	}
 	p.Seq++
-	if !s.commit(before, rw) {
+	if !s.commit(rw) {
 		return
 	}
 	jsonResponse(rw, 200, map[string]any{"message": msg, "state": s.view(id)})
@@ -396,6 +332,7 @@ func (s *server) routes(static http.Handler) http.Handler {
 	for _, route := range []string{"GET /api/map", "GET /api/state", "POST /api/join", "POST /api/command"} {
 		mux.HandleFunc(route, s.api)
 	}
+	mux.HandleFunc("GET /api/health", s.health)
 	mux.HandleFunc("GET /api/ws", s.socket)
 	mux.Handle("GET /", static)
 	return mux

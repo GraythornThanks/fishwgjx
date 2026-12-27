@@ -1,0 +1,326 @@
+package main
+
+import (
+	"bytes"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+const worldTable = "CREATE TABLE world (id INTEGER PRIMARY KEY, state BLOB NOT NULL)"
+const snapshotRow = "SELECT state FROM world WHERE id=1"
+
+type storage struct {
+	db   *sql.DB
+	path string
+	// saved is the last durable version. A failed write must not leave the in-memory
+	// world ahead of the one that will be loaded after a restart.
+	saved                        []byte
+	flushed, nextBackup, retryAt time.Time
+	failed, backupWarning        bool
+}
+
+func openDB(path string, readOnly bool) (*sql.DB, error) {
+	dsn := path
+	if path != ":memory:" {
+		abs, err := filepath.Abs(path)
+		if err != nil {
+			return nil, err
+		}
+		name := filepath.ToSlash(abs)
+		if !strings.HasPrefix(name, "/") {
+			name = "/" + name
+		}
+		u := url.URL{Scheme: "file", Path: name}
+		if readOnly {
+			u.RawQuery = "mode=ro"
+		}
+		dsn = u.String()
+	}
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	return db, nil
+}
+
+func openServer(path string, speed int) (*server, error) {
+	fresh := true
+	if path != ":memory:" {
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
+		if err != nil {
+			return nil, err
+		}
+		info, err := f.Stat()
+		f.Close()
+		if err != nil {
+			return nil, err
+		}
+		fresh = info.Size() == 0
+	}
+	db, err := openDB(path, false)
+	if err != nil {
+		return nil, err
+	}
+	s := &server{storage: storage{db: db, path: path}, speed: speed, rev: time.Now().UnixMilli()}
+	if err := s.load(fresh); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+func (s *server) load(fresh bool) error {
+	if _, err := s.db.Exec("PRAGMA locking_mode=EXCLUSIVE"); err != nil {
+		return err
+	}
+	if fresh {
+		s.w = newWorld()
+		for i := range s.w.Keys {
+			s.w.Keys[i] = randomCode(5)
+		}
+		return createWorld(s.db, s.w, &s.saved)
+	}
+	data, err := readSnapshot(s.db)
+	if err != nil {
+		return fmt.Errorf("无法打开存档，请确认文件完整且没有其他主机正在使用该存档: %w", err)
+	}
+	w, original, err := decodeWorld(data)
+	if err != nil {
+		return err
+	}
+	if original < saveVersion {
+		name := fmt.Sprintf("before-v%d-to-v%d-%s.db", original, saveVersion, time.Now().Format("20060102-150405.000000000"))
+		if err := s.backup(name, data); err != nil {
+			return fmt.Errorf("升级前备份失败，原存档未改动: %w", err)
+		}
+	}
+	s.w = w
+	w.advance(time.Now().UnixMilli(), s.speed, false)
+	return s.save()
+}
+
+// Create the schema and the first row together, so a partial first boot cannot
+// be mistaken for a valid empty world.
+func createWorld(db *sql.DB, w *World, stored *[]byte) error {
+	data, err := json.Marshal(w)
+	if err != nil {
+		return err
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err = tx.Exec(worldTable); err != nil {
+		return err
+	}
+	if _, err = tx.Exec("INSERT INTO world(id,state) VALUES(1,?)", data); err != nil {
+		return err
+	}
+	if err = tx.Commit(); err != nil {
+		return err
+	}
+	if stored != nil {
+		*stored = data
+	}
+	return nil
+}
+
+func readSnapshot(db *sql.DB) ([]byte, error) {
+	var check string
+	if err := db.QueryRow("PRAGMA quick_check").Scan(&check); err != nil {
+		return nil, err
+	}
+	if check != "ok" {
+		return nil, errors.New("SQLite 完整性检查失败")
+	}
+	var data []byte
+	if err := db.QueryRow(snapshotRow).Scan(&data); err != nil {
+		return nil, err
+	}
+	return data, nil
+}
+
+func decodeWorld(data []byte) (*World, int, error) {
+	var w World
+	if err := json.Unmarshal(data, &w); err != nil {
+		return nil, 0, fmt.Errorf("读取世界数据失败: %w", err)
+	}
+	original := w.Version
+	if w.Version == 1 {
+		// Technology was always stored on the seat, including tasks in progress.
+		isLab := func(b Building) bool { return b.Kind == "lab" }
+		for i := range w.Players {
+			p := &w.Players[i]
+			p.Buildings = slices.DeleteFunc(p.Buildings, isLab)
+			p.Blueprint = slices.DeleteFunc(p.Blueprint, isLab)
+		}
+		w.Version = 2
+	}
+	if w.Version != saveVersion {
+		return nil, original, fmt.Errorf("无法识别存档版本 %d，原文件未改动", original)
+	}
+	if err := w.validate(); err != nil {
+		return nil, original, fmt.Errorf("存档检查失败，原文件未改动: %w", err)
+	}
+	return &w, original, nil
+}
+
+func (w *World) validate() error {
+	if !between(w.Level, 2, len(costs)+1) || w.Time < 0 || w.War < 0 || w.War > w.Time || w.LastMS < 0 || !between(w.Fraction, 0, 999) || len(w.Sites) == 0 {
+		return errors.New("世界时间、等级或地图异常")
+	}
+	for i, s := range w.Sites {
+		if !s.valid() || s.ID != i+1 || !between(s.Owner, -1, 3) {
+			return fmt.Errorf("地点 %d 异常", i+1)
+		}
+	}
+	ids := map[int]bool{}
+	for i := range w.Players {
+		p := &w.Players[i]
+		if p.ID != i || !p.Home.valid() || !p.Mech.valid() || len(p.Seen) != N*N || w.Keys[i] == "" || !between(p.Metal, 0, Capacity) || !between(p.Focus, 0, 2) || !between(p.Special, 0, 3) {
+			return fmt.Errorf("席位 %d 状态异常", i+1)
+		}
+		for _, lv := range p.Lv {
+			if !between(lv, 1, w.Level) {
+				return fmt.Errorf("席位 %d 等级异常", i+1)
+			}
+		}
+		for _, b := range p.Buildings {
+			n := catalog[b.Kind].Size
+			if n == 0 || !b.Point.valid() || !b.Point.add(n-1, n-1).valid() || !between(b.Dir, 0, 3) || !between(b.ID, 1, w.Next) || ids[b.ID] {
+				return fmt.Errorf("席位 %d 建筑 %d 异常", i+1, b.ID)
+			}
+			ids[b.ID] = true
+		}
+		if p.count("hq") != 1 || p.count("mine") == 0 || p.count("barracks") == 0 {
+			return fmt.Errorf("席位 %d 缺少基础建筑", i+1)
+		}
+		for lane, t := range p.Jobs {
+			validIndex := func(i int) bool {
+				if lane == 2 {
+					return between(i, 0, len(units)-1)
+				}
+				return between(i, lane*3, lane*3+2)
+			}
+			if t != nil && (!validIndex(t.Index) || t.End <= w.Time || t.Start > t.End) {
+				return fmt.Errorf("席位 %d 任务异常", i+1)
+			}
+			for _, index := range p.Queues[lane] {
+				if !validIndex(index) {
+					return fmt.Errorf("席位 %d 队列异常", i+1)
+				}
+			}
+		}
+		for _, r := range p.Recovery {
+			if !between(r.Index, 0, len(units)-1) || r.Count <= 0 {
+				return fmt.Errorf("席位 %d 维修记录异常", i+1)
+			}
+		}
+		for _, pt := range p.Route {
+			if !pt.valid() {
+				return fmt.Errorf("席位 %d 机甲路线异常", i+1)
+			}
+		}
+		if m := p.March; m != nil {
+			valid := len(m.Route) > 0 && m.End > w.War && between(m.Enemy, -1, 3)
+			if m.Kind == "pvp" {
+				valid = valid && m.Enemy >= 0 && w.Players[m.Enemy].building(m.Target) != nil
+			} else {
+				valid = valid && w.site(m.Target) != nil
+			}
+			if !valid {
+				return fmt.Errorf("席位 %d 出征记录异常", i+1)
+			}
+		}
+	}
+	return nil
+}
+
+func (s *server) save() error {
+	data, err := json.Marshal(s.w)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(data, s.saved) {
+		if _, err = s.db.Exec("INSERT OR REPLACE INTO world(id,state) VALUES(1,?)", data); err != nil {
+			return err
+		}
+		s.saved = data
+	}
+	s.flushed = time.Now()
+	return nil
+}
+
+func (s *server) pauseWrites(err error) {
+	log.Printf("存档写入失败，暂停推进并等待重试: %v", err)
+	var previous World
+	if err := json.Unmarshal(s.saved, &previous); err != nil {
+		panic(err)
+	}
+	s.w = &previous
+	s.failed = true
+	s.retryAt = time.Now().Add(5 * time.Second)
+	s.rev++
+}
+
+func (s *server) pulse(now time.Time) {
+	if s.failed {
+		if now.Before(s.retryAt) {
+			return
+		}
+		s.w.advance(now.UnixMilli(), s.speed, false)
+		// Verify the database is writable even if the clock did not move.
+		if _, err := s.db.Exec("UPDATE world SET state=state WHERE id=1"); err != nil {
+			s.pauseWrites(err)
+			return
+		}
+		if err := s.save(); err != nil {
+			s.pauseWrites(err)
+			return
+		}
+		s.failed = false
+		s.rev++
+		log.Println("存档写入已恢复")
+	}
+	s.tick()
+	if s.w.walk() {
+		s.rev++
+	}
+	if s.w.LastMS == 0 {
+		return
+	}
+	if now.Sub(s.flushed) >= 5*time.Second {
+		if err := s.save(); err != nil {
+			s.pauseWrites(err)
+			return
+		}
+	}
+	if !now.Before(s.nextBackup) {
+		s.dailyBackup(now)
+	}
+}
+
+func (s *server) health(rw http.ResponseWriter, _ *http.Request) {
+	s.mu.Lock()
+	paused, warning := s.failed, s.backupWarning
+	s.mu.Unlock()
+	status := http.StatusOK
+	if paused {
+		status = http.StatusServiceUnavailable
+	}
+	jsonResponse(rw, status, map[string]any{"ready": !paused, "backupWarning": warning, "version": saveVersion})
+}

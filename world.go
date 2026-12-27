@@ -125,6 +125,7 @@ type Player struct {
 	Seq                                                       int
 }
 type World struct {
+	RequireCode                                       bool
 	Version                                           int
 	LastMS                                            int64
 	Fraction                                          int

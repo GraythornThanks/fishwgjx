@@ -97,6 +97,8 @@ export interface Peer {
   Incoming: March | null
 }
 export interface State {
+  Paused: boolean
+  BackupWarning: boolean
   Me: Player
   Rev: number
   Time: number

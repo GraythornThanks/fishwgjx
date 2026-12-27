@@ -82,6 +82,10 @@ function send(cmd: Record<string, unknown>): Promise<boolean> {
   pending = pending.then(async () => {
     try {
       if (!v.value) return false
+      if (v.value.Paused) {
+        flash('主机存档暂停，恢复后可继续操作')
+        return false
+      }
       const res = await api('command', { ...cmd, Seq: v.value.Me.Seq + 1 })
       flash(res.message)
       return true
