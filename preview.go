@@ -11,6 +11,7 @@ type blockedTile struct {
 }
 
 type Preview struct {
+	ExpansionDelay      int           `json:",omitempty"`
 	Home                *HomePreview  `json:",omitempty"`
 	Route               []Point       `json:",omitempty"`
 	Layout              []LayoutPiece `json:"Layout,omitempty"`
@@ -44,6 +45,9 @@ func (w *World) preview(id int, a Action) Preview {
 		}
 	case "dispatch":
 		v.March, err = w.marchPlan(&w.Players[id], a, true)
+		if err == nil && v.March.Exchange == 0 && (v.March.Kind == "relay" || v.March.Kind == "pvp") {
+			v.ExpansionDelay = expansionDelay(w.lands(p) + 1)
+		}
 		if err == nil && v.March.Enemy < 0 {
 			v.Forecast = w.forecast(p, v.March)
 		}

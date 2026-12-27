@@ -1527,8 +1527,8 @@ scaleWindow()
               <p v-if="me.ExchangeAt > v.War">换防冷却 {{ rest(me.ExchangeAt - v.War) }}</p>
               <p v-else>可选一处己方设施，换防中立设施或领地明显领先者的设施。获胜后原设施归还中立守军。</p>
               <small
-                >领地有 3、4、5 处及以上时，距上次攻占需满 24、48、72
-                个开服世界小时。建造、讨伐和协防照常。</small
+                >现有 {{ v.Land }} 处领地。从第 3 处起，每多一处需多整备 1 个开服世界日，最多 7
+                日。领地减少会重新计算，建造、讨伐和协防照常。</small
               >
             </div>
             <div v-if="v.Leader >= 0" class="box">

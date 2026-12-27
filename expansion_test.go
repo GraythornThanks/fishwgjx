@@ -121,7 +121,7 @@ func TestExpansionClockAndLeader(t *testing.T) {
 	for _, x := range []struct {
 		id   int
 		wait int
-	}{{0, 1}, {15, 2}, {18, 3}, {21, 3}, {24, 3}} {
+	}{{0, 1}, {15, 2}, {18, 3}, {21, 4}, {24, 5}} {
 		if x.id > 0 {
 			w.site(x.id).Owner = 0
 		}
@@ -168,4 +168,61 @@ func TestExpansionClockAndLeader(t *testing.T) {
 		a.ExpectedOwner = -1
 	}
 	run(t, w, p, a)
+}
+
+func matureFront(t *testing.T, w *World) {
+	t.Helper()
+	outposts(t, w)
+	p := &w.Players[0]
+	for _, id := range []int{6, 9, 12, 15, 18, 21} {
+		s := w.site(id)
+		p.reveal(s.Point, 9)
+		s.Owner = p.ID
+	}
+}
+
+func TestExpansionDelayForecastAndTime(t *testing.T) {
+	for n, days := range []int{0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 7, 7, 7} {
+		if expansionDelay(n) != days*Day {
+			t.Fatalf("delay at %d holdings", n)
+		}
+	}
+	w := frontierWorld()
+	matureFront(t, w)
+	p := &w.Players[0]
+	a := Action{Kind: "dispatch", ID: 3, Force: p.Troops}
+	if v := w.preview(0, a); !v.OK || v.ExpansionDelay != Week || w.expansionAt(p) != 0 {
+		t.Fatal("preview changed clock or missed cost", v)
+	}
+	run(t, w, p, a)
+	step(w, Hour, true)
+	if w.lands(p) != 9 || w.expansionAt(p) != p.LastExpansion+Week {
+		t.Fatal("missing weekly ceiling")
+	}
+	end := w.expansionAt(p)
+	now := w.War
+	step(w, Week, false)
+	w = roundTripWorld(t, w)
+	p = &w.Players[0]
+	if w.expansionAt(p) != end || w.War != now {
+		t.Fatal("outage counted as military activity")
+	}
+	// When territory is lost, existing orders, the timestamp and the
+	// offline clock are untouched. Recalculate against actual holdings.
+	w.site(21).Owner = -1
+	if w.expansionAt(p) != end-Day || p.LastExpansion != end-Week {
+		t.Fatal("loss did not reduce wait")
+	}
+	if v := w.preview(0, Action{Kind: "dispatch", ID: 2, Force: p.Troops}); !v.OK || v.ExpansionDelay != 0 {
+		t.Fatal("blocked normal camp attack", v)
+	}
+}
+
+func TestExpansionPreviewExcludesExchange(t *testing.T) {
+	w := frontierWorld()
+	a := prepareExchange(t, w)
+	v := w.preview(0, a)
+	if !v.OK || v.ExpansionDelay != 0 || v.March.Exchange != a.Exchange {
+		t.Fatal(v)
+	}
 }

@@ -116,6 +116,7 @@ const condition = computed(() =>
     me.value.Troops.join('/'),
     pilotReason.value,
     props.v.Leader,
+    props.v.Land,
     flank.value ? flankReason.value : '',
     me.value.Seq,
     me.value.AP,
@@ -236,6 +237,9 @@ async function dispatch() {
         <small
           >过桥 {{ march.Bridges }} 格 · 破墙 {{ march.Breaches }} 格 · 已知
           {{ march.Batteries?.length || 0 }} 座炮塔覆盖</small
+        >
+        <small v-if="result?.ExpansionDelay" class="recovery"
+          >占领后 {{ v.Land + 1 }} 处领地 · 预计整备 {{ rest(result.ExpansionDelay) }}</small
         >
         <template v-if="prediction">
           <div class="result" :class="{ danger: !prediction.Won }">

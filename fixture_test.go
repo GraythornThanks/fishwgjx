@@ -39,6 +39,8 @@ func TestBrowserFixture(t *testing.T) {
 		if w.Players[0].Score != 24 || w.Players[1].Score != 24 || w.Players[0].FocusHours != 15 {
 			t.Fatal("spotlight standings")
 		}
+	case "expansion":
+		matureFront(t, w)
 	case "exchange":
 		prepareExchange(t, w)
 	case "line":

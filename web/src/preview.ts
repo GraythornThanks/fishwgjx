@@ -45,6 +45,7 @@ export interface HomeQuote extends Preview {
 }
 
 export interface Plan extends Preview {
+  ExpansionDelay?: number
   March: March | null
   Forecast: {
     PilotDown: boolean

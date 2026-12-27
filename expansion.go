@@ -2,14 +2,17 @@ package main
 
 import "errors"
 
-// One shared military expansion clock. Occupying a fourth holding requires
-// a day after the previous conquest, a fifth two days, thereafter three.
-// A smaller frontier recovers faster. Construction is never gated here.
+// The current frontier determines recovery. A shrinking frontier becomes
+// ready sooner, even while its owner is offline. No territorial hard cap.
+func expansionDelay(holdings int) int {
+	return min(7, max(0, holdings-2)) * Day
+}
+
 func (w *World) expansionAt(p *Player) int {
 	if p.LastExpansion == 0 {
 		return 0
 	}
-	return p.LastExpansion + min(3, max(0, w.lands(p)-2))*Day
+	return p.LastExpansion + expansionDelay(w.lands(p))
 }
 
 func (w *World) exchangeFree(p *Player, id int) bool {

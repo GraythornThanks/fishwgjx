@@ -215,6 +215,14 @@ func TestThirteenSeasons(t *testing.T) {
 						t.Logf("schedule %d cumulative %d worlds weekly %v seasonal %v", shift, r.worlds, r.week, r.season)
 					}
 					t.Logf("outcome %+v", r)
+					// These are regression bounds for a fixed script, not matchmaking
+					// rules. The host never forces a particular winner or seat share.
+					if r.peakRun >= 12 || r.maxLand > 18 || slices.Min(r.week[:]) == 0 {
+						t.Errorf("one profile can lock out the others for too long")
+					}
+					if all && (slices.Min(r.season[:]) == 0 || slices.Max(r.season[:]) > 4*r.worlds || slices.Max(r.week[:]) > 16*r.worlds) {
+						t.Errorf("season or week monopoly across schedules")
+					}
 				})
 			}
 		}
