@@ -69,6 +69,7 @@ type Peer struct {
 	Incoming                   *March
 }
 type View struct {
+	Fights                                                                                          [4]*Combat
 	LaneStatus                                                                                      [3]string
 	PatrolStatus                                                                                    string
 	Boot                                                                                            string
@@ -107,6 +108,9 @@ func (s *server) view(id int) View {
 	}
 	for i := range w.Players {
 		o := &w.Players[i]
+		if o.March != nil && (o.March.Enemy == id || i == id) {
+			v.Fights[i] = w.Fights[i]
+		}
 		peer := Peer{ID: i, Name: o.Name, Online: s.online[i] > 0, Protected: w.protected(o), Claimed: w.Sessions[i] != "", Home: o.Home, Score: o.Score, Power: o.power(), Shield: max(o.Shield, o.LastRaid)}
 		if i != id {
 			if p.visible(o.Mech) {
@@ -218,7 +222,8 @@ func (s *server) socket(rw http.ResponseWriter, r *http.Request) {
 			s.mu.Lock()
 			animate := false
 			for i := range s.w.Players {
-				if len(s.w.Players[i].Route) > 0 {
+				m := s.w.Players[i].March
+				if len(s.w.Players[i].Route) > 0 || m != nil && (i == id || m.Enemy == id) && m.Arrive-s.w.War <= s.speed*2 {
 					animate = true
 				}
 			}

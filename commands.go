@@ -9,6 +9,7 @@ import (
 )
 
 type Action struct {
+	Tactic, ExpectedOwner            int
 	Request                          string
 	Seat                             int
 	Kind, Item, Name                 string
@@ -25,6 +26,15 @@ func (w *World) locked(p *Player, zone int) bool {
 	for _, other := range w.Players {
 		m := other.March
 		if m != nil && m.Kind == "pvp" && m.Enemy == p.ID && m.Target == zone {
+			return true
+		}
+	}
+	return false
+}
+func (w *World) underAttack(p *Player, b Building) bool {
+	for i := range w.Players {
+		m := w.Players[i].March
+		if m != nil && m.Enemy == p.ID && m.defendedBy(b) {
 			return true
 		}
 	}
@@ -51,7 +61,7 @@ func (w *World) checkPlacement(p *Player, b Building) (int, error) {
 	} else if zone < 0 {
 		return 0, errors.New("超出领地，请先建前哨站")
 	}
-	if w.locked(p, zone) {
+	if w.locked(p, zone) || w.underAttack(p, b) {
 		return 0, errors.New("交战中，阵地已锁定")
 	}
 	if zone > 0 && (b.Kind == "hq" || b.Kind == "mine" || b.Kind == "barracks") {
@@ -166,7 +176,7 @@ func (w *World) edit(p *Player, a Action) (msg string, err error) {
 			return "", errors.New("建筑不存在")
 		}
 		kind = old.Kind
-		if w.locked(p, old.Zone) || kind == "outpost" && w.locked(p, old.ID) {
+		if w.underAttack(p, *old) {
 			return "", errors.New("该阵地正在交战")
 		}
 		if a.Kind == "remove" {
@@ -358,8 +368,10 @@ func (w *World) command(p *Player, a Action) (string, error) {
 			w.Players[i].log(w.Time, "%s 捐献了 300 金属，信标修复进度 %d/4", p.Name, w.Beacon)
 		}
 		return "感谢支援中央信标", nil
+	case "tactic":
+		return w.tactics(p, a)
 	case "dispatch":
-		if err := w.dispatch(p, a.ID, a.Enemy, a.Index, a.Force, a.Confirm); err != nil {
+		if err := w.deploy(p, a); err != nil {
 			return "", err
 		}
 		return "部队已出发，可离线等待结果", nil
@@ -367,7 +379,7 @@ func (w *World) command(p *Player, a Action) (string, error) {
 		if p.March == nil || w.War >= p.March.Arrive {
 			return "", errors.New("当前无法撤回")
 		}
-		p.returnUnits()
+		w.recall(p)
 		p.log(w.Time, "部队已撤回")
 		return "部队已撤回", nil
 	}

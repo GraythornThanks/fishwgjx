@@ -180,6 +180,10 @@ func decodeWorld(data []byte) (*World, int, error) {
 		}
 		w.Version = 3
 	}
+	if w.Version == 3 {
+		w.migrateMarch()
+		w.Version = 4
+	}
 	if w.Version != saveVersion {
 		return nil, original, fmt.Errorf("无法识别存档版本 %d，原文件未改动", original)
 	}
@@ -260,16 +264,16 @@ func (w *World) validate() error {
 		if m := p.March; m != nil {
 			valid := len(m.Route) > 0 && m.End > w.War && between(m.Enemy, -1, 3)
 			if m.Kind == "pvp" {
-				valid = valid && m.Enemy >= 0 && w.Players[m.Enemy].building(m.Target) != nil
+				valid = valid && m.Enemy >= 0 && w.Players[m.Enemy].building(m.Target) != nil && w.Players[m.Enemy].building(m.Target).Kind == "outpost"
 			} else {
-				valid = valid && w.site(m.Target) != nil
+				valid = valid && w.site(m.Target) != nil && (m.Kind == "camp" || m.Kind == "relay") && w.site(m.Target).Kind == m.Kind && w.site(m.Target).Owner == m.Enemy
 			}
 			if !valid {
 				return fmt.Errorf("席位 %d 出征记录异常", i+1)
 			}
 		}
 	}
-	return nil
+	return w.checkFights()
 }
 
 func (s *server) save() error {

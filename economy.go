@@ -219,7 +219,7 @@ func (w *World) advance(nowMS int64, speed int, running bool) {
 				}
 			}
 			if p.March != nil && running {
-				step = min(step, p.March.End-w.War)
+				step = min(step, w.nextCombat(p)-w.War)
 			}
 			if w.Time < p.AutoAt {
 				step = min(step, p.AutoAt-w.Time)
@@ -253,8 +253,8 @@ func (w *World) advance(nowMS int64, speed int, running bool) {
 		}
 		for i := range w.Players {
 			p := &w.Players[i]
-			if running && p.March != nil && w.War >= p.March.End {
-				w.resolve(p)
+			if running && p.March != nil {
+				w.fightStep(p)
 			}
 		}
 		for i := range w.Players {

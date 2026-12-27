@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	saveVersion = 3
+	saveVersion = 4
 	N           = 80
 	Hour        = 3600
 	Day         = 24 * Hour
@@ -88,15 +88,24 @@ func (s Squad) count() int {
 }
 
 type March struct {
-	Kind               string
-	Target, Enemy      int
-	Start, Arrive, End int
-	Route              []Point
-	Force              Squad
-	Power, Resist      int
+	Fire, Armor               int
+	Hits                      []Interception
+	TargetAt                  Point
+	Times                     []int
+	Bridges, Breaches, Tactic int
+	Batteries                 []Battery
+	Kind                      string
+	Target, Enemy             int
+	Start, Arrive, End        int
+	Route                     []Point
+	Force                     Squad
+	Power, Resist             int
 }
 type Recovery struct{ Index, Count, End int }
 type Player struct {
+	Guarding                                                  Squad
+	DefenseOrder                                              int
+	Battles                                                   []BattleRecord
 	PatrolNote                                                string
 	SearchTarget                                              int
 	Totals                                                    Ledger
@@ -131,6 +140,7 @@ type Player struct {
 	Seq                                                       int
 }
 type World struct {
+	Fights                                            [4]*Combat
 	Away                                              [4]*Absence
 	Receipts                                          [4][]Receipt
 	RequireCode                                       bool
@@ -361,7 +371,7 @@ func (w *World) rate(p *Player) int {
 }
 func (p *Player) capacity() int { return 18 + 2*(p.Lv[2]-1) }
 func (p *Player) population() int {
-	total := p.Troops.count() + p.Repairing.count()
+	total := p.Troops.count() + p.Repairing.count() + p.Guarding.count()
 	if p.March != nil {
 		total += p.March.Force.count()
 	}

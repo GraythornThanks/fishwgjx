@@ -11,6 +11,8 @@ type blockedTile struct {
 }
 
 type Preview struct {
+	Forecast            *Forecast
+	March               *March
 	OK                  bool
 	Reason              string
 	Blocked             *Point
@@ -29,6 +31,12 @@ func (w *World) preview(id int, a Action) Preview {
 	p.Seen = slices.Clone(p.Seen)
 	var err error
 	switch a.Kind {
+	case "dispatch":
+		v.March, err = w.marchPlan(&w.Players[id], a, true)
+		if err == nil && v.March.Enemy < 0 {
+			v.Forecast = w.forecast(p, v.March)
+		}
+
 	case "build", "relocate", "convert", "remove":
 		if a.Kind == "build" {
 			if a.Item == "wall" && a.To.valid() && a.At.valid() {

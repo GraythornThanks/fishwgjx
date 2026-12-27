@@ -33,7 +33,7 @@ func (w *World) changeQueue(p *Player, a Action) (string, error) {
 }
 
 func (p *Player) owned(i int) int {
-	n := p.Troops[i] + p.Repairing[i]
+	n := p.Troops[i] + p.Repairing[i] + p.Guarding[i]
 	if m := p.March; m != nil {
 		n += m.Force[i]
 	}
@@ -162,17 +162,30 @@ func (w *World) patrol(p *Player) {
 		return
 	}
 	force := defaultSquad(p.Troops)
-	power := p.forcePower(force)
+
 	var options []*Site
 	for i := range w.Sites {
 		s := &w.Sites[i]
-		if s.Kind == "camp" && s.Owner < 0 && p.Seen[s.idx()] > 0 && s.Ready <= w.War && power >= campPower(s) {
+		if s.Kind == "camp" && s.Owner < 0 && p.Seen[s.idx()] > 0 && s.Ready <= w.War {
 			options = append(options, s)
 		}
 	}
 	sort.SliceStable(options, func(i, j int) bool { return dist(p.Home, options[i].Point) < dist(p.Home, options[j].Point) })
 	for _, s := range options {
-		if w.dispatch(p, s.ID, 0, 0, force, false) == nil {
+		m := &March{Kind: "camp", Target: s.ID, TargetAt: s.Point, Enemy: -1, Force: force}
+		// Never rely on paper strength for an automatic sortie. Test all
+		// three stances without moving, claiming a target or spending AP.
+		tactic := -1
+		for _, order := range []int{balanced, focusFire, guarded} {
+			m.Tactic = order
+			test := w.prepareCombat(p, m, Squad{})
+			test.simulate()
+			if test.tookPoint() {
+				tactic = order
+				break
+			}
+		}
+		if tactic >= 0 && w.deploy(p, Action{ID: s.ID, Force: force, Tactic: tactic}) == nil {
 			p.Runs++
 			p.PatrolNote = ""
 			return

@@ -1,0 +1,278 @@
+package main
+
+import (
+	"container/heap"
+	"errors"
+	"sort"
+)
+
+type Battery struct {
+	At [3]int
+	Point
+	First, Shots int // world-war time of first coverage, number of salvos
+}
+
+type tileCost struct{ index, cost, seq int }
+type frontier []tileCost
+
+func (q frontier) Len() int { return len(q) }
+func (q frontier) Less(i, j int) bool {
+	if q[i].cost == q[j].cost {
+		return q[i].seq < q[j].seq
+	}
+	return q[i].cost < q[j].cost
+}
+func (q frontier) Swap(i, j int) { q[i], q[j] = q[j], q[i] }
+func (q *frontier) Push(x any)   { *q = append(*q, x.(tileCost)) }
+func (q *frontier) Pop() any     { n := len(*q) - 1; x := (*q)[n]; *q = (*q)[:n]; return x }
+
+// Search simultaneously from every usable barracks exit. Travel time, not
+// building order, chooses the starting point. A defended wall is passable
+// only by a declared enemy at the contested front, with a breach delay.
+func (w *World) marchPath(p *Player, m *March) error {
+	var penalty [N * N]int
+	grid := w.grid()
+	if m.Enemy >= 0 {
+		for _, b := range w.Players[m.Enemy].Buildings {
+			if (b.Kind != "wall" && b.Kind != "gate") || b.Zone == 0 {
+				continue
+			}
+			if !m.defendedBy(b) {
+				continue
+			}
+			grid[b.idx()] |= 1 << p.ID
+			penalty[b.idx()] = max(14, 50-12*m.Force[3])
+		}
+	}
+	st := 8
+	if m.Force[0] > 0 {
+		st--
+	}
+	if m.Force[2]+m.Force[3] == 0 {
+		st -= 2
+	}
+	base := pointGoal(m.TargetAt, m.Kind == "pvp")
+	var trace flood
+	var cost [N * N]int
+	for i := range trace.prev {
+		trace.prev[i] = -1
+	}
+	q := make(frontier, 0, 128)
+	seq := 0
+	for _, b := range p.Buildings {
+		if b.Kind != "barracks" {
+			continue
+		}
+		pt := b.exit()
+		if !pt.valid() || grid[pt.idx()]&(1<<p.ID) == 0 {
+			continue
+		}
+		i := pt.idx()
+		trace.prev[i] = int16(i)
+		heap.Push(&q, tileCost{i, 0, seq})
+		seq++
+	}
+	for len(q) > 0 {
+		tile := heap.Pop(&q).(tileCost)
+		if tile.cost != cost[tile.index] {
+			continue
+		}
+		pt := atIndex(tile.index)
+		if base(pt) {
+			m.Route = trace.path(pt)
+			travel := max(75, tile.cost)
+			if m.Enemy >= 0 {
+				travel = max(600, travel)
+			}
+			m.Arrive = m.Start + travel
+			m.End = m.Arrive + 90
+			m.Times = make([]int, len(m.Route))
+			for i, r := range m.Route {
+				if ground[r.Y][r.X] == '=' {
+					m.Bridges++
+				}
+				if penalty[r.idx()] > 0 {
+					m.Breaches++
+				}
+				m.Times[i] = m.Start + cost[r.idx()]*travel/max(1, tile.cost)
+			}
+			if m.Enemy >= 0 {
+				m.Batteries = w.batteries(m)
+			}
+			return nil
+		}
+		for _, d := range directions {
+			next := pt.add(d.X, d.Y)
+			if !next.valid() {
+				continue
+			}
+			i := next.idx()
+			if grid[i]&(1<<p.ID) == 0 {
+				continue
+			}
+			val := tile.cost + st + penalty[i]
+			if ground[next.Y][next.X] == '=' && m.Force[4] < m.Force.count() {
+				val += 4
+			}
+			if trace.prev[i] != -1 && cost[i] <= val {
+				continue
+			}
+			cost[i] = val
+			trace.prev[i] = int16(tile.index)
+			heap.Push(&q, tileCost{i, val, seq})
+			seq++
+		}
+	}
+	return errors.New("未找到可通行的出兵路线")
+}
+
+func pointGoal(at Point, outpost bool) func(Point) bool {
+	if !outpost {
+		return func(p Point) bool { return p == at }
+	}
+	return func(p Point) bool { return between(p.X, at.X-1, at.X+2) && between(p.Y, at.Y-1, at.Y+2) }
+}
+
+func (m *March) defendedBy(b Building) bool {
+	if m.Kind == "pvp" {
+		return b.Zone == m.Target || b.ID == m.Target
+	}
+	return dist(m.TargetAt, b.Point) <= 6
+}
+
+func (w *World) batteries(m *March) []Battery {
+	var hits []Battery
+	for _, b := range w.Players[m.Enemy].Buildings {
+		if b.Kind != "tower" || !m.defendedBy(b) {
+			continue
+		}
+		var times [3]int
+		first, count := 0, 0
+		for k, pt := range m.Route {
+			if dist(pt, b.Point) > 5 {
+				continue
+			}
+			if count == 0 {
+				first = m.Times[k]
+			}
+			if count%3 == 0 && count < 9 {
+				times[count/3] = m.Times[k]
+			}
+			count++
+		}
+		if count > 0 {
+			hits = append(hits, Battery{At: times, Point: b.Point, First: first, Shots: min(3, 1+(count-1)/3)})
+		}
+	}
+	sort.SliceStable(hits, func(i, j int) bool {
+		if hits[i].Shots != hits[j].Shots {
+			return hits[i].Shots > hits[j].Shots
+		}
+		return hits[i].First < hits[j].First
+	})
+	return hits[:min(2, len(hits))]
+}
+
+func (w *World) marchPlan(p *Player, a Action, preview bool) (*March, error) {
+	if p.March != nil {
+		return nil, errors.New("已有部队出征")
+	}
+	if p.AP <= 0 {
+		return nil, errors.New("行动点不足，每 4 小时恢复 1 点")
+	}
+	if !between(a.Tactic, 0, 2) {
+		return nil, errors.New("请选择有效战术")
+	}
+	for i, n := range a.Force {
+		if n < 0 || n > p.Troops[i] {
+			return nil, errors.New("可用兵力不足")
+		}
+	}
+	if !between(a.Force.count(), 1, 12) {
+		return nil, errors.New("请选择 1 至 12 个单位")
+	}
+	m := &March{Force: a.Force, Power: p.forcePower(a.Force), Target: a.ID, Enemy: -1, Start: w.War, Tactic: a.Tactic}
+	m.Fire, m.Armor = p.modifiers()
+	if a.ID != 0 {
+		s := w.site(a.ID)
+		if s == nil || p.Seen[s.idx()] == 0 || s.Kind != "camp" && s.Kind != "relay" {
+			return nil, errors.New("没有找到这个目标")
+		}
+		if s.Owner == p.ID {
+			return nil, errors.New("已由我方控制")
+		}
+		if a.ExpectedOwner != 0 && a.ExpectedOwner != s.Owner+2 {
+			return nil, errors.New("控制者已变化，请重新确认")
+		}
+		if s.Ready > w.War {
+			return nil, errors.New("敌营正在恢复")
+		}
+		m.TargetAt = s.Point
+		m.Kind = s.Kind
+		m.Enemy = s.Owner
+		m.Resist = 80
+		if s.Kind == "camp" {
+			m.Resist = campPower(s)
+		}
+	} else {
+		if !between(a.Enemy, 0, 3) || a.Enemy == p.ID {
+			return nil, errors.New("目标无效")
+		}
+		b := w.Players[a.Enemy].building(a.Index)
+		if b == nil || b.Kind != "outpost" || !p.visible(b.Point) {
+			return nil, errors.New("前哨站已离开视野")
+		}
+		m.TargetAt = b.Point
+		m.Kind = "pvp"
+		m.Target = a.Index
+		m.Enemy = a.Enemy
+	}
+	for i := range w.Players {
+		if other := w.Players[i].March; other != nil && (m.Kind == "pvp") == (other.Kind == "pvp") && other.Target == m.Target {
+			return nil, errors.New("目标已在交战中")
+		}
+	}
+	if m.Enemy >= 0 {
+		if !a.Confirm && !preview {
+			return nil, errors.New("进攻其他玩家前请确认")
+		}
+		if w.protected(&w.Players[m.Enemy]) {
+			return nil, errors.New("对方当前受保护，暂不可进攻")
+		}
+		if w.ally(p.ID) == m.Enemy {
+			return nil, errors.New("互助盟约期间不能攻击盟友")
+		}
+		if p.Cooldown[m.Enemy] > w.War {
+			return nil, errors.New("对该玩家的进攻仍在冷却")
+		}
+	}
+	if err := w.marchPath(p, m); err != nil {
+		return nil, err
+	}
+	if m.Enemy >= 0 {
+		m.Resist = w.defense(m)
+	}
+	return m, nil
+}
+
+func (w *World) dispatch(p *Player, id, enemy, index int, force Squad, confirm bool) error {
+	return w.deploy(p, Action{ID: id, Enemy: enemy, Index: index, Force: force, Confirm: confirm})
+}
+func (w *World) deploy(p *Player, a Action) error {
+	m, err := w.marchPlan(p, a, false)
+	if err != nil {
+		return err
+	}
+	if m.Enemy >= 0 {
+		p.Cooldown[m.Enemy] = w.War + 6*Hour
+		p.Shield = 0
+		w.Players[m.Enemy].log(w.Time, "警报！%s 正向 (%d, %d) 进军", p.Name, m.TargetAt.X, m.TargetAt.Y)
+	}
+	p.AP--
+	p.March = m
+	for i, n := range m.Force {
+		p.Troops[i] -= n
+	}
+	p.log(w.Time, "已派出 %d 个单位，战力 %d，对方预估 %d", m.Force.count(), m.Power, m.Resist)
+	return nil
+}
