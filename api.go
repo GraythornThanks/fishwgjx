@@ -5,6 +5,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -85,6 +86,19 @@ func (s *server) handle(r *http.Request, req apiRequest) reply {
 		return failure(401, "请使用原席位码重新登录")
 	}
 	switch r.URL.Path {
+	case "/api/replay":
+		n, err := strconv.Atoi(r.URL.Query().Get("id"))
+		if err != nil || n < 1 {
+			return failure(400, "请选择战斗记录")
+		}
+		if r.URL.Query().Get("seat") != strconv.Itoa(id+1) {
+			return failure(401, "席位已改变，请重新登录")
+		}
+		film := s.w.replay(id, n)
+		if film == nil {
+			return failure(404, "这场战斗已不在最近八场记录内")
+		}
+		return answer(200, film)
 	case "/api/records":
 		return answer(200, s.w.records(id))
 	case "/api/map":

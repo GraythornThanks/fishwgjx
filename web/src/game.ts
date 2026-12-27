@@ -82,6 +82,7 @@ export interface Combat {
   Round: number
 }
 export interface BattleRecord {
+  ReplayID?: number
   Flank?: boolean
   Pilot: boolean
   PilotDown: boolean

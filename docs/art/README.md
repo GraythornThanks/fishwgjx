@@ -30,7 +30,9 @@
 
 宽度不超过 740 或高度不超过 440 时使用四项底栏。宽度不超过 900 或高度不超过 550 时隐藏部分桌面辅助信息。宽度不超过 431 时操作面板铺满可用宽度，地图暂停绘制。面板内部滚动，页面保持在同一位置。
 
-![竖屏升级队列](queue-360x640.png)
+[竖屏升级队列](queue-360x640.png)。在「战报 → 前线指挥与战斗回顾」展开已录制的记录，打开回放可逐轮查看战术、双方战损和命中明细。系统启用减弱动态效果时，画面停在接敌位置，等待手动播放。
+
+![竖屏逐轮回放](replay-360x640.png)
 
 [桌面四席联机](demo-desktop.png) · [基地防御](defense-480x320.png) · [雾海岛](island-480x320.png)
 
@@ -41,7 +43,7 @@
 在项目根目录构建后运行以下命令。每个场景自动建立隔离主机和临时数据库。
 
 ```sh
-DEMO_SHOTS=/tmp/wgjx-shots ./scripts/test-browser.sh demo placement brief outlook sizes
+DEMO_SHOTS=/tmp/wgjx-shots ./scripts/test-browser.sh demo placement brief outlook sizes layers replay
 ```
 
 [尺寸测试](../../tests/sizes.mjs)会切换 7 种入场尺寸和 22 次游戏窗口尺寸，核对顶栏、底栏、满仓金额、缩放、回执位置、画布与连接数量。[触控测试](../../tests/placement.mjs)覆盖两点选墙、预检、双指缩放和取消。[绘制测试](../../tests/render.mjs)检查后台停绘、视口变化和下载体积。

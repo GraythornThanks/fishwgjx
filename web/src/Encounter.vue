@@ -4,7 +4,13 @@ import { type Combat, colors } from './game'
 import { vehicleURL } from './units'
 import { carrierURL } from './carrier'
 import { art } from './art'
-const props = defineProps<{ fight: Combat; attacker: number; enemy: number }>()
+const props = defineProps<{
+  fight: Combat
+  attacker: number
+  enemy: number
+  paused?: boolean
+  focused?: NonNullable<Combat['Shots']>[number]
+}>()
 const points = computed(() => {
   const slots = props.fight.Units.map(() => ({ x: 0, y: 0 }))
   for (const side of [0, 1]) {
@@ -30,7 +36,7 @@ const sprite = (role: number, owner: number, side: number) => {
 const latest = computed(() => props.fight.Summary[props.fight.Summary.length - 1])
 </script>
 <template>
-  <div class="encounter">
+  <div class="encounter" :class="{ still: paused }">
     <div class="readout">
       <span :style="{ color: color(attacker) }">攻 {{ latest.Alive[0] }} · 耐久 {{ latest.HP[0] }}</span>
       <b>{{ fight.Round ? '第 ' + fight.Round + ' 轮' : '接敌' }}</b>
@@ -69,7 +75,33 @@ const latest = computed(() => props.fight.Summary[props.fight.Summary.length - 1
           stroke-width="1.8"
         />
       </g>
-      <g :key="fight.Round" class="volley">
+      <g v-if="focused" class="focused">
+        <circle
+          :cx="points[focused.From].x"
+          :cy="points[focused.From].y"
+          r="12"
+          fill="none"
+          stroke="#c7fff3"
+          stroke-width="2"
+        />
+        <line
+          :x1="points[focused.From].x"
+          :y1="points[focused.From].y"
+          :x2="points[focused.To].x"
+          :y2="points[focused.To].y"
+          stroke="#fff799"
+          stroke-width="2"
+        />
+        <circle
+          :cx="points[focused.To].x"
+          :cy="points[focused.To].y"
+          r="11"
+          fill="#ff9e484a"
+          stroke="#ff9b5b"
+          stroke-width="2"
+        />
+      </g>
+      <g v-else :key="fight.Round" class="volley" :class="{ paused }">
         <template v-for="(hit, i) in fight.Shots" :key="i">
           <line
             :x1="points[hit.From].x"
@@ -111,8 +143,15 @@ image {
 .unit {
   transition: transform 240ms ease-out;
 }
+.still .unit {
+  transition: none;
+}
 .volley {
   animation: fire 360ms both;
+}
+.volley.paused {
+  opacity: 0.78;
+  animation: none;
 }
 @keyframes fire {
   0% {
@@ -127,7 +166,8 @@ image {
 }
 @media (prefers-reduced-motion: reduce) {
   .volley {
-    display: none;
+    animation: none;
+    opacity: 0.65;
   }
   .unit {
     transition: none;

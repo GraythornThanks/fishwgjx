@@ -112,7 +112,7 @@ func (s *server) view(id int) View {
 		Me: p, Rate: w.rate(p), Gap: w.gap(p), Land: w.lands(p),
 		Population: p.population(), Capacity: p.capacity(), Blocker: w.blocker(p),
 		GuardSlots: p.guardSlots(), HomeGuardLimit: w.homeGuardLimit(p),
-		Garrison: w.garrison(p), GuardLimit: w.guardLimit(p), Frontier: w.Fronts[id],
+		Garrison: w.garrison(p), GuardLimit: w.guardLimit(p), Frontier: w.Fronts[id].live(),
 		ExpansionAt: w.expansionAt(p), Leader: w.territorialLeader(),
 		Area: p.Mech.area(), Islands: w.charts(p), Operation: w.operationView(),
 		Spotlight: w.spotlight(1 + w.Time/Week), NextSpotlight: w.spotlight(2 + w.Time/Week),
@@ -160,7 +160,7 @@ func (s *server) view(id int) View {
 			v.Alerts = append(v.Alerts, *a)
 		}
 		if o.March != nil && (o.March.Enemy == id || i == id || o.March.Support != nil && o.March.Support.Owner == id) {
-			v.Fights[i] = w.Fights[i]
+			v.Fights[i] = w.Fights[i].live()
 		}
 		peer := Peer{FocusHours: o.FocusHours, Title: o.title(), ID: i, Name: o.Name, Online: s.online[i] > 0, Protected: w.protected(o), Claimed: w.Sessions[i] != "", Score: o.Score, Power: o.power(), Shield: max(o.Shield, o.LastRaid)}
 		if i == id || p.Seen[o.Home.idx()] != 0 {
@@ -311,7 +311,7 @@ func (s *server) socket(rw http.ResponseWriter, r *http.Request) {
 }
 func (s *server) routes(static http.Handler) http.Handler {
 	mux := http.NewServeMux()
-	for _, route := range []string{"GET /api/map", "GET /api/state", "GET /api/records", "POST /api/join", "POST /api/command", "POST /api/preview", "POST /api/outlook"} {
+	for _, route := range []string{"GET /api/map", "GET /api/state", "GET /api/records", "GET /api/replay", "POST /api/join", "POST /api/command", "POST /api/preview", "POST /api/outlook"} {
 		mux.HandleFunc(route, s.api)
 	}
 	mux.HandleFunc("GET /api/health", s.health)

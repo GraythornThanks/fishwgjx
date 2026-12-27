@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	saveVersion = 21
+	saveVersion = 22
 	N           = 128
 	Hour        = 3600
 	Day         = 24 * Hour
@@ -185,6 +185,7 @@ type Player struct {
 	Seq                                                       int
 }
 type World struct {
+	Replays   [4][]BattleReplay
 	Operation Operation
 	OpenedAt  [len(islands)]int
 	// Presence is established by a live socket, never restored from a save.

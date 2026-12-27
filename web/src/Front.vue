@@ -5,6 +5,7 @@ import {
   type Point,
   type March,
   type Round,
+  type BattleRecord,
   clock,
   duration,
   sum,
@@ -14,7 +15,7 @@ import {
 import Encounter from './Encounter.vue'
 import { roles, tactics, doctrine } from './units'
 const props = defineProps<{ v: State; send: (cmd: Record<string, unknown>) => Promise<boolean> }>()
-const emit = defineEmits<{ formation: []; locate: [pt: Point] }>()
+const emit = defineEmits<{ formation: []; locate: [pt: Point]; replay: [record: BattleRecord] }>()
 const me = computed(() => props.v.Me)
 const threats = computed(() => incomingAttacks(props.v))
 const selected = ref<{ seat: number; start: number }>()
@@ -229,7 +230,8 @@ const title = (m: March) =>
   <p v-if="!me.Battles?.length">首次交战后可在这里回看布防、交火和送修情况。</p>
   <details
     v-for="(r, i) in me.Battles"
-    :key="r.Time + '-' + r.Enemy + '-' + r.Kind + '-' + i"
+    :data-replay="r.ReplayID"
+    :key="r.ReplayID || r.Time + '-' + r.Enemy + '-' + r.Kind + '-' + i"
     class="recordCard"
   >
     <summary>
@@ -261,6 +263,9 @@ const title = (m: March) =>
       >
     </summary>
     <div class="body">
+      <button v-if="r.ReplayID" class="row" @click="emit('replay', r)">
+        查看战斗回放 <em>逐轮交火 ›</em>
+      </button>
       <p>
         参战 {{ sum(r.Troops) }} 台 · 交火 {{ r.Rounds.length - 1 }} 轮
         <em v-if="r.Loot">· +{{ r.Loot }} 金属</em><br />{{ units(r.Troops) }}

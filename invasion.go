@@ -170,6 +170,7 @@ func (w *World) siegeStep(p *Player) {
 	}
 	if siege.Fight == nil {
 		siege.Fight = w.prepareCombat(red, m, w.callGuards(p, m))
+		siege.Fight.capture()
 	}
 	c := siege.Fight
 	for !c.over() && w.War >= m.Arrive+(c.Round+1)*volleySeconds {

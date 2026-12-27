@@ -12,6 +12,7 @@ import Roster from './Roster.vue'
 import Deployment from './Deployment.vue'
 import { expansionBlock, organizing, remaining } from './expansion'
 import Front from './Front.vue'
+import Replay from './Replay.vue'
 import Defense from './Defense.vue'
 import Atlas from './Atlas.vue'
 import Chart from './Chart.vue'
@@ -27,6 +28,7 @@ import Report from './Report.vue'
 import Steward from './Steward.vue'
 import {
   type MapData,
+  type BattleRecord,
   type State,
   type March,
   type Draft,
@@ -148,6 +150,7 @@ const title: Record<string, string> = {
   info: '指挥官',
   battle: '编队出征',
   front: '前线指挥',
+  replay: '战斗回放',
   formation: '编队与改训',
   layouts: '前哨蓝图',
   operation: '联合行动',
@@ -428,6 +431,23 @@ function show(page: string) {
   tab.value = page
   nextTick(() => {
     if (panel.value) panel.value.scrollTop = 0
+  })
+}
+const review = ref<BattleRecord>()
+function openReplay(r: BattleRecord) {
+  review.value = r
+  show('replay')
+}
+function backToFront() {
+  const id = review.value?.ReplayID
+  show('front')
+  nextTick(() => {
+    const item = panel.value?.querySelector<HTMLDetailsElement>('[data-replay="' + id + '"]')
+    if (item) {
+      item.open = true
+      item.scrollIntoView({ block: 'start' })
+      item.querySelector('summary')?.focus({ preventScroll: true })
+    }
   })
 }
 function startBuild(kind: string, b?: Building) {
@@ -862,6 +882,7 @@ scaleWindow()
         <div class="bar">
           <h2 :class="{ visuallyHidden: notice.length > 12 }">{{ title[tab] }}</h2>
           <span v-if="notice" class="ack" role="status">{{ notice }}</span>
+          <button class="returnRecord" v-if="tab === 'replay'" @click="backToFront">返回记录</button>
           <button aria-label="关闭" @click="close">×</button>
         </div>
         <div class="content" ref="panel">
@@ -1349,8 +1370,10 @@ scaleWindow()
             @front="show('front')"
             @path="plannedMarch = $event"
           />
+          <Replay v-else-if="tab === 'replay' && review" :v="v" :record="review" @back="backToFront" />
           <Front
             v-else-if="tab === 'front'"
+            @replay="openReplay"
             :v="v"
             :send="send"
             @locate="visitFront"

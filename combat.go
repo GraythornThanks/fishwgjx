@@ -45,6 +45,7 @@ type Round struct {
 	Tactic            [2]int
 }
 type Combat struct {
+	Trace   []ReplayFrame `json:",omitempty"`
 	Units   []Fighter
 	Orders  [2]int
 	Summary []Round
@@ -291,6 +292,9 @@ func (c *Combat) volley() {
 		}
 	}
 	c.apply(pending[:])
+	if len(c.Trace) > 0 {
+		c.capture()
+	}
 }
 func (c *Combat) simulate() {
 	for !c.over() {

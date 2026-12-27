@@ -62,6 +62,7 @@ func (w *World) advanceBattles() {
 		m, c := p.March, w.Fights[id]
 		if c == nil {
 			c = w.prepareCombat(p, m, guards[id])
+			c.capture()
 			w.Fights[id] = c
 		}
 		for !c.over() && w.War >= m.Arrive+(c.Round+1)*volleySeconds {

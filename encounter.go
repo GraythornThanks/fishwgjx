@@ -3,6 +3,7 @@ package main
 import "errors"
 
 type BattleRecord struct {
+	ReplayID                                                   int  `json:",omitempty"`
 	Flank                                                      bool `json:",omitempty"`
 	Pilot, PilotDown                                           bool
 	Time, Enemy                                                int
@@ -168,7 +169,7 @@ func (w *World) recordBattle(p *Player, m *March, c *Combat, won bool, loot int)
 			o.Totals.Assists++
 			r.Assisted = true
 		}
-		o.record(r)
+		w.saveBattle(o, r, c, p.ID, m.Enemy)
 		result := "战败"
 		if r.Won {
 			result = "胜利"

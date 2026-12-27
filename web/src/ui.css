@@ -1168,3 +1168,8 @@ label {
     font-size: 12px;
   }
 }
+.bar .returnRecord {
+  color: var(--mint);
+  font-size: 13px;
+  margin-left: auto;
+}

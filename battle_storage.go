@@ -1,6 +1,9 @@
 package main
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
 
 // Preserve old ETAs and AP costs when upgrading a live march. Existing routes
 // were uniformly timed. Old hosts had no combat state until the final tick.
@@ -179,6 +182,20 @@ func validCombat(c *Combat) bool {
 	}
 	if !between(c.Orders[0], 0, 2) || !between(c.Orders[1], 0, 2) || len(c.Shots) > 48 {
 		return false
+	}
+	if len(c.Trace) > 0 {
+		if !validFrames(rosterOf(c), c.Trace, c.Summary) {
+			return false
+		}
+		last := c.Trace[len(c.Trace)-1]
+		if !slices.Equal(last.Shots, c.Shots) {
+			return false
+		}
+		for i, u := range c.Units {
+			if last.Lines[i] != ([2]int{u.X, u.HP}) {
+				return false
+			}
+		}
 	}
 	for _, hit := range c.Shots {
 		if !between(hit.From, 0, len(c.Units)-1) || !between(hit.To, 0, len(c.Units)-1) || !between(hit.Damage, 0, 2000) {
