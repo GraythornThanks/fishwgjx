@@ -168,7 +168,7 @@ async function dispatch() {
           {{ rest(march.End - march.Arrive) }}
         </div>
         <small
-          >过桥 {{ march.Bridges }} 格 · 破墙 {{ march.Breaches }} 格 ·
+          >过桥 {{ march.Bridges }} 格 · 破墙 {{ march.Breaches }} 格 · 已知
           {{ march.Batteries?.length || 0 }} 座炮塔覆盖</small
         >
         <template v-if="prediction">
@@ -183,7 +183,7 @@ async function dispatch() {
           <small>{{ march.Infested ? '赤蚀驻军 · ' : '' }}{{ guard }}</small>
         </template>
         <p v-else class="danger">
-          进攻{{ v.Peers[enemy].Name }}会发出预警并解除自身停战护盾。对方守军和援军在接敌时确定。
+          进攻{{ v.Peers[enemy].Name }}会发出预警。未侦察的工事可能改变路线或拦截部队。接敌时确认守军与援军。
         </p>
       </template>
       <span v-else-if="!total">选择 1 至 12 台单位</span>

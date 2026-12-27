@@ -29,7 +29,10 @@ func (q *frontier) Pop() any     { n := len(*q) - 1; x := (*q)[n]; *q = (*q)[:n]
 // Search simultaneously from every usable barracks exit. Travel time, not
 // building order, chooses the starting point. A defended wall is passable
 // only by a declared enemy at the contested front, with a breach delay.
-func (w *World) marchPath(p *Player, m *March) error {
+func (w *World) marchPath(p *Player, m *March, observer *Player) error {
+	if m.Flank {
+		return w.findApproach(p.ID, []Point{p.Mech}, m, observer)
+	}
 	var origins []Point
 	for _, b := range p.Buildings {
 		if b.Kind == "barracks" {
@@ -42,13 +45,20 @@ func (w *World) marchPath(p *Player, m *March) error {
 			origins = append(origins, pad)
 		}
 	}
-	return w.findApproach(p.ID, origins, m)
+	return w.findApproach(p.ID, origins, m, observer)
 }
 
-func (w *World) findApproach(id int, origins []Point, m *March) error {
+// Preflight may be repeated for free. It may use only structures known to
+// the viewer, including when the goal is neutral or a third seat blocks a
+// shortcut. Committed marches use the real map and may encounter an ambush.
+func (w *World) findApproach(id int, origins []Point, m *March, observer *Player) error {
 	const structureDelay = 65
 	var penalty [N * N]int
-	grid := w.grid()
+	grid := w.knownGrid(observer)
+	var sight coverage
+	if observer != nil {
+		sight = w.sight(observer)
+	}
 	if m.Kind == "siege" {
 		// The landing zone and its entire approach lie inside the unbuildable buffer.
 		// Other players' undiscovered buildings cannot leak through a forecast.
@@ -70,7 +80,7 @@ func (w *World) findApproach(id int, origins []Point, m *March) error {
 			if (b.Kind != "wall" && b.Kind != "gate") || (b.Zone == 0 && m.Kind != "siege") {
 				continue
 			}
-			if !m.defendedBy(b) {
+			if !m.defendedBy(b) || sight != nil && !sight.sees(b.Point) {
 				continue
 			}
 			grid[b.idx()] |= 1 << id
@@ -131,7 +141,7 @@ func (w *World) findApproach(id int, origins []Point, m *March) error {
 				m.Times[i] = m.Start + cost[r.idx()]*travel/max(1, tile.cost)
 			}
 			if m.Enemy >= 0 {
-				m.Batteries = w.batteries(m)
+				m.Batteries = w.batteries(m, sight)
 			}
 			return nil
 		}
@@ -181,10 +191,10 @@ func (m *March) defendedBy(b Building) bool {
 	return dist(m.TargetAt, b.Point) <= 6
 }
 
-func (w *World) batteries(m *March) []Battery {
+func (w *World) batteries(m *March, sight coverage) []Battery {
 	var hits []Battery
 	for _, b := range w.Players[m.Enemy].Buildings {
-		if b.Kind != "tower" || b.RepairUntil > w.Time || !m.defendedBy(b) {
+		if b.Kind != "tower" || b.RepairUntil > w.Time || !m.defendedBy(b) || sight != nil && !sight.sees(b.Point) {
 			continue
 		}
 		var times [3]int
@@ -322,14 +332,21 @@ func (w *World) marchPlan(p *Player, a Action, preview bool) (*March, error) {
 		if err := w.flankPlan(p, a.At, m); err != nil {
 			return nil, err
 		}
-	} else if err := w.marchPath(p, m); err != nil {
+	}
+	var observer *Player
+	if preview {
+		observer = p
+	}
+	if err := w.marchPath(p, m, observer); err != nil {
 		return nil, err
 	}
 	if m.Operation != 0 && m.End > m.Operation*Week {
 		return nil, errors.New("母舰即将换防，来不及完成交火，请等下一轮")
 	}
 	if m.Enemy >= 0 {
-		m.Resist = w.defense(m)
+		// A relay's neutral strength no longer applies. The garrison and
+		// allied reserves are private until the two armies make contact.
+		m.Resist = 0
 	}
 	return m, nil
 }
@@ -355,6 +372,10 @@ func (w *World) deploy(p *Player, a Action) error {
 	for i, n := range m.Force {
 		p.Troops[i] -= n
 	}
-	p.log(w.Time, "已派出 %d 个单位，战力 %d，对方预估 %d", m.Force.count(), m.Power, m.Resist)
+	if m.Enemy >= 0 {
+		p.log(w.Time, "已派出 %d 个单位，战力 %d，接敌后确认守军与援军", m.Force.count(), m.Power)
+	} else {
+		p.log(w.Time, "已派出 %d 个单位，战力 %d，对方预估 %d", m.Force.count(), m.Power, m.Resist)
+	}
 	return nil
 }

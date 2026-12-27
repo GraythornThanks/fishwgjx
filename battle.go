@@ -14,18 +14,6 @@ func (p *Player) forcePower(force Squad) int {
 	return n * pct / 100
 }
 
-func (w *World) defense(m *March) int {
-	p := &w.Players[m.Enemy]
-	n := 55 + p.forcePower(defaultSquad(p.Troops))/3
-	if w.ally(p.ID) >= 0 {
-		n += 13
-	}
-	if p.Special == 3 {
-		n += 8
-	}
-	return n + len(m.Batteries)*12 + min(m.Breaches*5, 10)
-}
-
 func (p *Player) returnUnits() {
 	for i, n := range p.March.Force {
 		p.Troops[i] += n

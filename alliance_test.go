@@ -64,6 +64,9 @@ func TestPactSupportAndPrivateRadar(t *testing.T) {
 		if id != 3 && len(v.Alerts) > 0 || id == 3 && (len(v.Alerts) != 1 || !v.Alerts[0].Ready) {
 			t.Fatal(id, "alert availability", v.Alerts)
 		}
+		if id == 3 && len(v.Alerts[0].Plan.Route) != 0 {
+			t.Fatal("uncommitted aid leaked unseen waypoints")
+		}
 		if id != 2 && v.Peers[0].Incoming != nil {
 			t.Fatal("leaked enemy march")
 		}
@@ -77,6 +80,9 @@ func TestPactSupportAndPrivateRadar(t *testing.T) {
 		t.Fatal("accepted stale alert")
 	}
 	run(t, w, ally, a)
+	if len(s.view(3).Alerts[0].Plan.Route) == 0 {
+		t.Fatal("missing route after reinforcement order")
+	}
 	if _, err := w.command(ally, a); err == nil {
 		t.Fatal("multiple donations")
 	}

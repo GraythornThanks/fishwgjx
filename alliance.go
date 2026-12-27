@@ -208,9 +208,14 @@ func (w *World) warning(p *Player, m *March) *March {
 		alert.Support = &a
 	}
 	i := max(0, sort.Search(len(m.Times), func(k int) bool { return m.Times[k] > war })-1)
-	if war >= m.Arrive || w.sees(p, m.Route[i]) {
+	sight := w.sight(p)
+	if war >= m.Arrive || sight.sees(m.Route[i]) {
 		alert.Force, alert.Hits, alert.Batteries, alert.Breaches = m.Force, m.Hits, m.Batteries, m.Breaches
-		alert.Route, alert.Times = m.Route[i:], m.Times[i:]
+		end := i + 1
+		for end < len(m.Route) && sight.sees(m.Route[end]) {
+			end++
+		}
+		alert.Route, alert.Times = m.Route[i:end], m.Times[i:end]
 	}
 	return alert
 }

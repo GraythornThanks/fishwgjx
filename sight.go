@@ -56,3 +56,29 @@ func (zones coverage) sees(at Point) bool {
 	return false
 }
 func (w *World) sees(p *Player, at Point) bool { return w.sight(p).sees(at) }
+
+// A paid order reveals the unit's own itinerary. A hidden tower gives
+// away its position only when it opens fire. Renumber any visible hits
+// against this view, without rewriting combat or the persisted march.
+func (m *March) scoutingReport(sight coverage) *March {
+	report := *m
+	report.Support = nil
+	report.Resist = 0
+	report.Batteries, report.Hits = nil, nil
+	var fired [2]bool
+	for _, hit := range m.Hits {
+		fired[hit.Battery] = true
+	}
+	var index [2]int
+	for i, b := range m.Batteries {
+		if fired[i] || sight.sees(b.Point) {
+			index[i] = len(report.Batteries)
+			report.Batteries = append(report.Batteries, b)
+		}
+	}
+	for _, hit := range m.Hits {
+		hit.Battery = index[hit.Battery]
+		report.Hits = append(report.Hits, hit)
+	}
+	return &report
+}

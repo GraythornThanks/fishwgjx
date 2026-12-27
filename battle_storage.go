@@ -23,7 +23,7 @@ func (w *World) migrateMarch() {
 			m.Times[j] = m.Start + (m.Arrive-m.Start)*j/max(1, len(m.Route)-1)
 		}
 		if m.Enemy >= 0 {
-			m.Batteries = w.batteries(m)
+			m.Batteries = w.batteries(m, nil)
 		}
 	}
 }

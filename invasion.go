@@ -113,7 +113,7 @@ func (w *World) defensePlan(p *Player, wave int) (*March, error) {
 	if wave == 3 {
 		m.Tactic = focusFire
 	}
-	if err := w.findApproach(4, []Point{from}, m); err != nil {
+	if err := w.findApproach(4, []Point{from}, m, nil); err != nil {
 		return nil, errors.New("赤蚀军团无法抵近指挥中心，请检查周围通道")
 	}
 	return m, nil

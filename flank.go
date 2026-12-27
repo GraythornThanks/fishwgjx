@@ -45,9 +45,6 @@ func (w *World) flankPlan(p *Player, at Point, m *March) error {
 	if w.blocked(p, at) {
 		return errors.New("机甲所在格无法部署")
 	}
-	if err := w.findApproach(p.ID, []Point{at}, m); err != nil {
-		return err
-	}
 	m.Flank = true
 	return nil
 }

@@ -844,7 +844,7 @@ scaleWindow()
                   {{ rest(me.March.End - v.War) }}</b
                 >
                 <p>
-                  已派出 {{ me.March.Force.reduce((a, b) => a + b, 0) }} 台，沿途
+                  已派出 {{ me.March.Force.reduce((a, b) => a + b, 0) }} 台，沿途已知
                   {{ me.March.Batteries?.length || 0 }} 座炮塔覆盖。
                 </p>
                 <button v-if="v.War < me.March.Arrive" class="row" @click="send({ Kind: 'recall' })">

@@ -59,6 +59,16 @@ func (w *World) checkPlacement(p *Player, b Building) (int, error) {
 	}
 	zone := p.zone(b.Point)
 	if b.Kind == "outpost" {
+		// Check discovery before separation. Otherwise a free request
+		// anywhere on the map doubles as a 13-tile enemy outpost scan.
+		for dx := range spec.Size {
+			for dy := range spec.Size {
+				cell := b.Point.add(dx, dy)
+				if !cell.valid() || p.Seen[cell.idx()] == 0 {
+					return 0, errors.New("需要先探索这片区域")
+				}
+			}
+		}
 		if area := b.Point.area(); area > 0 && w.War-w.OpenedAt[area-1] < 3*Day {
 			return 0, errors.New("新岛前三日暂不开放前哨建设")
 		}

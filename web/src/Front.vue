@@ -107,8 +107,8 @@ const title = (m: March) =>
     </div>
     <Encounter v-if="fight" :fight="fight" :attacker="seat" :enemy="m.Enemy" />
     <p v-else-if="m.Route?.length">
-      {{ defending ? '余下' : '路线' }} {{ m.Route.length - 1 }} 格 · 破墙 {{ m.Breaches }} 格 · 已遭拦截
-      {{ m.Hits?.length || 0 }} 次<br />{{ units(m.Force) }}
+      {{ defending && seat >= 0 ? '可见路线' : '路线' }} {{ m.Route.length - 1 }} 格 · 破墙
+      {{ m.Breaches }} 格 · 已遭拦截 {{ m.Hits?.length || 0 }} 次<br />{{ units(m.Force) }}
     </p>
     <p v-else>尚未进入侦察视野，来袭兵力未知。驻防部队将在接敌时自动出动。</p>
     <h3>{{ defending ? '驻防战术' : '出征战术' }}</h3>
