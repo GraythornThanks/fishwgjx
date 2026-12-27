@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	saveVersion = 11
+	saveVersion = 12
 	N           = 128
 	Hour        = 3600
 	Day         = 24 * Hour
@@ -123,6 +123,7 @@ type March struct {
 }
 type Recovery struct{ Index, Count, End int }
 type Player struct {
+	HonorToday                                                HonorSources
 	ResearchLead                                              int
 	Layouts                                                   [2][]Building
 	LayoutRev                                                 [3]int

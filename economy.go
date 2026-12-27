@@ -172,7 +172,7 @@ func (w *World) hour() {
 				}
 			}
 		}
-		if gain := w.honorAt(p, w.Time); gain > 0 {
+		if gain := w.creditHour(p, w.Time, &p.HonorToday); gain > 0 {
 			p.Daily += gain
 			p.Score += gain
 			p.Totals.Honor += gain
@@ -184,6 +184,7 @@ func (w *World) hour() {
 	for i := range w.Players {
 		p := &w.Players[i]
 		p.Daily = 0
+		p.HonorToday = HonorSources{}
 		p.Runs = 0
 		p.Bonus = 0
 	}

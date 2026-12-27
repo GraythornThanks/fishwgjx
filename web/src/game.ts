@@ -182,6 +182,7 @@ export interface Bulletin {
   Changes: Ledger
 }
 interface Player {
+  HonorToday: { Prior?: number; Points: number[] }
   TitleID: number
   Daily: number
   Scan: Point

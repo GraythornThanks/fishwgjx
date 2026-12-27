@@ -223,6 +223,15 @@ func decodeWorld(data []byte) (*World, int, error) {
 		// a research reduction that may already have been applied.
 		w.Version = 11
 	}
+	if w.Version == 11 {
+		// Old saves know today's total, not the contribution of each holding.
+		// Preserve it inside the same 24-point ceiling until the next day.
+		for i := range w.Players {
+			p := &w.Players[i]
+			p.HonorToday = HonorSources{Prior: p.Daily}
+		}
+		w.Version = 12
+	}
 	if w.Version != saveVersion {
 		return nil, original, fmt.Errorf("无法识别存档版本 %d，原文件未改动", original)
 	}
@@ -243,7 +252,7 @@ func (w *World) validate() error {
 		return errors.New("互助盟约的席位无效")
 	}
 	for i, s := range w.Sites {
-		if !s.valid() || !w.areaOpen(s.Point) || s.Area != s.Point.area() || s.Infested && (s.Kind != "relay" || s.Owner >= 0 || !borderSpot(s.ID)) || !between(s.HeldSince, 0, w.Time) || s.ID != i+1 || !between(s.Owner, -1, 3) {
+		if s.ID >= len(HonorSources{}.Points) || !s.valid() || !w.areaOpen(s.Point) || s.Area != s.Point.area() || s.Infested && (s.Kind != "relay" || s.Owner >= 0 || !borderSpot(s.ID)) || !between(s.HeldSince, 0, w.Time) || s.ID != i+1 || !between(s.Owner, -1, 3) {
 			return fmt.Errorf("地点 %d 异常", i+1)
 		}
 	}
@@ -251,6 +260,9 @@ func (w *World) validate() error {
 	var occupied [N * N]bool
 	for i := range w.Players {
 		p := &w.Players[i]
+		if !p.HonorToday.valid(p, w) {
+			return fmt.Errorf("席位 %d 今日荣誉明细不符", i+1)
+		}
 		if p.ID != i || !p.Home.valid() || !p.Mech.valid() || !w.areaOpen(p.Mech) || len(p.Seen) != N*N || w.Keys[i] == "" || !between(p.Metal, 0, Capacity) || !between(p.Focus, 0, 2) || !between(p.Special, 0, 3) {
 			return fmt.Errorf("席位 %d 状态异常", i+1)
 		}

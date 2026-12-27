@@ -20,6 +20,14 @@ func TestBrowserFixture(t *testing.T) {
 		w.Keys[id] = randomCode(5)
 	}
 	switch os.Getenv("WGJX_FIXTURE_KIND") {
+	case "honor":
+		outposts(t, w)
+		p := &w.Players[0]
+		run(t, w, p, Action{Kind: "dispatch", ID: 3, Force: p.Troops})
+		step(w, 12*Hour-w.Time, true)
+		if p.Daily != 24 || p.HonorToday.Points[3] != 16 || p.HonorToday.Points[0] != 8 {
+			t.Fatal("honor scenario changed", p.Daily, p.HonorToday)
+		}
 	case "layout":
 		outposts(t, w)
 	case "barracks":

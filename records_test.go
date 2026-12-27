@@ -34,6 +34,9 @@ func TestRankHistoryAndSeason(t *testing.T) {
 	w.Sessions[3] = ""
 	w.site(3).Owner = 0
 	w.site(9).Owner = 1
+	// Each player controls one weekly objective and one ordinary station.
+	w.site(6).Owner = 0
+	w.site(12).Owner = 1
 	w.site(15).Owner = 2
 	p := &w.Players[0]
 	if _, err := w.command(p, Action{Kind: "title", ID: 1}); err == nil {
@@ -104,6 +107,9 @@ func TestRecordMigration(t *testing.T) {
 	w.site(3).Owner = 0
 	step(w, Week+Day, false)
 	w.Archive = Archive{}
+	// A legacy ordinary station earned the full 24 points on day 8.
+	// Keep that day, then apply six ordinary days and the two rotations.
+	p.Score = 24
 	w.Version = 4
 	data, _ := json.Marshal(w)
 	current, old, err := decodeWorld(data)
@@ -116,7 +122,7 @@ func TestRecordMigration(t *testing.T) {
 	}
 	step(current, 3*Week-Day, false)
 	migrated := roundTripWorld(t, current)
-	if a := migrated.Archive.Seasons[0]; a.From != Week+Day || a.Number != 1 || a.Rows[0].Honor != 3*168 {
+	if a := migrated.Archive.Seasons[0]; a.From != Week+Day || a.Number != 1 || a.Rows[0].Honor != 24+6*8+7*16+7*8 {
 		t.Fatal("initial partial season", a)
 	}
 }

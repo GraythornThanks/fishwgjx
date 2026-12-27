@@ -13,6 +13,7 @@ import Atlas from './Atlas.vue'
 import Chart from './Chart.vue'
 import Pact from './Pact.vue'
 import Records from './Records.vue'
+import Honor from './Honor.vue'
 import { abilities } from './units'
 import { usePreview } from './preview'
 import Report from './Report.vue'
@@ -1038,7 +1039,13 @@ scaleWindow()
                 {{
                   site.Kind === 'camp'
                     ? '本次最多回收 ' + Math.min(60, 144 - me.Bonus) + ' 金属。击退后敌营 4 小时恢复。'
-                    : '完整持有一小时可得 ' + site.Honor + ' 荣誉。额外金属按领地总数递减。'
+                    : '完整持有一小时获 ' +
+                      site.Honor +
+                      ' 荣誉。今日此处已得 ' +
+                      me.HonorToday.Points[site.ID] +
+                      ' / ' +
+                      site.Honor! * 8 +
+                      '，全席每日最多 24。'
                 }}
               </p>
               <p>
@@ -1145,14 +1152,8 @@ scaleWindow()
             <button class="row" @click="show('records')">
               <Icon name="roster" />周榜、赛季与成就<em>›</em>
             </button>
-            <div class="box">
-              今日荣誉 {{ me.Daily }} / 24 · 下次预计 +{{ v.NextHonor }} <br /><small
-                >{{ rest(3600 - (v.Time % 3600)) }} 后结算 · 本周{{
-                  Math.floor(v.Time / 604800) % 2 ? '山口雷达' : '远望哨塔'
-                }}双倍</small
-              >
-            </div>
-            <p>每个整点结算完整持有一小时的领地。点击其他阵营可循信号侦察，机甲不会主动开战。</p>
+            <Honor :v="v" @inspect="visit" />
+            <p>点击其他阵营可循信号侦察，机甲不会主动开战。</p>
             <button
               class="row"
               v-for="o in [...v.Peers].sort((a, b) => b.Score - a.Score)"

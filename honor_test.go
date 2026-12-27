@@ -34,6 +34,7 @@ func TestHonorFullHoursAndRotation(t *testing.T) {
 	}
 	step(w, Week-w.Time-Hour, false)
 	p.Daily = 0
+	p.HonorToday = HonorSources{}
 	if w.honorAt(p, Week) != 3 || w.honorAt(p, Week+Hour) != 2 {
 		t.Fatal("wrong week used at rollover")
 	}
