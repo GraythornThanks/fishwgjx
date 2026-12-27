@@ -66,7 +66,7 @@ func (bot *operatorProfile) visit(t *testing.T, w *World, id int, comeback bool)
 		issue(Action{Kind: "build", Item: "tower", At: fort.add(x*3, y)})
 	}
 	// The same squad picker is used in all corners. Only launch a PvP order
-	// against a known, unprotected non-ally. Never waive an existing shield.
+	// against a known, unprotected non-ally. Only waive a shield when enabled in this run.
 	force := defaultSquad(p.Troops)
 	send := func(a Action) bool {
 		if used >= 5 || force.count() < 9 || p.AP == 0 || p.March != nil {
@@ -244,65 +244,87 @@ type campaignTotals struct {
 	spread                         int
 }
 
+type campaignGroup [4]operatorProfile
+
+func setupCampaign(t *testing.T, rules campaignRules) (*World, campaignGroup) {
+	t.Helper()
+	w := startWorld()
+	var bots campaignGroup
+	for i := range bots {
+		bots[i].campaignRules = rules
+	}
+	for i := range w.Players {
+		p := &w.Players[i]
+		w.Keys[i] = randomCode(5)
+		run(t, w, p, Action{Kind: "build", Item: "mine", At: p.Veins[1]})
+		run(t, w, p, Action{Kind: "auto", Lane: 2, Enable: true})
+		run(t, w, p, Action{Kind: "patrol", Index: 2})
+		w.leave(i)
+	}
+	return w, bots
+}
+
+// The fourth player disables development before the first absence only.
+// Both experiments visit at the same time of day, including recovery day.
+func (bots *campaignGroup) playDay(t *testing.T, w *World, rotation, day int, away, comeback bool) *World {
+	t.Helper()
+	rules := bots[0].campaignRules
+	for slot := range 10 {
+		shift := rules.shift
+		present := [4]bool{
+			true,
+			slot == (3+shift)%10,
+			slot == (5+3*shift)%10 && (day%7 == shift%7 || day%7 == (shift+3)%7),
+			slot == (7+2*shift)%10 && !away,
+		}
+		for i, yes := range present {
+			if !yes {
+				continue
+			}
+			id := (i + rotation) % 4
+			p := &w.Players[id]
+			if p.Totals.Lost-bots[i].lossesAtLogout > 1 {
+				t.Fatal("multiple passive losses", rotation, day, i)
+			}
+			w.resume(id)
+			bots[i].visit(t, w, id, i == 3 && comeback)
+		}
+		step(w, 300, true)
+		for i, yes := range present {
+			if !yes {
+				continue
+			}
+			id := (i + rotation) % 4
+			p := &w.Players[id]
+			if i == 3 && day == 6 {
+				for lane := range 2 {
+					run(t, w, p, Action{Kind: "auto", Lane: lane, Enable: false})
+				}
+			}
+			w.leave(id)
+			bots[i].lossesAtLogout = p.Totals.Lost
+		}
+		step(w, Day/10-300, true)
+	}
+	if day%7 == 6 {
+		w = roundTripWorld(t, w)
+	}
+	if err := w.validate(); err != nil {
+		t.Fatal("world after", rotation, day, err)
+	}
+	return w
+}
+
 func competitiveRotations(t *testing.T, rules campaignRules) (totals campaignTotals) {
 	var topCounts, shared, solo, originalTies [4]int
 	var worstSpread, leaderless int
 
 	for rotation := range 4 {
-		w := startWorld()
+		w, bots := setupCampaign(t, rules)
 		seat := func(profile int) int { return (profile + rotation) % 4 }
-		var bots [4]operatorProfile
-		for i := range bots {
-			bots[i].campaignRules = rules
-		}
-		for i := range w.Players {
-			p := &w.Players[i]
-			w.Keys[i] = randomCode(5)
-			run(t, w, p, Action{Kind: "build", Item: "mine", At: p.Veins[1]})
-			run(t, w, p, Action{Kind: "auto", Lane: 2, Enable: true})
-			run(t, w, p, Action{Kind: "patrol", Index: 2})
-			w.leave(i)
-		}
 		var power, grosses, honor, losses, holdings, previous [4]int
 		for day := range 56 {
-			for slot := range 10 {
-				shift := rules.shift
-				present := [4]bool{true, slot == (3+shift)%10, slot == (5+3*shift)%10 && (day%7 == shift%7 || day%7 == (shift+3)%7), slot == (7+2*shift)%10 && (day < 7 || day >= 21)}
-				for i, yes := range present {
-					if !yes {
-						continue
-					}
-					id := seat(i)
-					p := &w.Players[id]
-					if p.Totals.Lost-bots[i].lossesAtLogout > 1 {
-						t.Fatal("multiple passive losses", rotation, day, i)
-					}
-					w.resume(id)
-					bots[i].visit(t, w, id, i == 3 && day == 21)
-				}
-				step(w, 300, true)
-				for i, yes := range present {
-					if !yes {
-						continue
-					}
-					id := seat(i)
-					p := &w.Players[id]
-					if i == 3 && day == 6 {
-						for lane := range 2 {
-							run(t, w, p, Action{Kind: "auto", Lane: lane, Enable: false})
-						}
-					}
-					w.leave(id)
-					bots[i].lossesAtLogout = p.Totals.Lost
-				}
-				step(w, Day/10-300, true)
-			}
-			if day%7 == 6 {
-				w = roundTripWorld(t, w)
-			}
-			if err := w.validate(); err != nil {
-				t.Fatal("world after", rotation, day, err)
-			}
+			w = bots.playDay(t, w, rotation, day, day >= 7 && day < 21, day == 21)
 			for i := range bots {
 				p := &w.Players[seat(i)]
 				power[i], grosses[i], honor[i], losses[i], holdings[i] = p.power(), gross(p), p.Totals.Honor, p.Totals.Lost, w.lands(p)
