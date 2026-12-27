@@ -36,6 +36,12 @@ func (w *World) marchPath(p *Player, m *March) error {
 			origins = append(origins, b.exit())
 		}
 	}
+	if a := m.TargetAt.area(); a > 0 && w.owns(p, "rift") {
+		pad := islands[a-1].pad(p.ID)
+		if p.Seen[pad.idx()] != 0 {
+			origins = append(origins, pad)
+		}
+	}
 	return w.findApproach(p.ID, origins, m)
 }
 
@@ -129,8 +135,9 @@ func (w *World) findApproach(id int, origins []Point, m *March) error {
 			}
 			return nil
 		}
-		for _, d := range directions {
-			next := pt.add(d.X, d.Y)
+		var adjacent [4 + len(islands)]Point
+		n := neighbors(pt, id, &adjacent)
+		for _, next := range adjacent[:n] {
 			if !next.valid() {
 				continue
 			}
@@ -139,6 +146,9 @@ func (w *World) findApproach(id int, origins []Point, m *March) error {
 				continue
 			}
 			val := tile.cost + st + penalty[i]
+			if dist(pt, next) > 1 {
+				val += 45
+			}
 			if ground[next.Y][next.X] == '=' && m.Force[4] < m.Force.count() {
 				val += 4
 			}
@@ -239,6 +249,9 @@ func (w *World) marchPlan(p *Player, a Action, preview bool) (*March, error) {
 		if a.ExpectedOwner != 0 && a.ExpectedOwner != expected {
 			return nil, errors.New("控制者已变化，请重新确认")
 		}
+		if err := w.claimAllowed(p, s); err != nil {
+			return nil, err
+		}
 		if s.Ready > w.War {
 			return nil, errors.New("敌营正在恢复")
 		}
@@ -258,7 +271,7 @@ func (w *World) marchPlan(p *Player, a Action, preview bool) (*March, error) {
 			return nil, errors.New("目标无效")
 		}
 		b := w.Players[a.Enemy].building(a.Index)
-		if b == nil || b.Kind != "outpost" || !p.visible(b.Point) {
+		if b == nil || b.Kind != "outpost" || !w.sees(p, b.Point) {
 			return nil, errors.New("前哨站已离开视野")
 		}
 		m.TargetAt = b.Point

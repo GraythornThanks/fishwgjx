@@ -199,7 +199,8 @@ func (w *World) returnAid(m *March) {
 // The defender always receives the threat and ETA. Their radar reveals
 // the column only while it is within range. Never transmit earlier waypoints
 // across unseen territory, or an ally's private route from its barracks.
-func (p *Player) warning(m *March, war int) *March {
+func (w *World) warning(p *Player, m *March) *March {
+	war := w.War
 	alert := &March{Kind: m.Kind, Enemy: m.Enemy, Target: m.Target, TargetAt: m.TargetAt, Start: m.Start, Arrive: m.Arrive, End: m.End}
 	if m.Support != nil {
 		a := *m.Support
@@ -207,7 +208,7 @@ func (p *Player) warning(m *March, war int) *March {
 		alert.Support = &a
 	}
 	i := max(0, sort.Search(len(m.Times), func(k int) bool { return m.Times[k] > war })-1)
-	if war >= m.Arrive || p.visible(m.Route[i]) {
+	if war >= m.Arrive || w.sees(p, m.Route[i]) {
 		alert.Force, alert.Hits, alert.Batteries, alert.Breaches = m.Force, m.Hits, m.Batteries, m.Breaches
 		alert.Route, alert.Times = m.Route[i:], m.Times[i:]
 	}

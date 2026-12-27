@@ -20,6 +20,23 @@ func TestBrowserFixture(t *testing.T) {
 		w.Keys[id] = randomCode(5)
 	}
 	switch os.Getenv("WGJX_FIXTURE_KIND") {
+	case "islands":
+		step(w, 42*Day, true)
+		p := &w.Players[0]
+		for _, area := range []int{2, 5} {
+			run(t, w, p, Action{Kind: "expedition", Index: area})
+			step(w, w.travelTime(p), true)
+			target := oldSites + (area-1)*islandSites + 1
+			run(t, w, p, Action{Kind: "dispatch", ID: target, Force: p.Troops})
+			step(w, 3*Hour, true)
+			if w.site(target).Owner != 0 {
+				t.Fatal("fixture could not capture station")
+			}
+		}
+		run(t, w, p, Action{Kind: "home"})
+		step(w, w.travelTime(p), true)
+	case "discovery":
+		step(w, 6*Day, true)
 	case "incursion":
 		step(w, raidCycle-35*60, true)
 		w.Players[0].reveal(w.site(6).Point, 2)

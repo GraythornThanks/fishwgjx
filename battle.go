@@ -52,7 +52,14 @@ func (w *World) resolve(p *Player, c *Combat) {
 			}
 			s.Owner = p.ID
 			s.HeldSince = w.Time
-			p.reveal(s.Point, 9)
+			if s.Facility == "array" {
+				p.reveal(s.Point, 13)
+			} else {
+				p.reveal(s.Point, 9)
+			}
+			if s.Facility == "uplink" && m.Enemy >= 0 && !w.owns(&w.Players[m.Enemy], "uplink") {
+				w.Players[m.Enemy].ScanUntil = 0
+			}
 			p.log(w.Time, "占领%s，开始累计每小时荣誉", s.Name)
 		case "pvp":
 			other := &w.Players[m.Enemy]

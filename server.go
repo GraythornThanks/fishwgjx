@@ -70,6 +70,8 @@ type Peer struct {
 	Incoming                   *March
 }
 type View struct {
+	Islands                                                                                         []IslandView
+	Area                                                                                            int
 	Frontier                                                                                        Frontier
 	NextHonor                                                                                       int
 	TravelTime                                                                                      int
@@ -92,7 +94,7 @@ type View struct {
 func (s *server) view(id int) View {
 	w := s.w
 	p := &w.Players[id]
-	v := View{Frontier: w.Fronts[id], Boot: s.boot, Paused: s.failed, BackupWarning: s.backupWarning, Me: p, Rev: s.rev, Time: w.Time, War: w.War, Level: w.Level, Speed: s.speed, Rate: w.rate(p), Gap: w.gap(p), Land: w.lands(p), Population: p.population(), Capacity: p.capacity(), Beacon: w.Beacon, Buff: w.TeamBuff, Ally: w.ally(id), AlliedUntil: w.AlliedUntil}
+	v := View{Islands: w.charts(p), Area: p.Mech.area(), Frontier: w.Fronts[id], Boot: s.boot, Paused: s.failed, BackupWarning: s.backupWarning, Me: p, Rev: s.rev, Time: w.Time, War: w.War, Level: w.Level, Speed: s.speed, Rate: w.rate(p), Gap: w.gap(p), Land: w.lands(p), Population: p.population(), Capacity: p.capacity(), Beacon: w.Beacon, Buff: w.TeamBuff, Ally: w.ally(id), AlliedUntil: w.AlliedUntil}
 	if p.March != nil && p.March.Support != nil {
 		me, m := *p, *p.March
 		m.Support = nil
@@ -137,16 +139,16 @@ func (s *server) view(id int) View {
 			peer.Home = &o.Home
 		}
 		if i != id {
-			if p.visible(o.Mech) {
+			if w.sees(p, o.Mech) {
 				peer.Mech = &o.Mech
 			}
 			for _, b := range o.Buildings {
-				if p.visible(b.Point) {
+				if w.sees(p, b.Point) {
 					peer.Buildings = append(peer.Buildings, b)
 				}
 			}
 			if o.March != nil && o.March.Enemy == id {
-				peer.Incoming = p.warning(o.March, w.War)
+				peer.Incoming = w.warning(p, o.March)
 			}
 		}
 		v.Peers[i] = peer

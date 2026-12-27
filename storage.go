@@ -192,6 +192,12 @@ func decodeWorld(data []byte) (*World, int, error) {
 		// Frontier strength begins at zero. There are no retroactive raids.
 		w.Version = 6
 	}
+	if w.Version == 6 {
+		if err := w.migrateIslands(); err != nil {
+			return nil, original, err
+		}
+		w.Version = 7
+	}
 	if w.Version != saveVersion {
 		return nil, original, fmt.Errorf("无法识别存档版本 %d，原文件未改动", original)
 	}
@@ -212,14 +218,15 @@ func (w *World) validate() error {
 		return errors.New("互助盟约的席位无效")
 	}
 	for i, s := range w.Sites {
-		if !s.valid() || s.Infested && (s.Kind != "relay" || s.Owner >= 0 || !borderSpot(s.ID)) || !between(s.HeldSince, 0, w.Time) || s.ID != i+1 || !between(s.Owner, -1, 3) {
+		if !s.valid() || !w.areaOpen(s.Point) || s.Area != s.Point.area() || s.Infested && (s.Kind != "relay" || s.Owner >= 0 || !borderSpot(s.ID)) || !between(s.HeldSince, 0, w.Time) || s.ID != i+1 || !between(s.Owner, -1, 3) {
 			return fmt.Errorf("地点 %d 异常", i+1)
 		}
 	}
 	ids := map[int]bool{}
+	var occupied [N * N]bool
 	for i := range w.Players {
 		p := &w.Players[i]
-		if p.ID != i || !p.Home.valid() || !p.Mech.valid() || len(p.Seen) != N*N || w.Keys[i] == "" || !between(p.Metal, 0, Capacity) || !between(p.Focus, 0, 2) || !between(p.Special, 0, 3) {
+		if p.ID != i || !p.Home.valid() || !p.Mech.valid() || !w.areaOpen(p.Mech) || len(p.Seen) != N*N || w.Keys[i] == "" || !between(p.Metal, 0, Capacity) || !between(p.Focus, 0, 2) || !between(p.Special, 0, 3) {
 			return fmt.Errorf("席位 %d 状态异常", i+1)
 		}
 		if !between(p.PatrolLimit, 1, maxPatrols) || !between(p.Fraction, 0, Hour-1) || !between(p.Waste, 0, Hour-1) || p.PendingRefund < 0 {
@@ -235,8 +242,17 @@ func (w *World) validate() error {
 		}
 		for _, b := range p.Buildings {
 			n := catalog[b.Kind].Size
-			if !between(b.HeldSince, 0, w.Time) || n == 0 || !b.Point.valid() || !b.Point.add(n-1, n-1).valid() || !between(b.Dir, 0, 3) || !between(b.ID, 1, w.Next) || ids[b.ID] {
+			if !w.areaOpen(b.Point) || !between(b.HeldSince, 0, w.Time) || n == 0 || !b.Point.valid() || !b.Point.add(n-1, n-1).valid() || !between(b.Dir, 0, 3) || !between(b.ID, 1, w.Next) || ids[b.ID] {
 				return fmt.Errorf("席位 %d 建筑 %d 异常", i+1, b.ID)
+			}
+			for y := range n {
+				for x := range n {
+					tile := b.Point.add(x, y)
+					if tile.area() != b.Point.area() || ground[tile.Y][tile.X] != '.' || occupied[tile.idx()] || islandRoad(tile) {
+						return fmt.Errorf("席位 %d 建筑 %d 地形或占地异常", i+1, b.ID)
+					}
+					occupied[tile.idx()] = true
+				}
 			}
 			ids[b.ID] = true
 		}
@@ -279,7 +295,7 @@ func (w *World) validate() error {
 			}
 		}
 		for _, pt := range p.Route {
-			if !pt.valid() {
+			if !pt.valid() || !w.areaOpen(pt) {
 				return fmt.Errorf("席位 %d 机甲路线异常", i+1)
 			}
 		}
@@ -294,6 +310,9 @@ func (w *World) validate() error {
 				return fmt.Errorf("席位 %d 出征记录异常", i+1)
 			}
 		}
+	}
+	if err := w.checkCharts(); err != nil {
+		return err
 	}
 	if err := w.checkRecords(); err != nil {
 		return err

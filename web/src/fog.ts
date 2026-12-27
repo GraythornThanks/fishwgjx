@@ -2,9 +2,7 @@ import { surface } from './art'
 
 // Stable pixel clouds on the unexplored side. All 16 pixels of an unknown
 // cell remain opaque. Feathering extends only into already surveyed terrain.
-const side = 80
 const unit = 4
-const dim = side * unit
 const cloudy = [
   [21, 44, 58],
   [23, 48, 63],
@@ -19,6 +17,8 @@ const coast = [
   [68, 107, 104],
 ]
 export function createFog(rows: string[], initial: string) {
+  const side = rows.length
+  const dim = side * unit
   const mask = surface(dim)
   const pixels = mask.createImageData(dim, dim)
   const mini = surface(side * 2)

@@ -49,8 +49,14 @@ func (w *World) checkPlacement(p *Player, b Building) (int, error) {
 	if !ok || !b.Point.valid() {
 		return 0, errors.New("无效建筑或位置")
 	}
+	if !w.areaOpen(b.Point) {
+		return 0, errors.New("这片区域尚未开放")
+	}
 	zone := p.zone(b.Point)
 	if b.Kind == "outpost" {
+		if area := b.Point.area(); area > 0 && w.War-w.OpenedAt[area-1] < 3*Day {
+			return 0, errors.New("新岛前三日暂不开放前哨建设")
+		}
 		zone = 0
 		for _, other := range w.Players {
 			if dist(other.Home, b.Point) < 14 {
@@ -86,7 +92,10 @@ func (w *World) checkPlacement(p *Player, b Building) (int, error) {
 			if b.Kind != "outpost" && p.zone(at) != zone {
 				return 0, errors.New("建筑必须完整落在同一领地内")
 			}
-			if x == N/2 || y == N/2 {
+			if islandRoad(at) {
+				return 0, errors.New("请保留岛屿公共通道和登陆点")
+			}
+			if at.area() == 0 && (x == mainland/2 || y == mainland/2) {
 				return 0, errors.New("请保留中央公共通道")
 			}
 			for _, s := range w.Sites {
@@ -248,12 +257,16 @@ func (w *World) edit(p *Player, a Action) (msg string, err error) {
 }
 func (w *World) command(p *Player, a Action) (string, error) {
 	switch a.Kind {
-	case "step", "move", "scout", "survey", "home", "stop", "explore", "salvage":
+	case "step", "move", "scout", "survey", "home", "stop", "explore", "salvage", "expedition":
 		if err := w.pilotAvailable(p); err != nil {
 			return "", err
 		}
 	}
 	switch a.Kind {
+	case "expedition":
+		return w.expedition(p, a)
+	case "scan":
+		return w.satellite(p, a.At)
 	case "title":
 		return p.wearTitle(a.ID)
 	case "rename":

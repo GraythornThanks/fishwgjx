@@ -31,6 +31,9 @@ func (w *World) quote(p *Player, lane, i int) Quote {
 	pct := 100 - min(50, gap*5)
 	q.Cost = (costs[lv-1]*pct + 99) / 100
 	q.Duration = (durations[lv-1]*pct + 99) / 100
+	if lane == 1 && w.owns(p, "archive") {
+		q.Duration = (q.Duration*95 + 99) / 100
+	}
 	if gap > 0 && p.Aid > 0 {
 		q.Cost = 0
 		q.Duration = min(q.Duration, 60)
@@ -184,6 +187,7 @@ func (w *World) hour() {
 	if w.Level < 8 && (days >= 8 || days >= 7 && w.median() >= 6*(w.Level-2)+2 || days >= 6 && w.median() >= 6*(w.Level-1)) {
 		w.Level++
 		w.LevelAt = w.Time
+		w.chart(w.Level)
 		for i := range w.Players {
 			w.Players[i].log(w.Time, "世界开放至 %d 级", w.Level)
 		}

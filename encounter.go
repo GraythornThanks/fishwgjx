@@ -113,6 +113,9 @@ func (w *World) recoverUnit(p *Player, u Fighter, won bool) bool {
 	if p.count("repair") > 0 {
 		pct -= 2
 	}
+	if w.owns(p, "dock") {
+		pct--
+	}
 	if w.TeamBuff == 1 {
 		pct--
 	}

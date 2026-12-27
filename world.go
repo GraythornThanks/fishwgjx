@@ -7,8 +7,8 @@ import (
 )
 
 const (
-	saveVersion = 6
-	N           = 80
+	saveVersion = 7
+	N           = 128
 	Hour        = 3600
 	Day         = 24 * Hour
 	Week        = 7 * Day
@@ -70,7 +70,9 @@ func (b Building) has(p Point) bool {
 }
 
 type Site struct {
-	Infested  bool `json:"Infested,omitempty"`
+	Area      int    `json:"Area,omitempty"`
+	Facility  string `json:"Facility,omitempty"`
+	Infested  bool   `json:"Infested,omitempty"`
 	HeldSince int
 	Honor     int `json:"Honor,omitempty"`
 	Point
@@ -114,6 +116,8 @@ type March struct {
 }
 type Recovery struct{ Index, Count, End int }
 type Player struct {
+	Scan                                                      Point
+	ScanAt, ScanUntil                                         int
 	TitleID                                                   int
 	PilotRepair                                               int
 	Avoid                                                     []int
@@ -158,6 +162,7 @@ type Player struct {
 	Seq                                                       int
 }
 type World struct {
+	OpenedAt [len(islands)]int
 	// Presence is established by a live socket, never restored from a save.
 	watching   [4]bool
 	watchSince [4]int
@@ -235,7 +240,7 @@ func (p *Player) reveal(at Point, r int) {
 	for y := max(0, at.Y-r); y <= min(N-1, at.Y+r); y++ {
 		for x := max(0, at.X-r); x <= min(N-1, at.X+r); x++ {
 			dx, dy := x-at.X, y-at.Y
-			if dx*dx+dy*dy <= r*r {
+			if dx*dx+dy*dy <= r*r && at.area() == (Point{x, y}).area() {
 				p.Seen[y*N+x] = 1
 			}
 		}
@@ -246,11 +251,11 @@ func withinRadius(a, b Point, r int) bool {
 	return dx*dx+dy*dy <= r*r
 }
 func (p *Player) visible(pt Point) bool {
-	if withinRadius(p.Home, pt, 13) || withinRadius(p.Mech, pt, 7) {
+	if withinRadius(p.Home, pt, 13) || p.Mech.area() == pt.area() && withinRadius(p.Mech, pt, 7) {
 		return true
 	}
 	for _, b := range p.Buildings {
-		if b.Kind == "outpost" && dist(pt, b.Point) <= 6 || b.Kind == "radar" && dist(pt, b.Point) <= 10 {
+		if b.Point.area() == pt.area() && (b.Kind == "outpost" && dist(pt, b.Point) <= 6 || b.Kind == "radar" && dist(pt, b.Point) <= 10) {
 			return true
 		}
 	}
@@ -261,7 +266,7 @@ func (p *Player) zone(at Point) int {
 		return 0
 	}
 	for _, b := range p.Buildings {
-		if b.Kind == "outpost" && dist(b.Point, at) <= 6 {
+		if b.Kind == "outpost" && b.Point.area() == at.area() && dist(b.Point, at) <= 6 {
 			return b.ID
 		}
 	}
@@ -276,7 +281,11 @@ func terrain() []string {
 	for y := range rows {
 		line := make([]byte, N)
 		for x := range line {
-			u, v := min(x, N-1-x), min(y, N-1-y)
+			if x >= mainland || y >= mainland {
+				line[x] = islandTile(Point{x, y})
+				continue
+			}
+			u, v := min(x, mainland-1-x), min(y, mainland-1-y)
 			t := byte('.')
 			if u < 2 || v < 2 {
 				t = '~'
@@ -340,10 +349,10 @@ func newWorld() *World {
 		p.reveal(h, 15)
 		p.log(0, "基地就绪。点击空矿脉可免费增建第二座采矿站。")
 		dx, dy := 1, 1
-		if h.X > N/2 {
+		if h.X > mainland/2 {
 			dx = -1
 		}
-		if h.Y > N/2 {
+		if h.Y > mainland/2 {
 			dy = -1
 		}
 		addSite(h.add(dx*9, -dy*5), "ruin", "旧世遗迹")

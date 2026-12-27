@@ -26,6 +26,7 @@ const props = defineProps<{
   map: MapData
   draft: Draft | null
   focus: Point | null
+  scanning: boolean
   planned?: March
   camera?: CameraState
   preview?: Preview
@@ -58,11 +59,14 @@ let frameTime = performance.now(),
   moved = 0
 let last = props.v.Me.Mech
 const isReady = ref(false)
+const side = props.map.Ground.length
 const fog = createFog(props.map.Ground, seen)
 const ground = () =>
   landscape(
     props.map.Ground,
     props.v.Peers.flatMap((o) => (o.Home ? [o.Home] : [])),
+    props.map.Regions,
+    props.v.Level,
   )
 const size = () => Math.max(8, Math.round(16 * scale))
 const recalc = () => {
@@ -70,7 +74,7 @@ const recalc = () => {
   scale = (clamp(Math.min(w / (mobile ? 19 : 25), h / (mobile ? 10.6 : 13.3)), 12, 64) * zoom) / 16
 }
 function focusAt(p: Point, follow = false) {
-  center.value = point(clamp(p.X, 0, 79), clamp(p.Y, 0, 79))
+  center.value = point(clamp(p.X, 0, side - 1), clamp(p.Y, 0, side - 1))
   tracking = follow
 }
 function setZoom(factor: number) {
@@ -94,7 +98,8 @@ watch(
       seen = atob(v.Me.Seen)
       fog.update(seen)
     }
-    if (v.Peers.some((p, i) => Boolean(p.Home) !== Boolean(old.Peers[i].Home))) land = ground()
+    if (old.Level !== v.Level || v.Peers.some((p, i) => Boolean(p.Home) !== Boolean(old.Peers[i].Home)))
+      land = ground()
     if (dist(v.Me.Mech, old.Me.Mech)) {
       last = old.Me.Mech
       moved = frameTime
@@ -111,8 +116,8 @@ function miniClick(e: MouseEvent) {
     r = el.getBoundingClientRect()
   focusAt(
     point(
-      Math.floor(((e.clientX - r.left) * 80) / r.width),
-      Math.floor(((e.clientY - r.top) * 80) / r.height),
+      Math.floor(((e.clientX - r.left) * side) / r.width),
+      Math.floor(((e.clientY - r.top) * side) / r.height),
     ),
   )
 }
@@ -171,14 +176,14 @@ function render() {
     ox = Math.round(w / 2 - (center.value.X + 0.5) * s),
     oy = Math.round(h / 2 - (center.value.Y + 0.5) * s)
   const left = Math.max(0, Math.floor(-ox / s) - 2),
-    right = Math.min(79, Math.floor((w - ox) / s) + 2)
+    right = Math.min(side - 1, Math.floor((w - ox) / s) + 2)
   const top = Math.max(0, Math.floor(-oy / s) - 2),
-    bottom = Math.min(79, Math.floor((h - oy) / s) + 2)
+    bottom = Math.min(side - 1, Math.floor((h - oy) / s) + 2)
   c.save()
   c.setTransform(1, 0, 0, 1, 0, 0)
   c.imageSmoothingEnabled = false
   p(0, 0, w, h, '#132933')
-  c.drawImage(land, ox, oy, s * 80, s * 80)
+  c.drawImage(land, ox, oy, s * side, s * side)
   c.translate(ox, oy)
   c.scale(s / 16, s / 16)
   function show(pt: Point) {
@@ -242,7 +247,21 @@ function render() {
         p(16 * x + 8, 16 * y + 6, 2, 1, '#55b8b4')
       }
     }
-  c.drawImage(fog.clouds, 0, 0, 1280, 1280)
+  c.drawImage(fog.clouds, 0, 0, side * 16, side * 16)
+  for (const island of v.Islands) {
+    if (!island.Visited || !show(island.Landing)) continue
+    draw('landing', island.Landing, colors[me.ID])
+  }
+  if (me.ScanUntil > v.War) {
+    const at = me.Scan
+    c.strokeStyle = '#8af4ef'
+    c.lineWidth = 1
+    c.setLineDash([4, 5])
+    c.beginPath()
+    c.arc(at.X * 16 + 8, at.Y * 16 + 8, 160, 0, Math.PI * 2)
+    c.stroke()
+    c.setLineDash([])
+  }
   const open = emptyMine(v)
   if (open) {
     draw('ore', open)
@@ -253,7 +272,7 @@ function render() {
     const col =
       st.Owner === -1 ? (st.Kind === 'camp' || st.Infested ? '#ff8c61' : '#ffdd74') : colors[st.Owner]
     c.globalAlpha = st.Ready > v.War || st.Inspected[me.ID] ? 0.55 : 1
-    draw(st.Kind, st, col)
+    draw(st.Facility || st.Kind, st, col)
     if (st.Infested || (st.Kind === 'ruin' && !st.Inspected[me.ID]))
       badge(st.X * 16 + 8, st.Y * 16 - 10, col, false)
     else p(st.X * 16 + 2, st.Y * 16 + 15, 12, 2, col)
@@ -313,7 +332,7 @@ function render() {
     if (!a.Ready && a.Plan?.Route?.length && war < a.Arrive) drawSupport(c, a.Plan, war)
   }
   if (phase(v.Time) >= 2) {
-    p(0, 0, 1280, 1280, phase(v.Time) === 2 ? '#ed77322e' : '#101f536a')
+    p(0, 0, side * 16, side * 16, phase(v.Time) === 2 ? '#ed77322e' : '#101f536a')
     for (const b of me.Buildings)
       if (['hq', 'mine', 'barracks'].includes(b.Kind)) {
         const x = b.X * 16 + props.map.Catalog[b.Kind].Size * 8,
@@ -329,7 +348,7 @@ function render() {
     for (let y = top; y <= bottom; y++) {
       for (let x = left; x <= right; x++) {
         const a = point(x, y)
-        if (!seen.charCodeAt(y * 80 + x)) continue
+        if (!seen.charCodeAt(y * side + x)) continue
         const within =
           dist(a, me.Home) <= 10 || me.Buildings.some((b) => b.Kind === 'outpost' && dist(a, b) <= 6)
         if (!within && d.kind !== 'outpost') p(x * 16, y * 16, 16, 16, '#07212e66')
@@ -337,7 +356,17 @@ function render() {
         p(x * 16, y * 16, 1, 16, '#e2f9f13e')
       }
     }
-  if (props.focus) brackets(props.focus, 1, '#ffffab')
+  if (props.focus) {
+    brackets(props.focus, 1, '#ffffab')
+    if (props.scanning) {
+      c.beginPath()
+      c.arc(props.focus.X * 16 + 8, props.focus.Y * 16 + 8, 160, 0, Math.PI * 2)
+      c.fillStyle = '#81c9dd30'
+      c.fill()
+      c.strokeStyle = '#8cfff4'
+      c.stroke()
+    }
+  }
   if (d?.at) {
     const end = d.to || d.at,
       len = dist(d.at, end),
@@ -350,7 +379,7 @@ function render() {
           const a = point(x, y)
           if (
             props.map.Ground[y]?.[x] !== '.' ||
-            !seen.charCodeAt(y * 80 + x) ||
+            !seen.charCodeAt(y * side + x) ||
             !dist(me.Mech, a) ||
             me.Buildings.some((b) => b.ID !== d.id && occupied(a, b, props.map.Catalog[b.Kind].Size))
           )
@@ -459,8 +488,8 @@ function move(e: PointerEvent) {
       b = coord(e)
     if (Math.abs(dx) > Math.abs(dy)) b.Y = a.Y
     else b.X = a.X
-    b.X = clamp(b.X, 0, 79)
-    b.Y = clamp(b.Y, 0, 79)
+    b.X = clamp(b.X, 0, side - 1)
+    b.Y = clamp(b.Y, 0, side - 1)
     emit('place', a, b)
   } else focusAt(point(drag.origin.X - dx / size(), drag.origin.Y - dy / size()))
 }
@@ -473,7 +502,7 @@ function up(e: PointerEvent) {
   clearPointer(e)
   if (!ending || ending.id !== e.pointerId || ending.pan) return
   const a = ending.at
-  if (a.X >= 0 && a.Y >= 0 && a.X < 80 && a.Y < 80) {
+  if (a.X >= 0 && a.Y >= 0 && a.X < side && a.Y < side) {
     if (props.draft) emit('place', a, a)
     else emit('tap', a)
   }
@@ -548,7 +577,13 @@ onBeforeUnmount(() => {
   ></div>
   <div v-if="!isReady" class="loading">正在展开地图…</div>
   <div class="minimap">
-    <canvas width="160" height="160" ref="mini" @click="miniClick" title="点击查看地图位置"></canvas>
+    <canvas
+      :width="side * 2"
+      :height="side * 2"
+      ref="mini"
+      @click="miniClick"
+      title="点击查看地图位置"
+    ></canvas>
     <div><span>地图</span>{{ Math.round(center.X) }} , {{ Math.round(center.Y) }}</div>
   </div>
   <div class="viewtools">

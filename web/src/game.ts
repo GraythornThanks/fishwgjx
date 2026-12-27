@@ -11,6 +11,8 @@ export interface Building extends Point {
   Paid: number
 }
 export interface Site extends Point {
+  Area?: number
+  Facility?: string
   Infested?: boolean
   Honor?: number
   HeldSince: number
@@ -21,7 +23,23 @@ export interface Site extends Point {
   Ready: number
   Inspected: boolean[]
 }
+export interface Island {
+  ID: number
+  Level: number
+  OpenedAt: number
+  Owned: number
+  Name: string
+  Facility: string
+  Landmark: string
+  Effect: string
+  Landing: Point
+  Visited: boolean
+}
+export interface Bounds extends Point {
+  Width: number
+}
 export interface MapData {
+  Regions: Bounds[]
   Ground: string[]
   Catalog: Record<string, { Name: string; Size: number; Price: number }>
   Strength: number[]
@@ -159,6 +177,9 @@ export interface Bulletin {
 interface Player {
   TitleID: number
   Daily: number
+  Scan: Point
+  ScanAt: number
+  ScanUntil: number
   PilotRepair: number
   Mission: string
   RecallAt: number
@@ -235,6 +256,8 @@ export interface Siege {
   Fight: Combat | null
 }
 export interface State {
+  Area: number
+  Islands: Island[]
   Frontier: { Strength: number; ChallengeAt: number; Siege: Siege | null }
   NextHonor: number
   TravelTime: number

@@ -5,6 +5,7 @@ import Field from './Field.vue'
 import Deployment from './Deployment.vue'
 import Front from './Front.vue'
 import Defense from './Defense.vue'
+import Atlas from './Atlas.vue'
 import Pact from './Pact.vue'
 import Records from './Records.vue'
 import { abilities } from './units'
@@ -67,13 +68,17 @@ const busyPilot = computed(() =>
 )
 const coverage = computed(() => {
   const seen = atob(me.value.Seen)
-  return ((100 * seen.replaceAll('\x00', '').length) / seen.length).toFixed(1) + '%'
+  const area = props.map.Regions.slice(0, props.v.Level - 1).reduce((s, r) => s + r.Width * r.Width, 0)
+  return ((100 * seen.replaceAll('\x00', '').length) / area).toFixed(1) + '%'
 })
 const mission = computed(
   () =>
-    (({ survey: '勘探', scout: '侦察', ruin: '搜寻', home: '返航' }) as Record<string, string>)[
-      me.value.Mission
-    ] || '移动',
+    (
+      ({ survey: '勘探', island: '登岛', scout: '侦察', ruin: '搜寻', home: '返航' }) as Record<
+        string,
+        string
+      >
+    )[me.value.Mission] || '移动',
 )
 const salvageValue = computed(() => Math.min(120, 144 - me.value.Bonus, 24000 - me.value.Metal))
 const siege = computed(() => props.v.Frontier.Siege)
@@ -108,6 +113,7 @@ const title: Record<string, string> = {
   battle: '编队出征',
   front: '前线指挥',
   defense: '基地防御',
+  atlas: '外岛航线',
   enemy: '前线侦察',
   beacon: '中央信标',
 }
@@ -140,6 +146,39 @@ const selectedBuilding = computed(() =>
   ),
 )
 const site = computed(() => props.v.Sites.find((s) => s.ID === siteID.value))
+const sector = computed(() => (site.value?.Area ? props.v.Islands[site.value.Area - 1] : undefined))
+const here = computed(() => (props.v.Area ? props.v.Islands[props.v.Area - 1].Name : '初始大陆'))
+const discovered = computed(() =>
+  props.v.Sites.filter((s) => !s.Area || s.Area === props.v.Area).sort(
+    (a, b) => (b.Area || 0) - (a.Area || 0),
+  ),
+)
+const unavailable = computed(() => {
+  const s = sector.value
+  if (!s) return ''
+  const age = props.v.War - s.OpenedAt
+  if (age < 86400) return '探索期 · ' + rest(86400 - age) + ' 后可争夺'
+  if (age < 3 * 86400 && s.Owned && site.value?.Owner !== me.value.ID)
+    return '本岛暂限一处 · ' + rest(3 * 86400 - age) + ' 后解锁'
+  return ''
+})
+const scanning = ref(false)
+function mark() {
+  if (tiny.value) return props.flash('放大窗口即可选取扫描位置')
+  close()
+  focusMode.value = false
+  scanning.value = true
+}
+async function scan() {
+  const target = marker.value
+  if (!target || submitting.value) return
+  submitting.value = true
+  try {
+    if (await props.send({ Kind: 'scan', At: target })) close()
+  } finally {
+    submitting.value = false
+  }
+}
 const focusMode = ref(false),
   tiny = ref(false),
   glance = computed(() => focusMode.value || tiny.value)
@@ -206,6 +245,7 @@ const previewNote = computed(() => {
   return '朝' + direction[d.dir] + '  ' + d.at.X + ', ' + d.at.Y
 })
 function close() {
+  scanning.value = false
   tab.value = ''
   draft.value = null
   marker.value = null
@@ -215,6 +255,7 @@ function centerOn(target: 'home' | 'locate') {
   field.value?.[target]()
 }
 function show(page: string) {
+  props.flash('')
   close()
   if (['upgrade', 'research', 'army', 'jobs'].includes(page)) {
     lane.value = Math.max(0, icons.indexOf(page))
@@ -285,6 +326,10 @@ function inspect(s: Site) {
   marker.value = point(s.X, s.Y)
 }
 function tap(a: Point) {
+  if (scanning.value) {
+    marker.value = a
+    return
+  }
   close()
   const self = me.value
   const here = (b: Building) => occupied(a, b, props.map.Catalog[b.Kind].Size)
@@ -371,7 +416,7 @@ function key(e: KeyboardEvent) {
     if (key === 'enter' && (e.target as HTMLElement).tagName !== 'BUTTON') confirm()
     return
   }
-  if (tab.value) return
+  if (tab.value || scanning.value) return
   if (key === 'h') field.value?.home()
   if (key === 'b') show('build')
   if (key === ' ') {
@@ -446,11 +491,12 @@ scaleWindow()
           :camera="camera"
           @remember="camera = $event"
           :focus="marker"
+          :scanning="scanning"
           @tap="tap"
           @place="place"
           @cancel="close"
         />
-        <div class="hud" v-if="!draft">
+        <div class="hud" v-if="!draft && !scanning">
           <button class="time" @click="show('info')">
             <Icon :name="phase(v.Time) === 3 ? 'moon' : 'sun'" :size="22" />{{ phases[phase(v.Time)] }}
             <span>第 {{ 1 + Math.floor(v.Time / 86400) }} 天</span><b>世界 Lv.{{ v.Level }}</b>
@@ -460,7 +506,7 @@ scaleWindow()
             ><strong>›</strong>
           </button>
         </div>
-        <div class="alerts" v-if="!draft">
+        <div class="alerts" v-if="!draft && !scanning">
           <button v-if="siege" class="danger" @click="show('front')">
             赤蚀来袭 · {{ rest(siege.March.End - v.War) }}
           </button>
@@ -494,9 +540,16 @@ scaleWindow()
           {{ previewNote }}
           <span v-if="!preview || preview.OK">{{ cost ? cost + ' 金属' : '免费' }}</span>
         </div>
+        <div class="placementHint" v-else-if="scanning">
+          {{ marker ? '扫描 (' + marker.X + ', ' + marker.Y + ') · 半径 10 格' : '点击地图选择扫描中心' }}
+        </div>
         <div class="hints" v-else><span>点击移动</span><span>拖动地图</span><span>滚轮缩放</span></div>
       </section>
-      <nav v-if="draft" class="placement">
+      <nav v-if="scanning" class="placement">
+        <button @click="close">取消</button>
+        <button class="primary" :disabled="!marker || submitting" @click="scan">确认扫描</button>
+      </nav>
+      <nav v-else-if="draft" class="placement">
         <button @click="close">取消</button>
         <button @click="draft.dir = (draft.dir + 1) % 4">↻ 旋转</button>
         <button
@@ -785,6 +838,15 @@ scaleWindow()
               每列可再排 3 项。开工时扣费，受等级或金属限制的任务会等待。时间已按 {{ v.Speed }} 倍速换算。
             </p>
           </template>
+          <Atlas
+            v-else-if="tab === 'atlas'"
+            :v="v"
+            :busy="busyPilot"
+            @mainland="show('explore')"
+            @travel="pilot"
+            @inspect="visit"
+            @scan="mark"
+          />
           <template v-else-if="tab === 'explore'">
             <div class="row">
               <Icon name="mech" :size="45" /><span
@@ -815,14 +877,29 @@ scaleWindow()
               <span>勘探未知区域<small>前往最近的未知地块，抵达后停下</small></span
               ><em>{{ coverage }}</em>
             </button>
+            <button class="row" @click="show('atlas')">
+              <Icon name="landing" :size="32" /><span
+                >外岛航线<small>{{ here }} · 世界 3 至 8 级逐步开放</small></span
+              ><em>{{ v.Level - 2 }} / 6 ›</em>
+            </button>
+            <button
+              class="row"
+              v-if="v.Islands.some((i) => i.Facility === 'uplink' && i.Owned)"
+              :disabled="me.ScanAt > v.War"
+              @click="mark"
+            >
+              <Icon name="uplink" :size="32" /><span>卫星扫描<small>实时侦察附近 10 格</small></span
+              ><em>{{ me.ScanAt > v.War ? rest(me.ScanAt - v.War) + ' 后' : '选择位置 ›' }}</em>
+            </button>
             <h3>已发现的地点</h3>
             <small>今日探索与讨伐回收 {{ me.Bonus }} / 144 金属</small>
-            <button class="row" v-for="s in v.Sites" :key="s.ID" @click="visit(s)">
-              <Icon :name="s.Kind" :size="38" /><span
+            <button class="row" v-for="s in discovered" :key="s.ID" @click="visit(s)">
+              <Icon :name="s.Facility || s.Kind" :size="38" /><span
                 >{{ s.Name
                 }}<small
-                  >{{ s.X }}, {{ s.Y }} · 距离 {{ dist(s, me.Mech) }} 格
-                  {{ s.Honor === 2 ? ' · 本周双倍' : '' }}</small
+                  >{{ s.X }}, {{ s.Y }} ·
+                  {{ (s.Area || 0) === v.Area ? '距离 ' + dist(s, me.Mech) + ' 格' : '跨海 · 初始大陆' }}
+                  {{ s.Honor === 2 ? (s.Facility === 'fort' ? ' · 双倍荣誉' : ' · 本周双倍') : '' }}</small
                 ></span
               >
               <em>{{
@@ -845,10 +922,18 @@ scaleWindow()
           </template>
           <template v-else-if="tab === 'site' && site">
             <div class="row">
-              <Icon :name="site.Kind" :size="51" /><span
+              <Icon :name="site.Facility || site.Kind" :size="51" /><span
                 >{{ site.Name
-                }}<small>{{ site.X }}, {{ site.Y }} · 距机甲 {{ dist(me.Mech, site) }} 格</small></span
+                }}<small
+                  >{{ site.X }}, {{ site.Y }} ·
+                  {{
+                    (site.Area || 0) === v.Area ? '距机甲 ' + dist(me.Mech, site) + ' 格' : '跨海行动'
+                  }}</small
+                ></span
               >
+            </div>
+            <div class="box" v-if="sector">
+              {{ sector.Name }} · {{ site.Kind === 'ruin' ? '每席可独立搜寻一次' : sector.Effect }}
             </div>
             <template v-if="site.Kind === 'ruin'">
               <p>
@@ -905,15 +990,17 @@ scaleWindow()
               <button
                 class="primary"
                 v-if="site.Owner !== me.ID"
-                :disabled="site.Ready > v.War || !!me.March"
+                :disabled="site.Ready > v.War || !!me.March || !!unavailable"
                 @click="depart"
               >
                 {{
-                  me.March
-                    ? '部队出征中'
-                    : site.Ready > v.War
-                      ? '恢复中 · ' + rest(site.Ready - v.War)
-                      : '编队出征'
+                  unavailable
+                    ? unavailable
+                    : me.March
+                      ? '部队出征中'
+                      : site.Ready > v.War
+                        ? '恢复中 · ' + rest(site.Ready - v.War)
+                        : '编队出征'
                 }}
               </button>
               <button class="row" :disabled="!!busyPilot" @click="moveTo(site)">机甲前往侦察</button>

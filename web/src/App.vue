@@ -7,9 +7,9 @@ import Icon from './Icon.vue'
 const toast = ref('')
 let timer: number
 const flash = (msg: string) => {
-  if (!msg) return
-  toast.value = msg
   clearTimeout(timer)
+  toast.value = msg
+  if (!msg) return
   timer = window.setTimeout(() => (toast.value = ''), 2800)
 }
 const { v, map, live, code, error, needsCode, joining, enter, send } = useConnection(flash)

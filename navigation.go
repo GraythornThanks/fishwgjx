@@ -16,14 +16,14 @@ func (w *World) grid() lanes { return w.knownGrid(nil) }
 func (w *World) knownGrid(observer *Player) (g lanes) {
 	for y, row := range ground {
 		for x := range len(row) {
-			if row[x] != '~' {
+			if row[x] != '~' && w.areaOpen(Point{x, y}) {
 				g[y*N+x] = 15
 			}
 		}
 	}
 	for id := range w.Players {
 		for _, b := range w.Players[id].Buildings {
-			if observer != nil && observer.ID != id && !observer.visible(b.Point) {
+			if observer != nil && observer.ID != id && !w.sees(observer, b.Point) {
 				continue
 			}
 			var mask uint8
@@ -69,8 +69,9 @@ func (f *flood) reach(g *lanes, id int, starts []Point, stop func(Point) bool) (
 		if stop != nil && stop(cell) {
 			return cell, true
 		}
-		for _, d := range directions {
-			v := cell.add(d.X, d.Y)
+		var next [4 + len(islands)]Point
+		count := neighbors(cell, id, &next)
+		for _, v := range next[:count] {
 			if !v.valid() {
 				continue
 			}
@@ -99,7 +100,7 @@ func (f *flood) path(end Point) []Point {
 	return route
 }
 
-var crossroads = Point{N / 2, N / 2}
+var crossroads = Point{mainland / 2, mainland / 2}
 
 func (w *World) path(id int, start, end Point, escape bool) ([]Point, bool) {
 	if escape {
@@ -124,6 +125,22 @@ func (g *lanes) exits(p *Player) error {
 	var f flood
 	f.reach(g, p.ID, []Point{crossroads}, nil)
 	open := func(pt Point) bool { return pt.valid() && f.prev[pt.idx()] >= 0 }
+	// A player may fortify an island but never wall off its only
+	// transit pad, a personal ruin or a neutral point from another seat.
+	for _, land := range islands {
+		pad := land.pad(p.ID)
+		if g[pad.idx()] == 0 {
+			continue
+		}
+		if !open(land.Origin.add(15, 15)) {
+			return errors.New("请保留通往岛屿遗迹的通道")
+		}
+		for j := range 4 {
+			if !open(land.corner(j, 9)) {
+				return errors.New("请保留通往岛屿设施的通道")
+			}
+		}
+	}
 	if !open(p.Mech) {
 		return errors.New("机甲无法通往中央公共通道")
 	}

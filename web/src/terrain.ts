@@ -1,9 +1,10 @@
 import { surface, pen } from './art'
-import type { Point } from './game'
+import type { Point, Bounds } from './game'
 
 export function terrain(rows: string[], homes: Point[], seed = 794417) {
   const r = (limit: number) =>
     Math.floor(((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296) * limit)
+  const density = rows.length ** 2 / 80 ** 2
   const n = rows.length * 16,
     c = surface(n),
     { p, sprite } = pen(c)
@@ -11,7 +12,7 @@ export function terrain(rows: string[], homes: Point[], seed = 794417) {
     wood = new Uint8Array(n * n)
   const cell = (x: number, y: number) => rows[y >> 4]?.[x >> 4] ?? '~'
   p(0, 0, n, n, '#709d5c')
-  for (let i = 0; i < 44500; i++) {
+  for (let i = 0; i < 44500 * density; i++) {
     const x = r(n),
       y = r(n)
     const d = Math.cos(x * 0.042 + Math.sin(y * 0.07)) + Math.sin(y * 0.08) + Math.sin((x + y) * 0.022)
@@ -59,7 +60,7 @@ export function terrain(rows: string[], homes: Point[], seed = 794417) {
       }
     }
   }
-  for (let i = 0; i < 28000; i++) {
+  for (let i = 0; i < 28000 * density; i++) {
     const x = r(n),
       y = r(n)
     if (!water[y * n + x]) continue
@@ -98,7 +99,7 @@ export function terrain(rows: string[], homes: Point[], seed = 794417) {
       if (rows[j][i] !== '=') continue
       const horiz =
         (cell(i * 16 - 8, j * 16 + 8) === '=' && cell(i * 16 + 24, j * 16 + 8) === '=') ||
-        [17, 18, 61, 62].includes(j)
+        (rows.length === 80 ? [17, 18, 61, 62].includes(j) : rows[j][i - 1] === '.' && rows[j][i + 1] === '.')
       c.save()
       c.translate(i * 16 + 8, j * 16 + 8)
       if (!horiz) c.rotate(Math.PI / 2)
@@ -121,7 +122,7 @@ export function terrain(rows: string[], homes: Point[], seed = 794417) {
       }
       c.restore()
     }
-  for (let i = 0; i < 31500; i++) {
+  for (let i = 0; i < 31500 * density; i++) {
     const x = r(n),
       y = r(n)
     if (water[y * n + x] || cell(x, y) !== '.') continue
@@ -142,7 +143,7 @@ export function terrain(rows: string[], homes: Point[], seed = 794417) {
     }
   }
   const trees: number[][] = []
-  for (let k = 0; k < 12800; k++) {
+  for (let k = 0; k < 12800 * density; k++) {
     const x = r(n),
       y = r(n)
     if (cell(x, y) !== '.' || water[y * n + x] || water[y * n + x + 5] || water[y * n + x - 5]) continue
@@ -199,12 +200,50 @@ export function terrain(rows: string[], homes: Point[], seed = 794417) {
 
 // A return from glance mode creates a new canvas but can reuse immutable
 // terrain. Different hosts (and future maps) have separate row arrays.
-const landscapes = new WeakMap<string[], { key: string; canvas: HTMLCanvasElement }>()
-export function landscape(rows: string[], homes: Point[]) {
+const landscapes = new WeakMap<string[], { key: string; canvas: HTMLCanvasElement; drawn: number }>()
+const biomes = [
+  [67, 157, 139],
+  [154, 123, 192],
+  [203, 157, 77],
+  [185, 106, 73],
+  [144, 192, 203],
+  [162, 105, 130],
+]
+function islandTerrain(rows: string[], id: number) {
+  const layer = terrain(rows, [], 370005 + id * 3011)
+  const c = layer.getContext('2d')!
+  const [r, g, b] = biomes[id - 1]
+  const frame = c.getImageData(0, 0, layer.width, layer.height)
+  const data = frame.data
+  // Recolour live vegetation by luminance. Bridges and water stay legible.
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 1] <= data[i] || data[i + 1] < data[i + 2] + 7) continue
+    const brightness = (data[i + 1] * 2 + data[i] + data[i + 2]) / 516
+    data[i] = r * brightness
+    data[i + 1] = g * brightness
+    data[i + 2] = b * brightness
+  }
+  c.putImageData(frame, 0, 0)
+  return layer
+}
+export function landscape(rows: string[], homes: Point[], regions: Bounds[], level: number) {
   const key = homes.map((h) => h.X + ',' + h.Y).join('|')
-  const cached = landscapes.get(rows)
-  if (cached?.key === key) return cached.canvas
-  const canvas = terrain(rows, homes)
-  landscapes.set(rows, { key, canvas })
-  return canvas
+  let cached = landscapes.get(rows)
+  const tiles = (area: Bounds) =>
+    rows.slice(area.Y, area.Y + area.Width).map((row) => row.slice(area.X, area.X + area.Width))
+  if (!cached) {
+    cached = { key: '', canvas: surface(rows.length * 16).canvas, drawn: 0 }
+    landscapes.set(rows, cached)
+  }
+  const ctx = cached.canvas.getContext('2d')!
+  if (key !== cached.key) {
+    ctx.drawImage(terrain(tiles(regions[0]), homes), 0, 0)
+    cached.key = key
+  }
+  while (cached.drawn < level - 2) {
+    const id = ++cached.drawn,
+      area = regions[id]
+    ctx.drawImage(islandTerrain(tiles(area), id), area.X * 16, area.Y * 16)
+  }
+  return cached.canvas
 }

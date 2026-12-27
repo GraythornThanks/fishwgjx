@@ -7,6 +7,9 @@ func stationHonor(s Site, periodStart int) int {
 	if s.Kind != "relay" {
 		return 0
 	}
+	if s.Facility == "fort" {
+		return 2
+	}
 	if s.ID <= 24 {
 		local := s.ID % 6
 		if local == 3 && periodStart/Week%2 == 0 || local == 0 && periodStart/Week%2 == 1 {

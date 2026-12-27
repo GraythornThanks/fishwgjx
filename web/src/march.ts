@@ -1,4 +1,4 @@
-import { clamp, colors, type State, type Point, type March, type Support } from './game'
+import { clamp, dist, colors, type State, type Point, type March, type Support } from './game'
 import { pen, ink } from './art'
 import { vehicle } from './units'
 
@@ -16,6 +16,8 @@ function along(m: Pick<March, 'Route'>, step: number): Point {
   const i = Math.floor(Math.max(0, step))
   const a = m.Route[i],
     b = m.Route[i + 1] || a
+  // The jump over sea is a discrete transit, never a line crossing the map.
+  if (dist(a, b) > 1) return a
   const part = clamp(step - i, 0, 1)
   return { X: a.X + (b.X - a.X) * part, Y: a.Y + (b.Y - a.Y) * part }
 }

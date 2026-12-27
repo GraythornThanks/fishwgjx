@@ -139,7 +139,7 @@ func (p *Player) hqExit() Point {
 }
 
 func (w *World) blocked(p *Player, at Point) bool {
-	if !pass(at) {
+	if !pass(at) || !w.areaOpen(at) {
 		return true
 	}
 	for j := range w.Players {
@@ -158,7 +158,7 @@ func (w *World) detour(p *Player, goal func(Point) bool) ([]Point, bool) {
 	g := w.knownGrid(p)
 	var blocked [N * N]bool
 	for _, cell := range p.Avoid {
-		if !p.visible(atIndex(cell)) {
+		if !w.sees(p, atIndex(cell)) {
 			blocked[cell] = true
 		}
 	}
@@ -167,7 +167,7 @@ func (w *World) detour(p *Player, goal func(Point) bool) ([]Point, bool) {
 			continue
 		}
 		for _, b := range w.Players[i].Buildings {
-			if !p.visible(b.Point) {
+			if !w.sees(p, b.Point) {
 				continue
 			}
 			for y := range catalog[b.Kind].Size {
@@ -237,6 +237,8 @@ func (w *World) walk() bool {
 			if _, err := w.salvage(p, target, false); err != nil {
 				p.log(w.Time, "自动搜寻暂停，遗迹已保留 · %s", err)
 			}
+		} else if mission == "island" && p.Mech.area() > 0 {
+			p.log(w.Time, "机甲已抵达%s，可继续勘探", islands[p.Mech.area()-1].Name)
 		} else if mission == "survey" {
 			p.log(w.Time, "勘探完成，机甲停驻 (%d, %d)", p.Mech.X, p.Mech.Y)
 		} else if mission == "scout" {

@@ -224,6 +224,95 @@ export function art(kind: string, tint = cyan) {
       p(4, 12, 8, 4, ink)
       p(5, 13, 6, 1, navy)
       break
+    case 'landing':
+      slab(0, 1, 16, 14, navy)
+      p(3, 3, 10, 9, ink)
+      for (const x of [2, 12]) {
+        p(x, 2, 2, 3, tint)
+        p(x, 10, 2, 3, tint)
+      }
+      for (let y = 0; y < 3; y++) p(5 + y, 6 + y * 2, 6 - y * 2, 2, white)
+      break
+    case 'rift':
+      slab(1, 6, 14, 9)
+      stripe(3, 10, 10)
+      sprite(
+        0,
+        -8,
+        [
+          '.....######.....',
+          '...##assssa##...',
+          '..#saawwwwaas#..',
+          '.#sawbbbbbbwas#.',
+          '.#awbbaaaabbwa#.',
+          '#aabbabwbbbabaa#',
+          '#swbabbbbwbbaws#',
+          '#swbabbwwbbbaws#',
+          '#swbbbbwbbabaws#',
+          '#swbbabbbbbbaws#',
+          '#aabbbaaaabbbaa#',
+          '.#awbbbbbbbbwa#.',
+          '.#sawbbbbbbwas#.',
+          '..#saawwwwaas#..',
+          '...##assssa##...',
+          '.....######.....',
+        ],
+        { '#': ink, a: tint, s: steel, w: white, b: '#5f4798' },
+      )
+      break
+    case 'array':
+      for (const x of [2, 7, 12]) {
+        p(x, 0, 2, 9, ink)
+        p(x, 0, 1, 9, ice)
+        const y = x === 7 ? -7 : -3
+        slab(x - 2, y, 6, 9, blue, ice)
+        p(x, y + 2, 1, 5, tint)
+        p(x - 1, y + 4, 4, 1, white)
+      }
+      slab(0, 6, 16, 9)
+      vents(3, 9, 10, 2)
+      break
+    case 'archive':
+      slab(1, 0, 14, 15)
+      slab(3, -4, 10, 10, blue, white)
+      p(6, -5, 4, 11, tint)
+      p(4, -3, 2, 3, white)
+      p(1, 6, 14, 2, ink)
+      for (const x of [3, 7, 11]) p(x, 10, 2, 3, tint)
+      antenna(12, -9, 12)
+      break
+    case 'dock':
+      slab(0, 0, 16, 15, navy)
+      slab(2, -4, 12, 13, ice, white)
+      p(6, -2, 4, 9, red)
+      p(4, 1, 8, 3, red)
+      p(4, 10, 8, 2, tint)
+      for (const x of [0, 13]) {
+        p(x, 2, 3, 10, ink)
+        p(x + 1, 3, 1, 7, gold)
+      }
+      break
+    case 'uplink':
+      slab(1, 6, 14, 9)
+      p(6, -2, 4, 10, ink)
+      p(7, 0, 2, 7, ice)
+      slab(0, -5, 16, 8, blue, white)
+      for (const x of [3, 12]) p(x, -3, 1, 4, tint)
+      slab(5, -7, 6, 12, steel, white)
+      p(7, -5, 2, 7, orange)
+      p(2, 10, 12, 2, tint)
+      break
+    case 'fort':
+      flag(2, -10, tint)
+      slab(0, 1, 16, 14, navy)
+      for (const x of [0, 11]) {
+        slab(x, -2, 5, 16, steel, white)
+        p(x + 1, 4, 3, 4, tint)
+        p(x + 1, 0, 3, 2, ink)
+      }
+      p(5, 6, 6, 2, gold)
+      p(6, 10, 4, 5, ink)
+      break
     case 'radar':
     case 'relay':
     case 'beacon':
