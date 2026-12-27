@@ -43,7 +43,19 @@ try {
   await h.stop()
   await delay(4300)
   await h.start('-speed', '120', '-require-code')
+  // Changing the speed must not retroactively accelerate the 1x outage.
+  const pending = await h.state(p)
+  assert.equal(pending.Speed, 120)
+  assert.equal(pending.Me.Special, 1)
+  assert.equal(pending.Me.NextSpecial, 2)
+  assert.equal(pending.Me.SpecialAt, v.Me.SpecialAt)
+  // The seat stays offline through another shutdown. With no override
+  // the previous rate applies to that outage and to the restarted host.
+  await h.stop()
+  await delay(4300)
+  await h.start('-require-code')
   const applied = await h.state(p)
+  assert.equal(applied.Speed, 120)
   assert.equal(applied.Me.Special, 2)
   assert.equal(applied.Me.NextSpecial, 0)
   assert.equal(applied.Rate, v.Rate - 4)
