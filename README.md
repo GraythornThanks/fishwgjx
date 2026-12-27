@@ -150,10 +150,10 @@ Vue 3 和 TypeScript 负责界面、交互，像素地图使用浏览器原生 C
 
 ## 设计资料
 
-以下文件保留早期方案和验收目标。试玩版已实现的规则以上文和当前程序为准。
+详细规则、计时方式、验证步骤与开发入口见下列文档。
 
 - [游戏设计](docs/01-game-design.md)
 - [平衡与离线](docs/02-balance.md)
 - [技术选型和架构](docs/03-architecture.md)
-- [交付目标](docs/04-delivery.md)
-- [小窗设计样例](docs/art/README.md)
+- [回归与真机验收](docs/04-delivery.md)
+- [小窗实测与操作](docs/art/README.md)

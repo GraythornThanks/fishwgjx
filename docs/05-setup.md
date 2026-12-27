@@ -4,7 +4,7 @@
 
 ## 1. 当前电脑
 
-2026-12-26 在项目所在的 Linux x86-64 开发机核验。**现在无需手动安装任何软件。** 游戏工程、依赖锁文件和构建脚本已放在项目内。
+项目所在的 Linux x86-64 开发机已具备构建环境。**只想开服或加入游戏时可直接跳到[运行与迁移](#4-运行与迁移)。** 运行主机和玩家都无需安装下表工具。
 
 | 工具 | 实测版本 | 用途 |
 | --- | --- | --- |
@@ -54,7 +54,7 @@ pnpm --dir web run dev
 
 ### 浏览器回归
 
-[浏览器脚本](../tests/demo.mjs)使用临时数据库和随机回环端口。Playwright 已加入前端开发依赖。执行 `node tests/demo.mjs` 检查玩法，执行 `node tests/connection.mjs` 检查回执与重连，执行 `node tests/return.mjs` 检查多标签页、后台、停服补算与回归简报。若没有可用的浏览器，可从开发机执行 `pnpm --dir web exec playwright install chromium --only-shell`。如果现有安装位于其他路径，可设置 `PLAYWRIGHT_MODULE` 为 Playwright 模块绝对路径，`CHROMIUM_BIN` 为 Chromium 可执行文件路径。可选参数为测试的主机程序路径，默认使用 Linux 发行文件。环境变量 `DEMO_SHOTS` 可指定已有截图目录。
+[浏览器脚本](../tests/demo.mjs)使用临时数据库和随机回环端口。Playwright 已加入前端开发依赖。执行 `node tests/demo.mjs` 检查玩法，执行 `node tests/connection.mjs` 检查回执与重连，执行 `node tests/return.mjs` 检查多标签页、后台、停服补算与回归简报。若没有可用的浏览器，可从开发机执行 `pnpm --dir web exec playwright install chromium --only-shell`。如果现有安装位于其他路径，可设置 `PLAYWRIGHT_MODULE` 为 Playwright 模块绝对路径，`CHROMIUM_BIN` 为 Chromium 可执行文件路径。可选参数为测试的主机程序路径，默认使用 Linux 发行文件。环境变量 `DEMO_SHOTS` 可指定截图目录。
 
 执行 `./scripts/test-browser.sh` 可依次跑完浏览器场景。单独检查兵营和离线托管可执行 `./scripts/test-browser.sh roster steward return`。完整测试包含一次真实等待约 12 分钟的盟约观察期。设置 `WGJX_BIN` 可指定同版本的主机程序。测试用的初始存档由当前源码生成。
 
@@ -77,7 +77,7 @@ pnpm --dir web run dev
 
 主机可与开发机分开。同事访问的地址形如 `http://192.168.1.23:17840/`，应使用主机真实的局域网地址。Demo 使用明文 HTTP 和 WebSocket，仅用于可信内网。若无法连接，请检查主机进程、所选网卡、网络互访和主机端口访问规则。
 
-按 Ctrl+C 退出后再复制完整的 `data` 目录。请勿让两个进程同时使用同一份存档。存档包含席位信息，应随世界一起妥善保管。备份包含原有席位码，请与主存档一起妥善保管。
+按 Ctrl+C 退出后再复制完整的 `data` 目录。请勿让两个进程同时使用同一份存档。存档与备份都包含席位信息，请妥善保管。
 
 网页关闭后生产、托管和已开始的战斗继续。主机关闭期间无法登录，重启补算生产、升级、科研、补兵和维修，保留停服时剩余的战争响应时间。第一位玩家进入前世界计时保持静止。
 
