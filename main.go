@@ -56,8 +56,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if _, err := fs.Stat(site, "index.html"); err != nil {
-		log.Fatal("请先构建客户端 pnpm --dir web run build")
+	static, err := staticSite(site)
+	if err != nil {
+		log.Fatal(err)
 	}
 	ln, err := net.Listen("tcp", *addr)
 	if err != nil {
@@ -82,7 +83,7 @@ func main() {
 		log.Printf("已重新生成 %d 号席位码，原码与会话已失效", *renew)
 	}
 	s.show(ln.Addr().String(), *path)
-	h := &http.Server{Handler: s.routes(http.FileServer(http.FS(site))), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second}
+	h := &http.Server{Handler: s.routes(static), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	go s.run(ctx.Done())

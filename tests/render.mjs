@@ -110,6 +110,7 @@ try {
   assert.ok(march >= 10, 'march should animate')
   if (!process.env.RENDER_BASELINE) {
     assert.ok(idle <= 11 && idle >= 3, 'idle draws should follow actual ambient ticks')
+    assert.ok(load.transferred > 0 && load.transferred < 180000, 'serve the compressed JS and CSS')
     assert.ok(load.js < 400000, 'avoid pulling in a redundant rendering engine')
   }
   assert.deepEqual(h.errors, [])
