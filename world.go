@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	saveVersion = 2
+	saveVersion = 3
 	N           = 80
 	Hour        = 3600
 	Day         = 24 * Hour
@@ -97,6 +97,10 @@ type March struct {
 }
 type Recovery struct{ Index, Count, End int }
 type Player struct {
+	Totals                                                    Ledger
+	Report                                                    *Bulletin
+	Waste, PendingRefund                                      int
+	PatrolLimit                                               int
 	AutoAt, Bonus, TruceAt                                    int
 	Blueprint                                                 []Building
 	Recovery                                                  []Recovery
@@ -125,6 +129,7 @@ type Player struct {
 	Seq                                                       int
 }
 type World struct {
+	Away                                              [4]*Absence
 	Receipts                                          [4][]Receipt
 	RequireCode                                       bool
 	Version                                           int
@@ -144,19 +149,15 @@ func (p *Player) log(now int, f string, a ...any) {
 		p.Logs = p.Logs[:60]
 	}
 }
-func (p *Player) addMetal(v int) {
-	p.Metal = min(Capacity, p.Metal+v)
-	if p.Metal == Capacity {
-		p.Fraction = 0
-	}
-}
 
 // At equal technology and mining layouts the active economy adds at most
 // 144 from expeditions and 96 from territory per 2,400 base metal per day.
 func (p *Player) earn(n int) int {
 	n = min(n, 144-p.Bonus, Capacity-p.Metal)
 	p.Bonus += n
-	p.addMetal(n)
+	p.Metal += n
+	p.Totals.Loot += n
+	p.accountOverflow()
 	return n
 }
 func (p *Player) building(id int) *Building {
@@ -265,7 +266,7 @@ func newWorld() *World {
 	}
 	for id, h := range homes {
 		p := &w.Players[id]
-		*p = Player{ID: id, Name: names[id], Home: h, Mech: h.add(0, 1), Metal: 2400, AP: 6,
+		*p = Player{ID: id, Name: names[id], Home: h, Mech: h.add(0, 1), Metal: 2400, AP: 6, PatrolLimit: 2,
 			Lv: [6]int{1, 1, 1, 1, 1, 1}, Troops: Squad{2, 5, 2, 1, 2}, Seen: make([]byte, N*N), Auto: [3]bool{true, true, false}, Reserve: 300, AutoAt: 300, TrainGoal: Squad{3, 6, 3, 2, 3},
 			Veins: [2]Point{h.add(3, 0), h.add(-5, 1)}}
 		put := func(kind string, x, y int) { w.build(p, kind, h.add(x, y), 0, 0) }

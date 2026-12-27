@@ -77,7 +77,8 @@ export async function sandbox() {
         executablePath: process.env.CHROMIUM_BIN || systemBrowser,
       })
     }
-    const page = await browser.newPage({ viewport: { width, height }, ...options })
+    const context = await browser.newContext({ viewport: { width, height }, ...options })
+    const page = await context.newPage()
     page.setDefaultTimeout(6500)
     page.on('pageerror', (e) => errors.push(e.message))
     page.on('console', (m) => {

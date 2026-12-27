@@ -39,7 +39,41 @@ interface Task {
   Start: number
   End: number
 }
+export interface Ledger {
+  Mined: number
+  Overflow: number
+  Loot: number
+  Refunded: number
+  Built: number
+  Donated: number
+  Spent: number[]
+  Completed: number[]
+  Repaired: number
+  Discoveries: number
+  Victories: number
+  Defeats: number
+  Defended: number
+  Captured: number
+  Lost: number
+  AidGranted: number
+  AidUsed: number
+  Honor: number
+}
+export interface Bulletin {
+  From: number
+  Until: number
+  Paused: number
+  Before: number
+  After: number
+  InitialLevel: number
+  FinalLevel: number
+  Changes: Ledger
+}
 interface Player {
+  Totals: Ledger
+  Report: Bulletin | null
+  PendingRefund: number
+  PatrolLimit: number
   ID: number
   Name: string
   Home: Point
@@ -89,6 +123,7 @@ export interface Peer {
   Power: number
   Score: number
   Shield: number
+  Protected: boolean
   Online: boolean
   Claimed: boolean
   Home: Point

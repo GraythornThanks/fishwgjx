@@ -60,13 +60,13 @@ func (s *server) run(stop <-chan struct{}) {
 }
 
 type Peer struct {
-	ID, Power, Score, Shield int
-	Name                     string
-	Online, Claimed          bool
-	Home                     Point
-	Mech                     *Point
-	Buildings                []Building
-	Incoming                 *March
+	ID, Power, Score, Shield   int
+	Name                       string
+	Online, Claimed, Protected bool
+	Home                       Point
+	Mech                       *Point
+	Buildings                  []Building
+	Incoming                   *March
 }
 type View struct {
 	Boot                                                                                            string
@@ -101,7 +101,7 @@ func (s *server) view(id int) View {
 	}
 	for i := range w.Players {
 		o := &w.Players[i]
-		peer := Peer{ID: i, Name: o.Name, Online: s.online[i] > 0, Claimed: w.Sessions[i] != "", Home: o.Home, Score: o.Score, Power: o.power(), Shield: max(o.Shield, o.LastRaid)}
+		peer := Peer{ID: i, Name: o.Name, Online: s.online[i] > 0, Protected: w.protected(o), Claimed: w.Sessions[i] != "", Home: o.Home, Score: o.Score, Power: o.power(), Shield: max(o.Shield, o.LastRaid)}
 		if i != id {
 			if p.visible(o.Mech) {
 				peer.Mech = &o.Mech
@@ -150,6 +150,21 @@ func reject(rw http.ResponseWriter, status int, msg string) {
 
 var upgrade = websocket.Upgrader{CheckOrigin: sameOrigin, EnableCompression: true}
 
+// A seat is present until its last visible tab closes. Only the server
+// records boundaries, never an elapsed time supplied by a browser.
+func (s *server) presence(id, delta int) {
+	s.tick()
+	s.online[id] += delta
+	if !s.failed {
+		if s.online[id] == 0 {
+			s.w.leave(id)
+		} else if delta > 0 && s.online[id] == 1 {
+			s.w.resume(id)
+		}
+	}
+	s.rev++
+}
+
 func (s *server) socket(rw http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	id := s.seat(r)
@@ -164,10 +179,9 @@ func (s *server) socket(rw http.ResponseWriter, r *http.Request) {
 	}
 	defer c.Close()
 	s.mu.Lock()
-	s.online[id]++
-	s.rev++
+	s.presence(id, 1)
 	s.mu.Unlock()
-	defer func() { s.mu.Lock(); s.online[id]--; s.rev++; s.mu.Unlock() }()
+	defer func() { s.mu.Lock(); s.presence(id, -1); s.mu.Unlock() }()
 	c.SetReadLimit(1024)
 	c.SetReadDeadline(time.Now().Add(45 * time.Second))
 	c.SetPongHandler(func(string) error { return c.SetReadDeadline(time.Now().Add(45 * time.Second)) })

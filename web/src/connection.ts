@@ -92,30 +92,30 @@ export function useConnection(flash: (msg: string) => void) {
     if (current.Rev >= v.value.Rev) v.value = current
   }
   function retry() {
-    if (disposed || !v.value) return
+    if (disposed || !v.value || document.hidden) return
     clearTimeout(reconnect)
     live.value = false
     reconnect = window.setTimeout(refresh, Math.min(6000, 500 * 2 ** attempts++))
   }
   async function refresh() {
-    if (!v.value || disposed) return
+    if (!v.value || disposed || document.hidden) return
     const generation = session
     const current = ++sync
     try {
       const state = await request<State>('state')
-      if (session !== generation || current !== sync) return
+      if (session !== generation || current !== sync || document.hidden) return
       apply(state)
       if (session !== generation) return
       if (!ws || ws.readyState > WebSocket.OPEN) connect()
       else if (ws.readyState === WebSocket.OPEN) live.value = true
     } catch (e) {
-      if (session !== generation || current !== sync) return
+      if (session !== generation || current !== sync || document.hidden) return
       if (e instanceof ResponseError && e.status === 401) loginAgain()
       else retry()
     }
   }
   function connect() {
-    if (disposed || !v.value) return
+    if (disposed || !v.value || document.hidden) return
     clearTimeout(reconnect)
     const socket = new WebSocket(
       (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/ws',
@@ -216,8 +216,18 @@ export function useConnection(flash: (msg: string) => void) {
       })
     return pending
   }
+  function suspend() {
+    clearTimeout(reconnect)
+    ++sync
+    const old = ws
+    ws = undefined
+    old?.close()
+    live.value = false
+  }
   function resume() {
-    if (!document.hidden && v.value) {
+    if (document.hidden) {
+      suspend()
+    } else if (v.value) {
       live.value = false
       void refresh()
     }
@@ -229,6 +239,7 @@ export function useConnection(flash: (msg: string) => void) {
     document.addEventListener('visibilitychange', resume)
     window.addEventListener('online', resume)
     window.addEventListener('pageshow', pageRestored)
+    window.addEventListener('pagehide', suspend)
     void enter()
   })
   onBeforeUnmount(() => {
@@ -237,6 +248,7 @@ export function useConnection(flash: (msg: string) => void) {
     document.removeEventListener('visibilitychange', resume)
     window.removeEventListener('online', resume)
     window.removeEventListener('pageshow', pageRestored)
+    window.removeEventListener('pagehide', suspend)
   })
   return { v, map, live, code, error, needsCode, joining, enter, send }
 }

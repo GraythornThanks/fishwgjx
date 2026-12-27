@@ -2,6 +2,7 @@
 import { computed, onMounted, onBeforeUnmount, ref, nextTick } from 'vue'
 import Icon from './Icon.vue'
 import Field from './Field.vue'
+import Report from './Report.vue'
 import {
   type MapData,
   type State,
@@ -32,6 +33,18 @@ const props = defineProps<{
 }>()
 const me = computed(() => props.v.Me),
   openMine = computed(() => emptyMine(props.v))
+const reportKey = 'wgjx:report:' + props.v.Me.ID
+const readUntil = ref(0)
+try {
+  readUntil.value = Number(localStorage.getItem(reportKey)) || 0
+} catch { /* Browser storage is optional. */ }
+const unread = computed(() => me.value.Report && me.value.Report.Until !== readUntil.value)
+const headline = computed(() => {
+  const r = me.value.Report
+  if (!r) return ''
+  const delta = r.After - r.Before
+  return '离线简报 · 金属 ' + (delta > 0 ? '+' : '') + delta.toLocaleString('en-US')
+})
 const incoming = computed(() => props.v.Peers.find((a) => a.Incoming))
 const rest = (s: number) => duration(s / props.v.Speed)
 const field = ref<InstanceType<typeof Field>>()
@@ -43,6 +56,7 @@ const title: Record<string, string> = {
   explore: '探索',
   auto: '托管',
   logs: '战报',
+  report: '离线简报',
   roster: '四方势力',
   glance: '速览',
   more: '更多',
@@ -126,6 +140,12 @@ function show(page: string) {
     reserve.value = me.value.Reserve
     policy.value = me.value.Focus
     goal.value = [...me.value.TrainGoal]
+  }
+  if (page === 'report' && me.value.Report) {
+    readUntil.value = me.value.Report.Until
+    try {
+      localStorage.setItem(reportKey, String(readUntil.value))
+    } catch { /* Still mark it as read in this tab. */ }
   }
   if (page === 'info') callsign.value = me.value.Name
   tab.value = page
@@ -364,6 +384,9 @@ scaleWindow()
           <button v-if="incoming" class="danger" @click="show('logs')">
             {{ incoming.Name }} 来袭 · {{ rest(incoming.Incoming!.End - v.War) }}
           </button>
+          <button v-if="unread && !incoming && !me.Route?.length && !me.March" @click="show('report')" class="bulletin">
+            <Icon name="logs" :size="19" />{{ headline }} ›
+          </button>
           <button v-if="me.March" @click="show('army')">
             部队{{ v.War < me.March.Arrive ? '行军' : '交战' }}中 · {{ rest(me.March.End - v.War) }}
           </button>
@@ -404,7 +427,7 @@ scaleWindow()
             :class="{ active: tab === id || (tab === 'jobs' && id === icons[lane]) }"
             @click="show(id)"
           >
-            <Icon :name="id" :size="30" />{{ title[id] }}<i v-if="id === 'logs' && incoming" class="dot"></i>
+            <Icon :name="id" :size="30" />{{ title[id] }}<i v-if="id === 'logs' && (incoming || unread)" class="dot"></i>
           </button>
         </div>
         <div class="dock narrow">
@@ -424,11 +447,11 @@ scaleWindow()
         <b>{{ job ? slot(i, job.Index).Name : me.Queues[i]?.length ? '等待条件' : '空闲' }}</b>
         <small>{{ job ? rest(job.End - v.Time) : me.Auto[i] ? '托管中' : '手动' }}</small>
       </button>
-      <button class="last" @click="show('logs')">
+      <button class="last" @click="show(unread && !incoming ? 'report' : 'logs')">
         {{
           incoming
             ? '⚠ ' + incoming.Name + ' 正在进攻'
-            : me.March
+            : unread ? headline : me.March
               ? '部队出征中 · ' + rest(me.March.End - v.War)
               : me.Logs[0].Text
         }}
@@ -798,7 +821,15 @@ scaleWindow()
               </button>
             </template>
           </template>
+          <template v-else-if="tab === 'report' && me.Report">
+            <Report :report="me.Report" :pending="me.PendingRefund" />
+            <button class="row" @click="show('logs')">查看详细战报 <em>›</em></button>
+            <button class="row" @click="show('auto')">调整托管计划 <em>›</em></button>
+          </template>
           <template v-else-if="tab === 'logs'">
+            <button v-if="me.Report" class="row" @click="show('report')">
+              <Icon name="logs" />{{ headline }}<em>›</em>
+            </button>
             <div class="row record" v-for="(l, i) in me.Logs" :key="i">
               <small>第 {{ Math.floor(l.Time / 86400) + 1 }} 天 {{ clock(l.Time) }}</small
               >{{ l.Text }}
@@ -817,7 +848,7 @@ scaleWindow()
                 >{{ o.Name }} {{ o.ID === me.ID ? '· 我' : v.Ally === o.ID ? '· 盟友' : ''
                 }}<small
                   >{{ o.Online ? '在线' : o.Claimed ? '离线' : '待加入' }} · 进度 {{ o.Power }}
-                  {{ o.Shield > v.War ? '· 保护中' : '' }}</small
+                  {{ o.Protected ? '· 保护中' : '' }}</small
                 ></span
               ><em>{{ o.Score }} 荣誉</em>
             </button>
@@ -857,6 +888,8 @@ scaleWindow()
               }}
               · 追赶折扣 {{ Math.min(50, v.Gap * 5) }}% · 补助 {{ me.Aid }}
             </p>
+            <p v-if="me.PendingRefund">待退 {{ me.PendingRefund }} 金属，有空位后自动入库。</p>
+            <button v-if="me.Report" class="row" @click="show('report')">{{ headline }} <em>›</em></button>
             <h3>操作指南</h3>
             <p>点击地面自动寻路，WASD 逐格移动。按住拖动地图，滚轮缩放。H 返回基地，空格定位机甲。</p>
             <p>点击带加号的矿脉免费建矿。点建筑可升级、搬迁或拆除。B 建造，R 旋转，右键或 Esc 取消。</p>

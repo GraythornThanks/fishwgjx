@@ -138,7 +138,7 @@ func (w *World) dispatch(p *Player, id, enemy, index int, force Squad, confirm b
 		if !confirm {
 			return errors.New("进攻其他玩家前请确认")
 		}
-		if other.Shield > w.War || other.LastRaid > w.War {
+		if w.protected(other) {
 			return errors.New("对方处于战败保护期")
 		}
 		if w.ally(p.ID) == other.ID {
@@ -205,7 +205,7 @@ func (w *World) resolve(p *Player) {
 	s := w.site(m.Target)
 	if m.Enemy >= 0 {
 		other := &w.Players[m.Enemy]
-		if other.LastRaid > w.War || other.Shield > w.War || w.ally(p.ID) == other.ID {
+		if w.protected(other) || w.ally(p.ID) == other.ID {
 			p.log(w.Time, "目标进入保护或结盟，部队自动返回，已退还行动点")
 			p.AP = min(6, p.AP+1)
 			p.returnUnits()
@@ -250,7 +250,7 @@ func (w *World) resolve(p *Player) {
 			if len(blueprint) > 0 {
 				other.Blueprint = blueprint
 			}
-			other.addMetal(refund)
+			other.refund(refund)
 			other.log(w.Time, "前哨失守，回收 %d 金属，保存了 %d 座工事的布局", refund, len(blueprint))
 			p.reveal(dest, 11)
 			p.log(w.Time, "夺取前哨站 (%d, %d)，旧防线已拆除", dest.X, dest.Y)
@@ -259,10 +259,12 @@ func (w *World) resolve(p *Player) {
 	if m.Enemy >= 0 {
 		other := &w.Players[m.Enemy]
 		if won {
+			other.Totals.Lost++
 			other.Shield = w.War + Day
 			other.LastRaid = w.War + 3*Day
 			other.log(w.Time, "%s 夺取了前线据点，72 小时内不会再失地", p.Name)
 		} else {
+			other.Totals.Defended++
 			other.log(w.Time, "守军击退了 %s 的进攻", p.Name)
 		}
 	}
@@ -293,6 +295,12 @@ func (w *World) resolve(p *Player) {
 	result := "战败"
 	if won {
 		result = "胜利"
+		p.Totals.Victories++
+		if m.Kind != "camp" {
+			p.Totals.Captured++
+		}
+	} else {
+		p.Totals.Defeats++
 	}
 	p.log(w.Time, "%s · 战力 %d 对 %d，受损单位已自动送修", result, m.Power, m.Resist)
 	p.returnUnits()

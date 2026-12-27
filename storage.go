@@ -108,6 +108,9 @@ func (s *server) load(fresh bool) error {
 		}
 	}
 	s.w = w
+	for i := range w.Players {
+		w.leave(i)
+	}
 	w.advance(time.Now().UnixMilli(), s.speed, false)
 	return s.save()
 }
@@ -170,6 +173,13 @@ func decodeWorld(data []byte) (*World, int, error) {
 		}
 		w.Version = 2
 	}
+	if w.Version == 2 {
+		for i := range w.Players {
+			w.Players[i].PatrolLimit = 2
+			w.Players[i].Totals.Discoveries = w.Players[i].Discoveries
+		}
+		w.Version = 3
+	}
 	if w.Version != saveVersion {
 		return nil, original, fmt.Errorf("无法识别存档版本 %d，原文件未改动", original)
 	}
@@ -193,6 +203,12 @@ func (w *World) validate() error {
 		p := &w.Players[i]
 		if p.ID != i || !p.Home.valid() || !p.Mech.valid() || len(p.Seen) != N*N || w.Keys[i] == "" || !between(p.Metal, 0, Capacity) || !between(p.Focus, 0, 2) || !between(p.Special, 0, 3) {
 			return fmt.Errorf("席位 %d 状态异常", i+1)
+		}
+		if !between(p.PatrolLimit, 1, 4) || !between(p.Fraction, 0, Hour-1) || !between(p.Waste, 0, Hour-1) || p.PendingRefund < 0 {
+			return fmt.Errorf("席位 %d 收支或托管异常", i+1)
+		}
+		if a := w.Away[i]; a != nil && (!between(a.Time, 0, w.Time) || !between(a.War, 0, w.War) || !between(a.Metal, 0, Capacity)) {
+			return fmt.Errorf("席位 %d 离线时间或库存异常", i+1)
 		}
 		for _, lv := range p.Lv {
 			if !between(lv, 1, w.Level) {
@@ -281,6 +297,13 @@ func (s *server) pulse(now time.Time) {
 	if s.failed {
 		if now.Before(s.retryAt) {
 			return
+		}
+		for i, n := range s.online {
+			if n == 0 {
+				s.w.leave(i)
+			} else {
+				s.w.resume(i)
+			}
 		}
 		s.w.advance(now.UnixMilli(), s.speed, false)
 		// Verify the database is writable even if the clock did not move.

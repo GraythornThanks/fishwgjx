@@ -128,6 +128,7 @@ func (s *server) join(r *http.Request, code string) reply {
 		p.Joined = s.w.Time
 		p.AutoAt = p.Joined + max(300, 120*s.speed)
 		s.w.Sessions[id] = randomCode(24)
+		s.w.leave(id)
 		if !s.commit() {
 			return failure(500, "席位未保存，请检查主机磁盘")
 		}

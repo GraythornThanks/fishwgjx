@@ -54,7 +54,7 @@ pnpm --dir web run dev
 
 ### 浏览器回归
 
-[浏览器脚本](../tests/demo.mjs)使用临时数据库和随机回环端口。Playwright 已加入前端开发依赖。执行 `node tests/demo.mjs` 检查玩法，执行 `node tests/connection.mjs` 检查回执与重连。若没有可用的浏览器，可从开发机执行 `pnpm --dir web exec playwright install chromium --only-shell`。如果现有安装位于其他路径，可设置 `PLAYWRIGHT_MODULE` 为 Playwright 模块绝对路径，`CHROMIUM_BIN` 为 Chromium 可执行文件路径。可选参数为测试的主机程序路径，默认使用 Linux 发行文件。环境变量 `DEMO_SHOTS` 可指定已有截图目录。
+[浏览器脚本](../tests/demo.mjs)使用临时数据库和随机回环端口。Playwright 已加入前端开发依赖。执行 `node tests/demo.mjs` 检查玩法，执行 `node tests/connection.mjs` 检查回执与重连，执行 `node tests/return.mjs` 检查多标签页、后台、停服补算与回归简报。若没有可用的浏览器，可从开发机执行 `pnpm --dir web exec playwright install chromium --only-shell`。如果现有安装位于其他路径，可设置 `PLAYWRIGHT_MODULE` 为 Playwright 模块绝对路径，`CHROMIUM_BIN` 为 Chromium 可执行文件路径。可选参数为测试的主机程序路径，默认使用 Linux 发行文件。环境变量 `DEMO_SHOTS` 可指定已有截图目录。
 
 - Go 测试覆盖四个出生区通行、建造回滚、排队、战损与蓝图、追赶与保护、席位隔离、数据库重启和存档失败回滚。
 - 时间测试比较了分段推进与一次性补算 8 个世界日的结果，并把托管世界推进到第 56 天，检查等级上限和库存。
@@ -78,6 +78,8 @@ pnpm --dir web run dev
 按 Ctrl+C 退出后再复制完整的 `data` 目录。请勿让两个进程同时使用同一份存档。存档包含席位信息，应随世界一起妥善保管。备份包含原有席位码，请与主存档一起妥善保管。
 
 网页关闭后生产、托管和已开始的战斗继续。主机关闭期间无法登录，重启补算生产、升级、科研、补兵和维修，保留停服时剩余的战争响应时间。第一位玩家进入前世界计时保持静止。
+
+同席位的最后一个可见页面关闭或切入后台时开始记录离线期。返回时，地图或速览上会提示「离线简报」，在「战报」中也能重新打开。没有要领取的奖励。短于 5 个世界分钟且无重要结果的断线不会覆盖原报告。简报按世界时间统计，停服时长单独列出。满仓时，采矿溢出不累积，拆除回收、战败返还和未完成的信标退款则在仓库有空位时自动补入。
 
 
 ## 5. 存档检查与恢复

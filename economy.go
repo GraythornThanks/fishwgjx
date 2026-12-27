@@ -58,8 +58,9 @@ func (w *World) start(p *Player, lane, i int, auto bool) bool {
 	}
 	if q.Cost == 0 && p.Aid > 0 {
 		p.Aid--
+		p.Totals.AidUsed++
 	}
-	p.Metal -= q.Cost
+	p.spend(q.Cost, &p.Totals.Spent[lane])
 	p.Jobs[lane] = &Task{i, w.Time, w.Time + q.Duration}
 	return true
 }
@@ -123,7 +124,7 @@ func (w *World) processJobs(p *Player, auto bool) {
 		}
 	}
 }
-func (w *World) finish(p *Player) {
+func (w *World) finish(p *Player) bool {
 	completed := false
 	for lane, t := range p.Jobs {
 		if t == nil || t.End > w.Time {
@@ -131,6 +132,7 @@ func (w *World) finish(p *Player) {
 		}
 		p.Jobs[lane] = nil
 		completed = true
+		p.Totals.Completed[lane]++
 		i := t.Index
 		if lane < 2 {
 			p.Lv[i]++
@@ -140,11 +142,8 @@ func (w *World) finish(p *Player) {
 			p.log(w.Time, "%s训练完成", units[i])
 		}
 	}
-	if completed {
-		w.processJobs(p, false)
-	}
 	if len(p.Recovery) == 0 {
-		return
+		return completed
 	}
 	remain := p.Recovery[:0]
 	p.Repaired = [5]int{}
@@ -152,6 +151,7 @@ func (w *World) finish(p *Player) {
 		i := r.Index
 		if r.End <= w.Time {
 			p.Troops[i] += r.Count
+			p.Totals.Repaired += r.Count
 			p.Repairing[i] -= r.Count
 			p.log(w.Time, "%s × %d 维修完成", units[i], r.Count)
 		} else {
@@ -162,6 +162,7 @@ func (w *World) finish(p *Player) {
 		}
 	}
 	p.Recovery = remain
+	return completed
 }
 func (w *World) hour() {
 	w.updateAlliance()
@@ -177,14 +178,18 @@ func (w *World) hour() {
 			p.Lag++
 			if p.Lag == 72 {
 				p.Lag = 0
-				p.Aid = min(6, p.Aid+1)
-				p.log(w.Time, "追赶补助到账，下一项落后升级免费")
+				if p.Aid < 6 {
+					p.Aid++
+					p.Totals.AidGranted++
+					p.log(w.Time, "追赶补助到账，下一项落后升级免费")
+				}
 			}
 		}
 		if w.Sessions[i] != "" && p.Daily < 24 {
 			gain := min(24-p.Daily, w.lands(p))
 			p.Daily += gain
 			p.Score += gain
+			p.Totals.Honor += gain
 		}
 	}
 	if w.Time%Day != 0 {
@@ -204,7 +209,7 @@ func (w *World) hour() {
 		for i := range w.Players {
 			p := &w.Players[i]
 			if w.TeamBuff == 0 {
-				p.addMetal(p.Donations * 300)
+				p.refund(p.Donations * 300)
 			}
 			p.log(w.Time, "上周荣誉 %d · 信标%s", p.Score, []string{"未完成，已返还捐献", "已修复，本周维修加速"}[w.TeamBuff])
 			p.Donations = 0
@@ -267,9 +272,7 @@ func (w *World) advance(nowMS int64, speed int, running bool) {
 		}
 		for i := range w.Players {
 			p := &w.Players[i]
-			raw := p.Fraction + w.rate(p)*step
-			p.Fraction = raw % Hour
-			p.addMetal(raw / Hour)
+			p.produce(w.rate(p) * step)
 		}
 		w.Time += step
 		left -= step
@@ -279,17 +282,22 @@ func (w *World) advance(nowMS int64, speed int, running bool) {
 		if w.Time%Hour == 0 {
 			w.hour()
 		}
+		// Settle all simultaneous upgrades before quoting any follow-up.
+		// Otherwise the lower seat numbers can see a different median.
+		var completed [4]bool
+		for i := range w.Players {
+			completed[i] = w.finish(&w.Players[i])
+		}
 		for i := range w.Players {
 			p := &w.Players[i]
-			w.finish(p)
 			if running && p.March != nil && w.War >= p.March.End {
 				w.resolve(p)
 			}
 		}
 		for i := range w.Players {
 			p := &w.Players[i]
-			if w.Time%60 == 0 {
-				w.processJobs(p, true)
+			if completed[i] || w.Time%60 == 0 {
+				w.processJobs(p, w.Time%60 == 0)
 			}
 			if running && p.AutoPatrol && p.Bonus < 144 && p.March == nil && p.Runs < 2 && p.AP > 0 && w.Time%300 == 0 {
 				for _, s := range w.Sites {

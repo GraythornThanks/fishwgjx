@@ -242,7 +242,7 @@ func (w *World) edit(p *Player, a Action) (msg string, err error) {
 	if a.Kind != "remove" && (kind == "radar" || kind == "outpost") {
 		p.reveal(a.At, 11)
 	}
-	p.addMetal(-cost)
+	p.spend(cost, &p.Totals.Built)
 	if cost != 0 {
 		msg += fmt.Sprintf(" · 金属 %+d", -cost)
 	}
@@ -348,6 +348,7 @@ func (w *World) command(p *Player, a Action) (string, error) {
 		}
 		s.Inspected[p.ID] = true
 		p.Discoveries++
+		p.Totals.Discoveries++
 		p.reveal(s.Point, 11)
 		msg := fmt.Sprintf("遗迹已探索 · 回收 %d 金属，扩展视野", p.earn(120))
 		if t := p.Jobs[1]; t != nil {
@@ -381,7 +382,7 @@ func (w *World) command(p *Player, a Action) (string, error) {
 		if p.Metal < 300 {
 			return "", errors.New("需要 300 金属")
 		}
-		p.Metal -= 300
+		p.spend(300, &p.Totals.Donated)
 		p.Donations++
 		w.Beacon++
 		for i := range w.Players {
@@ -472,7 +473,7 @@ func (w *World) rebuild(p *Player, id int) (string, error) {
 			p.reveal(b.Point, 11)
 		}
 	}
-	p.addMetal(-cost)
+	p.spend(cost, &p.Totals.Built)
 	p.log(w.Time, "复建 %d 处工事，消耗 %d 金属", len(p.Blueprint), cost)
 	return "工事复建完成", nil
 }

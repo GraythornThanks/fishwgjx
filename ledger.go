@@ -1,0 +1,116 @@
+package main
+
+// Ledger counts actual changes since this seat was created (or migrated).
+// A snapshot diff survives log rotation, midnight resets and long host outages.
+type Ledger struct {
+	Mined, Overflow, Loot, Refunded                                                                 int
+	Built, Donated                                                                                  int
+	Spent, Completed                                                                                [3]int
+	Repaired, Discoveries, Victories, Defeats, Defended, Captured, Lost, AidGranted, AidUsed, Honor int
+}
+
+func (a Ledger) since(b Ledger) Ledger {
+	d := Ledger{
+		Mined: a.Mined - b.Mined, Overflow: a.Overflow - b.Overflow,
+		Loot: a.Loot - b.Loot, Refunded: a.Refunded - b.Refunded, Built: a.Built - b.Built, Donated: a.Donated - b.Donated,
+		Repaired: a.Repaired - b.Repaired, Discoveries: a.Discoveries - b.Discoveries,
+		Victories: a.Victories - b.Victories, Defeats: a.Defeats - b.Defeats, Defended: a.Defended - b.Defended,
+		Captured: a.Captured - b.Captured, Lost: a.Lost - b.Lost,
+		AidGranted: a.AidGranted - b.AidGranted, AidUsed: a.AidUsed - b.AidUsed, Honor: a.Honor - b.Honor,
+	}
+	for i := range d.Spent {
+		d.Spent[i] = a.Spent[i] - b.Spent[i]
+		d.Completed[i] = a.Completed[i] - b.Completed[i]
+	}
+	return d
+}
+
+func (d Ledger) net() int {
+	return d.Mined + d.Loot + d.Refunded - d.Built - d.Donated - d.Spent[0] - d.Spent[1] - d.Spent[2]
+}
+
+type Absence struct {
+	Time, War, Metal, Level int
+	Totals                  Ledger
+}
+type Bulletin struct {
+	From, Until, Paused, Before, After, InitialLevel, FinalLevel int
+	Changes                                                      Ledger
+}
+
+func (w *World) leave(id int) {
+	if w.Sessions[id] == "" || w.Away[id] != nil {
+		return
+	}
+	p := &w.Players[id]
+	w.Away[id] = &Absence{Time: w.Time, War: w.War, Metal: p.Metal, Level: w.Level, Totals: p.Totals}
+}
+
+func (w *World) resume(id int) {
+	absence := w.Away[id]
+	if absence == nil {
+		return
+	}
+	w.Away[id] = nil
+	p := &w.Players[id]
+	d := p.Totals.since(absence.Totals)
+	elapsed := w.Time - absence.Time
+	// Brief connection interruptions must not bury the last real report.
+	if elapsed < 300 && d.Completed == [3]int{} && d.Repaired+d.Discoveries+d.Victories+d.Defeats+d.Lost+d.Defended+d.AidGranted+d.Refunded == 0 {
+		return
+	}
+	p.Report = &Bulletin{
+		From: absence.Time, Until: w.Time, Paused: elapsed - (w.War - absence.War),
+		Before: absence.Metal, After: p.Metal, InitialLevel: absence.Level, FinalLevel: w.Level, Changes: d,
+	}
+}
+
+// At most one holding may change hands during a single absence. This stacks
+// with the ordinary cooldown, including across reboots and week boundaries.
+func (w *World) protected(p *Player) bool {
+	a := w.Away[p.ID]
+	return max(p.Shield, p.LastRaid) > w.War || a != nil && p.Totals.Lost > a.Totals.Lost
+}
+
+// Never retain a usable fractional unit when the warehouse fills. Carry
+// discarded fractions separately so the reported loss is independent of
+// how often the server samples the clock.
+func (p *Player) accountOverflow() {
+	if p.Metal == Capacity {
+		p.Waste += p.Fraction
+		p.Fraction = 0
+		p.Totals.Overflow += p.Waste / Hour
+		p.Waste %= Hour
+	}
+}
+func (p *Player) produce(raw int) {
+	raw += p.Fraction
+	p.Fraction = raw % Hour
+	n := min(Capacity-p.Metal, raw/Hour)
+	p.Metal += n
+	p.Totals.Mined += n
+	p.Totals.Overflow += raw/Hour - n
+	p.accountOverflow()
+}
+
+// Guaranteed refunds may have to wait for space. They settle automatically
+// after spending, without raising the warehouse cap or generating income.
+func (p *Player) refund(amount int) {
+	p.PendingRefund += amount
+	n := min(Capacity-p.Metal, p.PendingRefund)
+	p.PendingRefund -= n
+	p.Metal += n
+	p.Totals.Refunded += n
+	p.accountOverflow()
+}
+func (p *Player) spend(n int, counter *int) {
+	if n < 0 {
+		p.refund(-n)
+		return
+	}
+	p.Metal -= n
+	*counter += n
+	if p.PendingRefund > 0 {
+		p.refund(0)
+	}
+}
