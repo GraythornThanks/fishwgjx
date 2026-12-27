@@ -80,7 +80,10 @@ export function terrain(rows: string[], homes: Point[], seed = 794417) {
         p(i, j, 1, 1, edge < 1 ? '#a89858' : r(8) ? '#bda365' : ['#d5b774', '#d4b070', '#a18a51'][r(3)])
       }
   }
+  // A newly scouted base should only change its own patch of ground.
+  const scenerySeed = seed
   for (const h of homes) {
+    seed = (scenerySeed + h.X * 31 + h.Y * 7919) >>> 0
     const x = h.X * 16 + 8,
       y = h.Y * 16 + 8
     road(x - 6, y - 118, 12, 246)
@@ -89,6 +92,7 @@ export function terrain(rows: string[], homes: Point[], seed = 794417) {
     road(x + 34, y - 10, 10, 43)
     road(x - 63, y + 23, 104, 9)
   }
+  seed = scenerySeed
   for (let j = 0; j < rows.length; j++)
     for (let i = 0; i < rows.length; i++) {
       if (rows[j][i] !== '=') continue
@@ -121,14 +125,17 @@ export function terrain(rows: string[], homes: Point[], seed = 794417) {
     const x = r(n),
       y = r(n)
     if (water[y * n + x] || cell(x, y) !== '.') continue
+    const flower = r(6) === 0,
+      petal = r(4),
+      rock = r(23) === 0
     if (homes.some((h) => Math.abs(x - h.X * 16 - 8) < 105 && Math.abs(y - h.Y * 16 - 8) < 72)) continue
     p(x, y, 2, 1, '#568251')
     p(x + 2, y - 1, 1, 2, '#9eb65c')
-    if (!r(6)) {
+    if (flower) {
       p(x, y - 2, 1, 2, '#3f714a')
-      p(x - 1, y - 2, 2, 1, ['#e8c951', '#ccd872', '#f4df9b', '#b2d36b'][r(4)])
+      p(x - 1, y - 2, 2, 1, ['#e8c951', '#ccd872', '#f4df9b', '#b2d36b'][petal])
     }
-    if (!r(23)) {
+    if (rock) {
       p(x - 1, y, 6, 2, '#45684b')
       p(x, y - 2, 4, 3, '#8f9e81')
       p(x + 1, y - 2, 3, 1, '#ccd1a1')
@@ -139,6 +146,7 @@ export function terrain(rows: string[], homes: Point[], seed = 794417) {
     const x = r(n),
       y = r(n)
     if (cell(x, y) !== '.' || water[y * n + x] || water[y * n + x + 5] || water[y * n + x - 5]) continue
+    if (Math.sin(x / 26 + y / 32) + Math.cos(y / 19) + Math.sin(x / 13) < 0.14 && r(16)) continue
     if (
       homes.some((h) => {
         const a = Math.abs(x - h.X * 16 - 8),
@@ -147,7 +155,6 @@ export function terrain(rows: string[], homes: Point[], seed = 794417) {
       })
     )
       continue
-    if (Math.sin(x / 26 + y / 32) + Math.cos(y / 19) + Math.sin(x / 13) < 0.14 && r(16)) continue
     if (wood[y * n + x]) continue
     for (let j = -6; j < 7; j++) wood.fill(1, (y + j) * n + x - 7, (y + j) * n + x + 7)
     trees.push([x, y])
@@ -178,7 +185,7 @@ export function terrain(rows: string[], homes: Point[], seed = 794417) {
     p(x - 4, y + 2, 11, 2, '#284b3680')
     p(x - 2, y - 6, 5, 8, '#3a3c30')
     p(x - 1, y - 5, 2, 6, '#805c39')
-    const type = r(3)
+    const type = (x * 11 + y * 7) % 3
     sprite(x - 7, y - 20, pine, {
       '#': '#21463a',
       d: ['#215a43', '#1e5740', '#235d46'][type],
@@ -192,12 +199,12 @@ export function terrain(rows: string[], homes: Point[], seed = 794417) {
 
 // A return from glance mode creates a new canvas but can reuse immutable
 // terrain. Different hosts (and future maps) have separate row arrays.
-const landscapes = new WeakMap<string[], HTMLCanvasElement>()
+const landscapes = new WeakMap<string[], { key: string; canvas: HTMLCanvasElement }>()
 export function landscape(rows: string[], homes: Point[]) {
-  let result = landscapes.get(rows)
-  if (!result) {
-    result = terrain(rows, homes)
-    landscapes.set(rows, result)
-  }
-  return result
+  const key = homes.map((h) => h.X + ',' + h.Y).join('|')
+  const cached = landscapes.get(rows)
+  if (cached?.key === key) return cached.canvas
+  const canvas = terrain(rows, homes)
+  landscapes.set(rows, { key, canvas })
+  return canvas
 }

@@ -29,11 +29,11 @@ func (w *World) sendSearch(p *Player, id int) (string, error) {
 	if p.Metal == Capacity || p.Bonus >= 144 {
 		return "", errors.New("仓满或今日回收已达上限，可稍后搜寻")
 	}
-	path, ok := w.path(p.ID, p.Mech, s.Point, false)
+	path, ok := w.planWalk(p, pointGoal(s.Point, false))
 	if !ok {
 		return "", errors.New("机甲无法到达这处遗迹")
 	}
-	p.Route = path
+	p.setRoute(path, "ruin")
 	p.SearchTarget = id
 	p.log(w.Time, "派遣机甲探索%s，抵达后自动搜寻", s.Name)
 	return "抵达后自动搜寻一次，可切到后台", nil
@@ -51,8 +51,7 @@ func (w *World) salvage(p *Player, id int, confirm bool) (string, error) {
 		return "", errors.New("仓满或今日回收已达上限，可稍后搜寻")
 	}
 	if p.SearchTarget == id {
-		p.SearchTarget = 0
-		p.Route = nil
+		p.stop()
 	}
 	s.Inspected[p.ID] = true
 	p.Discoveries++

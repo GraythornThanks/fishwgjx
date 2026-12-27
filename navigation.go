@@ -9,7 +9,11 @@ import (
 // their owner only. Every route and placement uses the same terrain rules.
 type lanes [N * N]uint8
 
-func (w *World) grid() (g lanes) {
+func (w *World) grid() lanes { return w.knownGrid(nil) }
+
+// Planning through unexplored areas cannot reveal an opponent's hidden
+// structures by probing which target cells would fail pathfinding.
+func (w *World) knownGrid(observer *Player) (g lanes) {
 	for y, row := range ground {
 		for x := range len(row) {
 			if row[x] != '~' {
@@ -19,6 +23,9 @@ func (w *World) grid() (g lanes) {
 	}
 	for id := range w.Players {
 		for _, b := range w.Players[id].Buildings {
+			if observer != nil && observer.ID != id && !observer.visible(b.Point) {
+				continue
+			}
 			var mask uint8
 			if b.Kind == "gate" {
 				mask = 1 << id

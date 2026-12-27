@@ -56,6 +56,16 @@ const headline = computed(() => {
   return '离线简报 · 金属 ' + (delta > 0 ? '+' : '') + delta.toLocaleString('en-US')
 })
 const managed = computed(() => me.value.Auto.some(Boolean) || me.value.AutoPatrol)
+const coverage = computed(() => {
+  const seen = atob(me.value.Seen)
+  return ((100 * seen.replaceAll('\x00', '').length) / seen.length).toFixed(1) + '%'
+})
+const mission = computed(
+  () =>
+    (({ survey: '勘探', scout: '侦察', ruin: '搜寻', home: '返航' }) as Record<string, string>)[
+      me.value.Mission
+    ] || '移动',
+)
 const salvageValue = computed(() => Math.min(120, 144 - me.value.Bonus, 24000 - me.value.Metal))
 const incoming = computed(() => props.v.Peers.find((a) => a.Incoming))
 const assistance = computed(() => props.v.Alerts?.find((a) => a.Ready) || props.v.Alerts?.[0])
@@ -291,28 +301,18 @@ function visit(s: Site) {
   field.value?.focusAt(s)
   inspect(s)
 }
-function returnHome() {
-  const b = me.value.Buildings.find((b) => b.Kind === 'hq')!
-  const delta = [
-    [1, 3],
-    [-1, 1],
-    [1, -1],
-    [3, 1],
-  ][b.Dir]
-  moveTo(point(b.X + delta[0], b.Y + delta[1]))
+async function pilot(order: Record<string, unknown>) {
+  if (await props.send(order)) {
+    close()
+    field.value?.locate()
+  }
 }
 function moveTo(a: Point) {
-  close()
-  field.value?.locate()
-  props.send({ Kind: 'explore', At: a })
+  pilot({ Kind: 'explore', At: point(a.X, a.Y) })
 }
 function scout(p: Peer) {
-  if (p.ID === me.value.ID) {
-    close()
-    field.value?.home()
-    return
-  }
-  moveTo(point(p.Home.X, p.Home.Y + (p.Home.Y > 40 ? -6 : 6)))
+  if (p.ID === me.value.ID) return centerOn('home')
+  pilot({ Kind: 'scout', Index: p.ID })
 }
 function switchGlance() {
   tab.value = ''
@@ -358,6 +358,7 @@ function key(e: KeyboardEvent) {
   const i = ['s', 'a', 'd', 'w', 'arrowdown', 'arrowleft', 'arrowright', 'arrowup'].indexOf(key)
   if (i >= 0) {
     e.preventDefault()
+    if (document.hidden || (e.repeat && me.value.Mission === 'step')) return
     if (performance.now() - lastKey > 120) {
       lastKey = performance.now()
       field.value?.locate()
@@ -452,7 +453,7 @@ scaleWindow()
             部队{{ v.War < me.March.Arrive ? '行军' : '交战' }}中 · {{ rest(me.March.End - v.War) }}
           </button>
           <button v-if="me.Route?.length" @click="send({ Kind: 'stop' })">
-            {{ me.SearchTarget ? '取消搜寻' : '停止移动' }} · {{ me.Route.length }} 格
+            停止{{ mission }} · {{ me.Route.length }} 格 · {{ rest(v.TravelTime) }}
           </button>
         </div>
         <div
@@ -748,8 +749,26 @@ scaleWindow()
             </div>
             <div class="segments">
               <button @click="centerOn('locate')">定位机甲</button
-              ><button @click="returnHome">机甲回家</button>
+              ><button @click="pilot({ Kind: 'home' })">机甲回家</button>
             </div>
+            <button class="row" v-if="me.Route?.length" @click="send({ Kind: 'stop' })">
+              停止{{ mission }} <em>剩余 {{ me.Route.length }} 格 · {{ rest(v.TravelTime) }}</em>
+            </button>
+            <button
+              v-if="v.Level >= 4"
+              class="row"
+              :disabled="me.RecallAt > v.War"
+              @click="pilot({ Kind: 'home', Enable: true })"
+            >
+              快速返航<em>{{
+                me.RecallAt > v.War ? rest(me.RecallAt - v.War) + ' 后可用' : '冷却 1 小时'
+              }}</em>
+            </button>
+            <button class="row" @click="pilot({ Kind: 'survey' })">
+              <Icon name="explore" :size="32" />
+              <span>勘探未知区域<small>前往最近的未知地块，抵达后停下</small></span
+              ><em>{{ coverage }}</em>
+            </button>
             <h3>已发现的地点</h3>
             <small>今日探索与讨伐回收 {{ me.Bonus }} / 144 金属</small>
             <button class="row" v-for="s in v.Sites" :key="s.ID" @click="visit(s)">
@@ -875,7 +894,9 @@ scaleWindow()
             </div>
           </template>
           <template v-else-if="tab === 'roster'">
-            <p>每周荣誉 · 领地每小时各贡献 1 点，每天上限 24 点。点击阵营可派机甲前往。</p>
+            <p>
+              每周荣誉 · 领地每小时各贡献 1 点，每天上限 24 点。点击其他阵营可循信号侦察，机甲不会主动开战。
+            </p>
             <button
               class="row"
               v-for="o in [...v.Peers].sort((a, b) => b.Score - a.Score)"
@@ -887,7 +908,7 @@ scaleWindow()
                 >{{ o.Name }} {{ o.ID === me.ID ? '· 我' : v.Ally === o.ID ? '· 盟友' : ''
                 }}<small
                   >{{ o.Online ? '在线' : o.Claimed ? '离线' : '待加入' }} · 进度 {{ o.Power }}
-                  {{ o.Protected ? '· 保护中' : '' }}</small
+                  {{ o.Protected ? '· 保护中' : '' }}{{ !o.Home ? ' · 未定位' : '' }}</small
                 ></span
               ><em>{{ o.Score }} 荣誉</em>
             </button>

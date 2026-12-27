@@ -248,25 +248,10 @@ func (w *World) command(p *Player, a Action) (string, error) {
 		}
 		p.Name = n
 		return "指挥官名称已更新", nil
-	case "move", "step":
-		dest := a.At
-		if a.Kind == "step" {
-			if !between(a.Dir, 0, 3) {
-				break
-			}
-			d := directions[a.Dir]
-			dest = p.Mech.add(d.X, d.Y)
-		}
-		path, ok := w.path(p.ID, p.Mech, dest, false)
-		if !ok {
-			return "", errors.New("无法通行")
-		}
-		p.SearchTarget = 0
-		p.Route = path
-		return "", nil
+	case "step", "move", "scout", "home", "survey":
+		return w.navigate(p, a)
 	case "stop":
-		p.SearchTarget = 0
-		p.Route = nil
+		p.stop()
 		return "机甲已停下", nil
 	case "build", "relocate", "convert", "remove":
 		return w.edit(p, a)
@@ -324,16 +309,7 @@ func (w *World) command(p *Player, a Action) (string, error) {
 		if a.Enable {
 			return w.sendSearch(p, a.ID)
 		}
-		if !a.At.valid() {
-			break
-		}
-		path, ok := w.path(p.ID, p.Mech, a.At, false)
-		if !ok {
-			return "", errors.New("无法到达")
-		}
-		p.SearchTarget = 0
-		p.Route = path
-		return "已派遣机甲", nil
+		return w.navigate(p, a)
 	case "salvage":
 		return w.salvage(p, a.ID, a.Confirm)
 	case "rebuild":
@@ -388,43 +364,6 @@ func (w *World) command(p *Player, a Action) (string, error) {
 		return "部队已撤回", nil
 	}
 	return "", errors.New("无效命令，请刷新重试")
-}
-func (w *World) walk() bool {
-	changed := false
-	for i := range w.Players {
-		p := &w.Players[i]
-		if len(p.Route) == 0 {
-			continue
-		}
-		next := p.Route[0]
-		blocked := false
-		for j := range w.Players {
-			for _, b := range w.Players[j].Buildings {
-				if b.has(next) && !(i == j && b.Kind == "gate") {
-					blocked = true
-					break
-				}
-			}
-		}
-		if blocked {
-			p.SearchTarget = 0
-			p.Route = nil
-			p.log(w.Time, "路径已变化，机甲停止移动")
-		} else {
-			p.Mech = next
-			p.Route = p.Route[1:]
-			p.reveal(p.Mech, 7)
-			if p.SearchTarget != 0 && len(p.Route) == 0 {
-				target := p.SearchTarget
-				p.SearchTarget = 0
-				if _, err := w.salvage(p, target, false); err != nil {
-					p.log(w.Time, "自动搜寻暂停，遗迹已保留 · %s", err)
-				}
-			}
-		}
-		changed = true
-	}
-	return changed
 }
 
 // A captured base leaves a relative layout. Restoring it validates and charges

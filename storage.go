@@ -256,10 +256,18 @@ func (w *World) validate() error {
 				return fmt.Errorf("席位 %d 维修记录异常", i+1)
 			}
 		}
+		if p.Mission == "scout" && (!between(p.ScoutSeat, 0, 3) || p.ScoutSeat == i) {
+			return fmt.Errorf("席位 %d 侦察目标异常", i+1)
+		}
 		if p.SearchTarget != 0 {
 			t := w.site(p.SearchTarget)
 			if t == nil || t.Kind != "ruin" || len(p.Route) == 0 || t.Point != p.Route[len(p.Route)-1] {
 				return fmt.Errorf("席位 %d 探索目标异常", i+1)
+			}
+		}
+		for _, cell := range p.Avoid {
+			if !between(cell, 0, N*N-1) {
+				return fmt.Errorf("席位 %d 路径障碍异常", i+1)
 			}
 		}
 		for _, pt := range p.Route {
@@ -336,9 +344,6 @@ func (s *server) pulse(now time.Time) {
 		log.Println("存档写入已恢复")
 	}
 	s.tick()
-	if s.w.walk() {
-		s.rev++
-	}
 	if s.w.LastMS == 0 {
 		return
 	}

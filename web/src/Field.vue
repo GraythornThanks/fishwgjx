@@ -17,6 +17,7 @@ import {
 } from './game'
 import { art, pen, ink } from './art'
 import { landscape } from './terrain'
+import { createFog } from './fog'
 import { drawMarch, drawSupport } from './march'
 import type { Preview } from './preview'
 import Icon from './Icon.vue'
@@ -57,6 +58,12 @@ let frameTime = performance.now(),
   moved = 0
 let last = props.v.Me.Mech
 const isReady = ref(false)
+const fog = createFog(props.map.Ground, seen)
+const ground = () =>
+  landscape(
+    props.map.Ground,
+    props.v.Peers.flatMap((o) => (o.Home ? [o.Home] : [])),
+  )
 const size = () => Math.max(8, Math.round(16 * scale))
 const recalc = () => {
   const mobile = w < 760 || h < 370
@@ -83,7 +90,11 @@ watch(
   () => props.v,
   (v, old) => {
     frameTime = performance.now()
-    if (v.Me.Seen !== old.Me.Seen) seen = atob(v.Me.Seen)
+    if (v.Me.Seen !== old.Me.Seen) {
+      seen = atob(v.Me.Seen)
+      fog.update(seen)
+    }
+    if (v.Peers.some((p, i) => Boolean(p.Home) !== Boolean(old.Peers[i].Home))) land = ground()
     if (dist(v.Me.Mech, old.Me.Mech)) {
       last = old.Me.Mech
       moved = frameTime
@@ -122,24 +133,9 @@ function minimap() {
   miniY = center.value.Y
   miniW = w / size()
   miniH = h / size()
-  ctx.fillStyle = '#172e39'
-  ctx.fillRect(0, 0, 160, 160)
-  for (let y = 0; y < 80; y++)
-    for (let x = 0; x < 80; x++) {
-      const known = seen.charCodeAt(y * 80 + x),
-        water = props.map.Ground[y][x] === '~'
-      ctx.fillStyle = known
-        ? water
-          ? '#328b9b'
-          : '#729d60'
-        : water
-          ? '#1b4051'
-          : x % 20 === 0 || y % 20 === 0
-            ? '#375353'
-            : '#2f4949'
-      ctx.fillRect(2 * x, 2 * y, 2, 2)
-    }
+  ctx.drawImage(fog.mini, 0, 0)
   for (const peer of v.Peers) {
+    if (!peer.Home) continue
     ctx.fillStyle = ink
     ctx.fillRect(peer.Home.X * 2 - 5, peer.Home.Y * 2 - 5, 12, 12)
     ctx.fillStyle = colors[peer.ID]
@@ -246,6 +242,7 @@ function render() {
         p(16 * x + 8, 16 * y + 6, 2, 1, '#55b8b4')
       }
     }
+  c.drawImage(fog.clouds, 0, 0, 1280, 1280)
   const open = emptyMine(v)
   if (open) {
     draw('ore', open)
@@ -283,7 +280,7 @@ function render() {
   }
   for (const pt of me.Route || []) p(pt.X * 16 + 7, pt.Y * 16 + 7, 3, 3, '#f9e886')
   if (me.Route?.length) brackets(me.Route[me.Route.length - 1], 1, '#fff4ab')
-  const progress = clamp((t - moved) / 155, 0, 1)
+  const progress = dist(last, me.Mech) > 5 ? 1 : clamp((t - moved) / clamp(6000 / v.Speed, 150, 450), 0, 1)
   const pos = point(last.X + (me.Mech.X - last.X) * progress, last.Y + (me.Mech.Y - last.Y) * progress)
   draw('mech', point(pos.X - 0.125, pos.Y - 0.12), colors[me.ID])
   const mx = pos.X * 16 + 8,
@@ -313,14 +310,11 @@ function render() {
         c.fillRect(x - 24, y - 24, 48, 48)
       }
   }
-  for (let y = top; y <= bottom; y++)
-    for (let x = left; x <= right; x++) {
-      const a = point(x, y),
-        k = y * 80 + x
-      if (!seen.charCodeAt(k)) {
-        p(x * 16, y * 16, 16, 16, (x * 13 + y * 19) % 3 ? '#1a3441' : '#1b3644')
-        if ((x * 9 + y * 11) % 7 === 0) p(16 * x + 7, 16 * y + 8, 2, 1, '#3b5863')
-      } else if (d) {
+  if (d)
+    for (let y = top; y <= bottom; y++) {
+      for (let x = left; x <= right; x++) {
+        const a = point(x, y)
+        if (!seen.charCodeAt(y * 80 + x)) continue
         const within =
           dist(a, me.Home) <= 10 || me.Buildings.some((b) => b.Kind === 'outpost' && dist(a, b) <= 6)
         if (!within && d.kind !== 'outpost') p(x * 16, y * 16, 16, 16, '#07212e66')
@@ -487,10 +481,7 @@ onMounted(async () => {
   document.addEventListener('visibilitychange', clearGesture)
   const Phaser = await import('phaser')
   if (dead) return
-  land = landscape(
-    props.map.Ground,
-    props.v.Peers.map((o) => o.Home),
-  )
+  land = ground()
   resize()
   game = new Phaser.Game({
     type: Phaser.CANVAS,

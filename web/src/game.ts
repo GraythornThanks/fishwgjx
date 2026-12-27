@@ -144,6 +144,8 @@ export interface Bulletin {
   Changes: Ledger
 }
 interface Player {
+  Mission: string
+  RecallAt: number
   NoPactUntil: number
   Guarding: number[]
   DefenseOrder: number
@@ -206,12 +208,13 @@ export interface Peer {
   Protected: boolean
   Online: boolean
   Claimed: boolean
-  Home: Point
+  Home: Point | null
   Mech: Point | null
   Buildings: Building[] | null
   Incoming: March | null
 }
 export interface State {
+  TravelTime: number
   Alerts: AidAlert[] | null
   Fights: (Combat | null)[]
   LaneStatus: string[]

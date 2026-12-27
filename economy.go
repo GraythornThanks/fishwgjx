@@ -205,6 +205,10 @@ func (w *World) advance(nowMS int64, speed int, running bool) {
 	left := elapsed / 1000
 	for left > 0 {
 		step := min(left, Hour-w.Time%Hour)
+		moving := running && w.walking()
+		if moving {
+			step = min(step, mechStep-w.War%mechStep)
+		}
 		for _, at := range []int{w.PactAt, w.AlliedUntil} {
 			if at > w.Time {
 				step = min(step, at-w.Time)
@@ -259,6 +263,9 @@ func (w *World) advance(nowMS int64, speed int, running bool) {
 		}
 		if reassess {
 			w.updateAlliance()
+		}
+		if moving && w.War%mechStep == 0 {
+			w.walk()
 		}
 		for i := range w.Players {
 			p := &w.Players[i]

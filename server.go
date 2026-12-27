@@ -63,12 +63,13 @@ type Peer struct {
 	ID, Power, Score, Shield   int
 	Name                       string
 	Online, Claimed, Protected bool
-	Home                       Point
+	Home                       *Point
 	Mech                       *Point
 	Buildings                  []Building
 	Incoming                   *March
 }
 type View struct {
+	TravelTime                                                                                      int
 	PactAt                                                                                          int
 	Alerts                                                                                          []AidAlert
 	Fights                                                                                          [4]*Combat
@@ -98,6 +99,7 @@ func (s *server) view(id int) View {
 	if w.PactAt > w.Time && (w.PactCandidates[0] == id || w.PactCandidates[1] == id) {
 		v.PactAt = w.PactAt
 	}
+	v.TravelTime = w.travelTime(p)
 	v.PatrolStatus = p.patrolStatus()
 	for i := range v.LaneStatus {
 		v.LaneStatus[i] = w.laneStatus(p, i)
@@ -125,7 +127,10 @@ func (s *server) view(id int) View {
 		if o.March != nil && (o.March.Enemy == id || i == id || o.March.Support != nil && o.March.Support.Owner == id) {
 			v.Fights[i] = w.Fights[i]
 		}
-		peer := Peer{ID: i, Name: o.Name, Online: s.online[i] > 0, Protected: w.protected(o), Claimed: w.Sessions[i] != "", Home: o.Home, Score: o.Score, Power: o.power(), Shield: max(o.Shield, o.LastRaid)}
+		peer := Peer{ID: i, Name: o.Name, Online: s.online[i] > 0, Protected: w.protected(o), Claimed: w.Sessions[i] != "", Score: o.Score, Power: o.power(), Shield: max(o.Shield, o.LastRaid)}
+		if i == id || p.Seen[o.Home.idx()] != 0 {
+			peer.Home = &o.Home
+		}
 		if i != id {
 			if p.visible(o.Mech) {
 				peer.Mech = &o.Mech

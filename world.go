@@ -104,6 +104,10 @@ type March struct {
 }
 type Recovery struct{ Index, Count, End int }
 type Player struct {
+	Avoid                                                     []int
+	ScoutSeat                                                 int
+	RecallAt                                                  int
+	Mission                                                   string
 	NoPactUntil                                               int
 	Guarding                                                  Squad
 	DefenseOrder                                              int
@@ -215,8 +219,12 @@ func (p *Player) reveal(at Point, r int) {
 		}
 	}
 }
+func withinRadius(a, b Point, r int) bool {
+	dx, dy := a.X-b.X, a.Y-b.Y
+	return dx*dx+dy*dy <= r*r
+}
 func (p *Player) visible(pt Point) bool {
-	if dist(p.Home, pt) <= 13 || dist(p.Mech, pt) <= 7 {
+	if withinRadius(p.Home, pt, 13) || withinRadius(p.Mech, pt, 7) {
 		return true
 	}
 	for _, b := range p.Buildings {
