@@ -37,7 +37,10 @@ var units = []string{"侦察车", "突击机甲", "重型坦克", "自行火炮"
 var training = [5]int{30, 60, 180, 240, 120}
 var unitCost = [5]int{25, 45, 90, 105, 60}
 var durations = [7]int{300, 1800, 3600, 7200, 14400, 21600, 28800}
-var costs = [7]int{300, 650, 1050, 1350, 1600, 1750, 1800}
+
+// The six introductory upgrades are affordable on day one. Across the
+// following six tiers upgrades leave 35–40% of mining income for other choices.
+var costs = [7]int{300, 1400, 1600, 1850, 2000, 2200, 2350}
 
 type Spec struct {
 	Name        string
