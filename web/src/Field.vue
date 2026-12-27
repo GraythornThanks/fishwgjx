@@ -36,6 +36,7 @@ const emit = defineEmits<{
   tap: [a: Point]
   place: [a: Point, b: Point]
   cancel: []
+  chart: []
   remember: [state: CameraState]
 }>()
 const host = ref<HTMLElement>(),
@@ -90,7 +91,7 @@ function home() {
 function locate() {
   focusAt(props.v.Me.Mech, true)
 }
-defineExpose({ focusAt, home, locate })
+defineExpose({ focusAt, home, locate, currentCenter: () => center.value })
 watch(
   () => props.v,
   (v, old) => {
@@ -586,7 +587,16 @@ onBeforeUnmount(() => {
       @click="miniClick"
       title="点击查看地图位置"
     ></canvas>
-    <div><span>地图</span>{{ Math.round(center.X) }} , {{ Math.round(center.Y) }}</div>
+    <button
+      v-if="!draft && !scanning"
+      class="chartToggle"
+      title="打开战区图 (M)"
+      aria-label="打开战区图"
+      @click="emit('chart')"
+    >
+      <span>战区图</span>{{ Math.round(center.X) }},{{ Math.round(center.Y) }}
+    </button>
+    <div v-else><span>地图</span>{{ Math.round(center.X) }},{{ Math.round(center.Y) }}</div>
   </div>
   <div class="viewtools">
     <button title="返回基地 (H)" aria-label="返回基地" @click="home"><Icon name="home" :size="21" /></button>

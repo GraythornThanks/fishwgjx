@@ -10,6 +10,7 @@ import Deployment from './Deployment.vue'
 import Front from './Front.vue'
 import Defense from './Defense.vue'
 import Atlas from './Atlas.vue'
+import Chart from './Chart.vue'
 import Pact from './Pact.vue'
 import Records from './Records.vue'
 import { abilities } from './units'
@@ -122,6 +123,7 @@ const title: Record<string, string> = {
   operation: '联合行动',
   defense: '基地防御',
   atlas: '外岛航线',
+  chart: '战区图',
   enemy: '前线侦察',
   beacon: '中央信标',
 }
@@ -210,6 +212,7 @@ const cost = computed(() => {
   return !d || d.id ? 0 : props.map.Catalog[d.kind].Price * (d.at && d.to ? 1 + dist(d.at, d.to) : 1)
 })
 let camera: CameraState | undefined
+let chartCenter: Point | undefined
 const submitting = ref(false)
 const buildOrder = computed(() => {
   const d = draft.value
@@ -275,6 +278,7 @@ function centerOn(target: 'home' | 'locate') {
   nextTick(() => field.value?.[target]())
 }
 function show(page: string) {
+  if (page === 'chart') chartCenter = field.value?.currentCenter() || camera?.center
   props.flash('')
   close()
   if (['upgrade', 'research', 'army', 'jobs'].includes(page)) {
@@ -444,6 +448,7 @@ function key(e: KeyboardEvent) {
   if (tab.value || scanning.value) return
   if (key === 'h') field.value?.home()
   if (key === 'b') show('build')
+  if (key === 'm' && !e.repeat) show('chart')
   if (key === ' ') {
     e.preventDefault()
     field.value?.locate()
@@ -537,6 +542,7 @@ scaleWindow()
           :planned="plannedMarch"
           :camera="camera"
           @remember="camera = $event"
+          @chart="show('chart')"
           :focus="marker"
           :scanning="scanning"
           @tap="tap"
@@ -664,7 +670,7 @@ scaleWindow()
       </button>
     </div>
     <div class="shade" v-if="tab" @click.self="close">
-      <aside @contextmenu.prevent="close">
+      <aside :class="{ wide: tab === 'chart' }" @contextmenu.prevent="close">
         <div class="bar">
           <h2 :class="{ visuallyHidden: notice.length > 12 }">{{ title[tab] }}</h2>
           <span v-if="notice" class="ack" role="status">{{ notice }}</span>
@@ -681,6 +687,7 @@ scaleWindow()
                 <Icon :name="id === 'info' ? 'mech' : id" />{{ title[id] }}
               </button>
             </div>
+            <button class="row" @click="show('chart')"><Icon name="locate" />战区图<em>›</em></button>
             <button v-if="!tiny" class="row" @click="centerOn('home')">返回基地</button
             ><button v-if="!tiny" class="row" @click="centerOn('locate')">定位机甲</button>
           </template>
@@ -899,6 +906,19 @@ scaleWindow()
               每列可再排 3 项。开工时扣费，受等级或金属限制的任务会等待。时间已按 {{ v.Speed }} 倍速换算。
             </p>
           </template>
+          <Chart
+            v-else-if="tab === 'chart'"
+            :v="v"
+            :map="map"
+            :tiny="tiny"
+            :center="chartCenter"
+            @locate="visitFront"
+            @inspect="visit"
+            @base="details"
+            @atlas="show('atlas')"
+            @explore="show('explore')"
+            @front="show('front')"
+          />
           <Atlas
             v-else-if="tab === 'atlas'"
             :v="v"
@@ -917,7 +937,8 @@ scaleWindow()
             </div>
             <p v-if="busyPilot" class="danger">{{ busyPilot }}。基地与军队仍可操作。</p>
             <div class="segments">
-              <button @click="centerOn('locate')">定位机甲</button
+              <button @click="show('chart')">战区图</button>
+              <button v-if="!tiny" @click="centerOn('locate')">定位机甲</button
               ><button :disabled="!!busyPilot" @click="pilot({ Kind: 'home' })">机甲回家</button>
             </div>
             <button class="row" v-if="me.Route?.length" @click="send({ Kind: 'stop' })">
@@ -1198,7 +1219,10 @@ scaleWindow()
             </button>
             <button v-if="me.Report" class="row" @click="show('report')">{{ headline }} <em>›</em></button>
             <h3>操作指南</h3>
-            <p>点击地面自动寻路，WASD 逐格移动。按住拖动地图，滚轮缩放。H 返回基地，空格定位机甲。</p>
+            <p>
+              点击地面自动寻路，WASD 逐格移动。按住拖动地图，滚轮缩放。H 返回基地，空格定位机甲，M
+              打开战区图。
+            </p>
             <p>点击带加号的矿脉免费建矿。点建筑可升级、搬迁或拆除。B 建造，R 旋转，右键或 Esc 取消。</p>
             <p>
               在「探索」中指定一处遗迹，机甲可在抵达后自动搜寻。部队可独立讨伐敌营和争夺哨塔，受损后自动维修。

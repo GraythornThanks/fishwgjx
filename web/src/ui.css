@@ -347,13 +347,23 @@ header button {
   cursor: crosshair;
   border: 1px solid #071f2b;
 }
-.minimap div {
+.minimap div,
+.chartToggle {
   display: flex;
   justify-content: space-between;
   color: #c8dce0;
   font-size: 12px;
   font-family: monospace;
   padding: 7px 4px;
+}
+.chartToggle {
+  width: 100%;
+  gap: 2px;
+  padding: 0 2px;
+  font-variant-numeric: tabular-nums;
+}
+.minimap .chartToggle span {
+  color: var(--mint);
 }
 .minimap span {
   font-family: system-ui;
@@ -570,6 +580,9 @@ aside {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+aside.wide {
+  width: min(692px, 100%);
 }
 .bar {
   display: flex;
