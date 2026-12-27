@@ -4,7 +4,7 @@ import "errors"
 
 type BattleRecord struct {
 	Time, Enemy                                                int
-	Defense, Won                                               bool
+	Defense, Won, Assisted                                     bool
 	Kind                                                       string
 	At                                                         Point
 	Troops, Damaged                                            Squad
@@ -70,9 +70,10 @@ func (w *World) fightStep(p *Player) {
 }
 
 func (w *World) cancelAttack(p *Player) {
+	w.returnAid(p.March)
 	if c := w.Fights[p.ID]; c != nil {
 		for _, u := range c.Units {
-			if u.Side == 1 && u.Owner >= 0 && u.Role < len(units) {
+			if u.Side == 1 && u.Owner == p.March.Enemy && u.Owner >= 0 && u.Role < len(units) {
 				o := &w.Players[u.Owner]
 				o.Guarding[u.Role]--
 				o.Troops[u.Role]++
@@ -172,6 +173,10 @@ func (w *World) accountBattle(p *Player, c *Combat, won bool, loot int) {
 			continue
 		}
 		o := &w.Players[id]
+		if m.Support != nil && m.Support.Owner == id {
+			o.Totals.Assists++
+			r.Assisted = true
+		}
 		o.record(r)
 		result := "战败"
 		if r.Won {

@@ -27,6 +27,49 @@ const title = (m: March) =>
 </script>
 
 <template>
+  <section class="aid" v-for="a in v.Alerts" :key="a.Attacker + '-' + a.Arrive">
+    <button class="row" @click="emit('locate', a.At)">
+      <span
+        >支援{{ v.Peers[a.Defender].Name
+        }}<small>{{ v.Peers[a.Attacker].Name }}进攻 ({{ a.At.X }}, {{ a.At.Y }})</small></span
+      >
+      <em>查看地图 ›</em>
+    </button>
+    <template v-if="a.Plan">
+      <p>{{ units(a.Plan.Force) }}</p>
+      <template v-if="a.Ready">
+        <small
+          >预计 {{ rest(a.Plan.Arrive - v.War) }} 抵达，须在
+          {{ rest(a.Deadline - v.War) }} 内出发。战后按受损程度维修。</small
+        >
+        <button
+          class="primary"
+          @click="
+            send({
+              Kind: 'aid',
+              Enemy: a.Attacker,
+              Index: a.Defender,
+              ID: a.Target,
+              ExpectedArrival: a.Arrive,
+            })
+          "
+        >
+          派出 {{ sum(a.Plan.Force) }} 台援军 · 1 行动点
+        </button>
+      </template>
+      <Encounter
+        v-else-if="v.Fights[a.Attacker]"
+        :fight="v.Fights[a.Attacker]!"
+        :attacker="a.Attacker"
+        :enemy="a.Defender"
+      />
+      <p v-else>
+        援军{{ a.Plan.Arrive > v.War ? '还有 ' + rest(a.Plan.Arrive - v.War) + ' 抵达' : '已抵达' }} ·
+        {{ rest(a.Arrive - v.War) }} 后接敌
+      </p>
+    </template>
+    <p v-else>{{ a.Reason }}</p>
+  </section>
   <template v-for="{ m, seat, defending, fight } in active" :key="seat">
     <button class="row" @click="emit('locate', m.TargetAt)">
       <span :class="{ danger: defending }"
@@ -44,9 +87,14 @@ const title = (m: March) =>
       <progress :value="v.War - m.Start" :max="m.End - m.Start"></progress>
     </div>
     <Encounter v-if="fight" :fight="fight" :attacker="seat" :enemy="m.Enemy" />
-    <p v-else>
-      路线 {{ m.Route.length - 1 }} 格 · 破墙 {{ m.Breaches }} 格 · 已遭拦截
+    <p v-else-if="m.Route?.length">
+      {{ defending ? '余下' : '路线' }} {{ m.Route.length - 1 }} 格 · 破墙 {{ m.Breaches }} 格 · 已遭拦截
       {{ m.Hits?.length || 0 }} 次<br />{{ units(m.Force) }}
+    </p>
+    <p v-else>尚未进入侦察视野，来袭兵力未知。驻防部队将在接敌时自动出动。</p>
+    <p v-if="m.Support">
+      <em>{{ v.Peers[m.Support.Owner].Name }}派出 {{ sum(m.Support.Force) }} 台援军</em> ·
+      {{ m.Support.Arrive > v.War ? rest(m.Support.Arrive - v.War) + ' 后抵达' : '已抵达' }}
     </p>
     <h3>{{ defending ? '驻防战术' : '出征战术' }}</h3>
     <div class="segments">
@@ -90,7 +138,9 @@ const title = (m: March) =>
     class="recordCard"
   >
     <summary>
-      <span :class="{ danger: !r.Won }">{{ r.Defense ? '防守' : '进攻' }}{{ r.Won ? '胜利' : '失利' }}</span>
+      <span :class="{ danger: !r.Won }"
+        >{{ r.Assisted ? '增援' : r.Defense ? '防守' : '进攻' }}{{ r.Won ? '胜利' : '失利' }}</span
+      >
       {{ r.Kind === 'pvp' ? '前哨站' : r.Kind === 'relay' ? '哨塔' : '敌营' }} · 送修 {{ sum(r.Damaged) }} 台
       <small
         >第 {{ 1 + Math.floor(r.Time / 86400) }} 天 {{ clock(r.Time) }} ·
@@ -121,6 +171,19 @@ const title = (m: March) =>
   </details>
 </template>
 <style scoped>
+.aid {
+  border: 1px solid #4a8c84;
+  background: #112e35;
+  padding: 0 10px 5px;
+  margin: 7px 0 14px;
+}
+.aid .primary {
+  margin-top: 8px;
+}
+.aid p {
+  margin: 7px 0;
+}
+
 .recordCard {
   background: #112732;
   margin: 7px 0;

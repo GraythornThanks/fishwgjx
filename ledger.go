@@ -3,6 +3,7 @@ package main
 // Ledger counts actual changes since this seat was created (or migrated).
 // A snapshot diff survives log rotation, midnight resets and long host outages.
 type Ledger struct {
+	Assists                                                                                         int
 	Mined, Overflow, Loot, Refunded                                                                 int
 	Built, Donated                                                                                  int
 	Spent, Completed                                                                                [3]int
@@ -11,7 +12,8 @@ type Ledger struct {
 
 func (a Ledger) since(b Ledger) Ledger {
 	d := Ledger{
-		Mined: a.Mined - b.Mined, Overflow: a.Overflow - b.Overflow,
+		Assists: a.Assists - b.Assists,
+		Mined:   a.Mined - b.Mined, Overflow: a.Overflow - b.Overflow,
 		Loot: a.Loot - b.Loot, Refunded: a.Refunded - b.Refunded, Built: a.Built - b.Built, Donated: a.Donated - b.Donated,
 		Repaired: a.Repaired - b.Repaired, Discoveries: a.Discoveries - b.Discoveries,
 		Victories: a.Victories - b.Victories, Defeats: a.Defeats - b.Defeats, Defended: a.Defended - b.Defended,

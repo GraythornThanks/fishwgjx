@@ -17,7 +17,7 @@ import {
 } from './game'
 import { art, pen, ink } from './art'
 import { landscape } from './terrain'
-import { drawMarch } from './march'
+import { drawMarch, drawSupport } from './march'
 import type { Preview } from './preview'
 import Icon from './Icon.vue'
 const props = defineProps<{
@@ -293,7 +293,12 @@ function render() {
   if (props.planned) drawMarch(c, v, props.planned, me.ID, war, t, true)
   if (me.March) drawMarch(c, v, me.March, me.ID, war, t)
   for (const peer of v.Peers) {
-    if (peer.Incoming) drawMarch(c, v, peer.Incoming, peer.ID, war, t)
+    if (peer.Incoming?.Route?.length) drawMarch(c, v, peer.Incoming, peer.ID, war, t)
+    else if (peer.Incoming) brackets(peer.Incoming.TargetAt, 1, '#ff805f')
+  }
+  for (const a of v.Alerts || []) {
+    brackets(a.At, 1, colors[a.Defender])
+    if (!a.Ready && a.Plan?.Route?.length && war < a.Arrive) drawSupport(c, a.Plan, war)
   }
   if (phase(v.Time) >= 2) {
     p(0, 0, 1280, 1280, phase(v.Time) === 2 ? '#ed77322e' : '#101f536a')

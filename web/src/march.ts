@@ -1,4 +1,4 @@
-import { clamp, colors, type State, type Point, type March } from './game'
+import { clamp, colors, type State, type Point, type March, type Support } from './game'
 import { pen, ink } from './art'
 import { vehicle } from './units'
 
@@ -12,7 +12,7 @@ function lead(m: March, war: number) {
   }
   return low
 }
-function along(m: March, step: number): Point {
+function along(m: Pick<March, 'Route'>, step: number): Point {
   const i = Math.floor(Math.max(0, step))
   const a = m.Route[i],
     b = m.Route[i + 1] || a
@@ -102,4 +102,20 @@ export function drawMarch(
       p(x - 16, y - 16, Math.round(32 * portion), 3, tint)
     }
   }
+}
+
+export function drawSupport(c: CanvasRenderingContext2D, plan: Support, war: number) {
+  const route = plan.Route
+  if (!route?.length) return
+  const { p } = pen(c)
+  const progress = clamp((war - plan.Start) / (plan.Arrive - plan.Start), 0, 1) * (route.length - 1)
+  const tint = colors[plan.Owner]
+  for (let i = Math.ceil(progress); i < route.length; i++) {
+    p(route[i].X * 16 + 7, route[i].Y * 16 + 7, 3, 3, tint)
+  }
+  const roles = [2, 1, 0, 3, 4].filter((i) => plan.Force[i])
+  roles.forEach((role, i) => {
+    const pos = along({ Route: route }, progress - i)
+    c.drawImage(vehicle(role, tint), Math.round(pos.X * 16), Math.round(pos.Y * 16))
+  })
 }

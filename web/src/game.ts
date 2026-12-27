@@ -62,12 +62,33 @@ export interface BattleRecord {
   Breaches: number
   Won: boolean
   Defense: boolean
+  Assisted: boolean
   Troops: number[]
   Damaged: number[]
   Loot: number
   Rounds: Round[]
 }
+export interface Support {
+  Owner: number
+  Start: number
+  Arrive: number
+  Force: number[]
+  Route: Point[] | null
+}
+export interface AidAlert {
+  Attacker: number
+  Defender: number
+  Target: number
+  At: Point
+  Arrive: number
+  End: number
+  Deadline: number
+  Ready: boolean
+  Reason: string
+  Plan: Support | null
+}
 export interface March {
+  Support: Support | null
   TargetAt: Point
   Times: number[]
   Tactic: number
@@ -92,6 +113,7 @@ interface Task {
   End: number
 }
 export interface Ledger {
+  Assists: number
   Mined: number
   Overflow: number
   Loot: number
@@ -122,6 +144,7 @@ export interface Bulletin {
   Changes: Ledger
 }
 interface Player {
+  NoPactUntil: number
   Guarding: number[]
   DefenseOrder: number
   Battles: BattleRecord[] | null
@@ -189,6 +212,7 @@ export interface Peer {
   Incoming: March | null
 }
 export interface State {
+  Alerts: AidAlert[] | null
   Fights: (Combat | null)[]
   LaneStatus: string[]
   PatrolStatus: string

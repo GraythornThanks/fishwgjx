@@ -69,6 +69,7 @@ type Peer struct {
 	Incoming                   *March
 }
 type View struct {
+	Alerts                                                                                          []AidAlert
 	Fights                                                                                          [4]*Combat
 	LaneStatus                                                                                      [3]string
 	PatrolStatus                                                                                    string
@@ -87,6 +88,12 @@ func (s *server) view(id int) View {
 	w := s.w
 	p := &w.Players[id]
 	v := View{Boot: s.boot, Paused: s.failed, BackupWarning: s.backupWarning, Me: p, Rev: s.rev, Time: w.Time, War: w.War, Level: w.Level, Speed: s.speed, Rate: w.rate(p), Gap: w.gap(p), Land: w.lands(p), Population: p.population(), Capacity: p.capacity(), Beacon: w.Beacon, Buff: w.TeamBuff, Ally: w.ally(id), AlliedUntil: w.AlliedUntil}
+	if p.March != nil && p.March.Support != nil {
+		me, m := *p, *p.March
+		m.Support = nil
+		me.March = &m
+		v.Me = &me
+	}
 	v.PatrolStatus = p.patrolStatus()
 	for i := range v.LaneStatus {
 		v.LaneStatus[i] = w.laneStatus(p, i)
@@ -108,7 +115,10 @@ func (s *server) view(id int) View {
 	}
 	for i := range w.Players {
 		o := &w.Players[i]
-		if o.March != nil && (o.March.Enemy == id || i == id) {
+		if a := w.aidAlert(p, i); a != nil {
+			v.Alerts = append(v.Alerts, *a)
+		}
+		if o.March != nil && (o.March.Enemy == id || i == id || o.March.Support != nil && o.March.Support.Owner == id) {
 			v.Fights[i] = w.Fights[i]
 		}
 		peer := Peer{ID: i, Name: o.Name, Online: s.online[i] > 0, Protected: w.protected(o), Claimed: w.Sessions[i] != "", Home: o.Home, Score: o.Score, Power: o.power(), Shield: max(o.Shield, o.LastRaid)}
@@ -122,7 +132,7 @@ func (s *server) view(id int) View {
 				}
 			}
 			if o.March != nil && o.March.Enemy == id {
-				peer.Incoming = o.March
+				peer.Incoming = p.warning(o.March, w.War)
 			}
 		}
 		v.Peers[i] = peer

@@ -4,6 +4,7 @@ import Icon from './Icon.vue'
 import Field from './Field.vue'
 import Deployment from './Deployment.vue'
 import Front from './Front.vue'
+import Pact from './Pact.vue'
 import { abilities } from './units'
 import { usePreview } from './preview'
 import Report from './Report.vue'
@@ -57,6 +58,14 @@ const headline = computed(() => {
 const managed = computed(() => me.value.Auto.some(Boolean) || me.value.AutoPatrol)
 const salvageValue = computed(() => Math.min(120, 144 - me.value.Bonus, 24000 - me.value.Metal))
 const incoming = computed(() => props.v.Peers.find((a) => a.Incoming))
+const assistance = computed(() => props.v.Alerts?.find((a) => a.Ready) || props.v.Alerts?.[0])
+const aidText = computed(() => {
+  const a = assistance.value
+  if (!a) return ''
+  if (a.Ready) return '盟友求援 · 还可派兵 ' + rest(a.Deadline - props.v.War)
+  if (a.Plan) return '增援中 · ' + rest(a.End - props.v.War)
+  return '盟友受袭 · ' + rest(a.End - props.v.War)
+})
 const rest = (s: number) => duration(s / props.v.Speed)
 const field = ref<InstanceType<typeof Field>>()
 const title: Record<string, string> = {
@@ -431,8 +440,9 @@ scaleWindow()
           <button v-if="incoming" class="danger" @click="show('front')">
             {{ incoming.Name }} 来袭 · {{ rest(incoming.Incoming!.End - v.War) }}
           </button>
+          <button v-if="assistance" @click="show('front')">{{ aidText }}</button>
           <button
-            v-if="unread && !incoming && !me.Route?.length && !me.March"
+            v-if="unread && !incoming && !assistance && !me.Route?.length && !me.March"
             @click="show('report')"
             class="bulletin"
           >
@@ -484,12 +494,13 @@ scaleWindow()
             @click="show(id)"
           >
             <Icon :name="id" :size="30" />{{ title[id]
-            }}<i v-if="id === 'logs' && (incoming || unread)" class="dot"></i>
+            }}<i v-if="id === 'logs' && (incoming || assistance || unread)" class="dot"></i>
           </button>
         </div>
         <div class="dock narrow">
           <button v-for="id in smallNav" :key="id" @click="show(id)">
-            <Icon :name="id === 'jobs' ? 'upgrade' : id" :size="21" />{{ title[id] }}
+            <Icon :name="id === 'jobs' ? 'upgrade' : id" :size="21" />{{ title[id]
+            }}<i v-if="id === 'more' && (incoming || assistance || unread)" class="dot"></i>
           </button>
         </div>
         <button class="speed" @click="show('info')">
@@ -506,16 +517,18 @@ scaleWindow()
       </button>
       <button
         class="last"
-        @click="show(incoming ? 'front' : unread ? 'report' : me.March ? 'front' : 'logs')"
+        @click="show(incoming || assistance ? 'front' : unread ? 'report' : me.March ? 'front' : 'logs')"
       >
         {{
           incoming
             ? '⚠ ' + incoming.Name + ' 正在进攻'
-            : unread
-              ? headline
-              : me.March
-                ? '部队出征中 · ' + rest(me.March.End - v.War)
-                : me.Logs[0].Text
+            : assistance
+              ? aidText
+              : unread
+                ? headline
+                : me.March
+                  ? '部队出征中 · ' + rest(me.March.End - v.War)
+                  : me.Logs[0].Text
         }}
       </button>
     </div>
@@ -884,6 +897,7 @@ scaleWindow()
             <button v-else-if="v.Gap > 0" class="row" @click="send({ Kind: 'truce' })">
               申请 6 小时停战保护
             </button>
+            <Pact :v="v" :send="send" @front="show('front')" />
             <h3>中央信标 · {{ v.Beacon }} / 4</h3>
             <p>每人每周最多贡献两份。修复成功后全员下周维修缩短 15 分钟，失败返还捐款。</p>
             <button

@@ -1,9 +1,5 @@
 package main
 
-import (
-	"sort"
-)
-
 var strength = Squad{6, 10, 18, 19, 12}
 
 func (p *Player) forcePower(force Squad) int {
@@ -18,39 +14,6 @@ func (p *Player) forcePower(force Squad) int {
 	return n * pct / 100
 }
 
-func (w *World) updateAlliance() {
-	if w.AlliedUntil > w.Time {
-		return
-	}
-	w.AlliedUntil = 0
-	var ids []int
-	for i := range w.Players {
-		if w.Sessions[i] != "" {
-			ids = append(ids, i)
-		}
-	}
-	if len(ids) < 4 {
-		return
-	}
-	sort.SliceStable(ids, func(i, j int) bool { return w.Players[ids[i]].power() < w.Players[ids[j]].power() })
-	if 4*(w.Players[ids[1]].power()+6) < 3*(w.Players[ids[2]].power()+6) {
-		w.Allies = [2]int{ids[0], ids[1]}
-		w.AlliedUntil = w.Time + Day
-		for _, id := range w.Allies {
-			w.Players[id].log(w.Time, "两支落后阵营自动结盟，24 小时内互不进攻，前线防御加强")
-		}
-	}
-}
-func (w *World) ally(id int) int {
-	if w.AlliedUntil > w.Time {
-		for k, v := range w.Allies {
-			if v == id {
-				return w.Allies[1-k]
-			}
-		}
-	}
-	return -1
-}
 func (w *World) defense(m *March) int {
 	p := &w.Players[m.Enemy]
 	n := 55 + p.forcePower(defaultSquad(p.Troops))/3

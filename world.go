@@ -88,6 +88,7 @@ func (s Squad) count() int {
 }
 
 type March struct {
+	Support                   *Support
 	Fire, Armor               int
 	Hits                      []Interception
 	TargetAt                  Point
@@ -103,6 +104,7 @@ type March struct {
 }
 type Recovery struct{ Index, Count, End int }
 type Player struct {
+	NoPactUntil                                               int
 	Guarding                                                  Squad
 	DefenseOrder                                              int
 	Battles                                                   []BattleRecord

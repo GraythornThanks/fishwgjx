@@ -266,6 +266,9 @@ func (w *World) deploy(p *Player, a Action) error {
 	if m.Enemy >= 0 {
 		p.Cooldown[m.Enemy] = w.War + 6*Hour
 		p.Shield = 0
+		if ally := w.ally(m.Enemy); ally >= 0 {
+			w.Players[ally].log(w.Time, "盟友预警！%s 正在进攻%s的据点，可在前线指挥中派出援军", p.Name, w.Players[m.Enemy].Name)
+		}
 		w.Players[m.Enemy].log(w.Time, "警报！%s 正向 (%d, %d) 进军", p.Name, m.TargetAt.X, m.TargetAt.Y)
 	}
 	p.AP--

@@ -60,6 +60,7 @@ func (w *World) intercept(p *Player) {
 	}
 }
 func (w *World) recall(p *Player) {
+	w.returnAid(p.March)
 	if len(p.March.Hits) == 0 {
 		p.returnUnits()
 		return

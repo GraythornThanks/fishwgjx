@@ -61,24 +61,48 @@ func (w *World) checkFights() error {
 				}
 			}
 		}
+		if m != nil && m.Support != nil {
+			a := m.Support
+			if !between(a.Owner, 0, 3) || m.Enemy < 0 || a.Owner == m.Enemy || a.Owner == i || !between(a.Force.count(), 1, 4) || len(a.Route) == 0 || len(a.Route) > N*N || !between(a.Start, m.Start, w.War) || !between(a.Arrive, a.Start, m.Arrive) || !pointGoal(m.TargetAt, m.Kind == "pvp")(a.Route[len(a.Route)-1]) {
+				return fmt.Errorf("席位 %d 增援记录异常", i+1)
+			}
+			for _, pt := range a.Route {
+				if !pt.valid() {
+					return fmt.Errorf("席位 %d 增援路线异常", i+1)
+				}
+			}
+			for k, n := range a.Force {
+				if !between(n, 0, 4) {
+					return fmt.Errorf("席位 %d 增援兵力异常", i+1)
+				}
+				if c == nil {
+					reserved[a.Owner][k] += n
+				}
+			}
+		}
 		if c == nil {
 			continue
 		}
 		if m == nil || m.Arrive > w.War || !validCombat(c) {
 			return fmt.Errorf("席位 %d 交火状态异常", i+1)
 		}
-		var attackers Squad
+		var attackers, support Squad
 		for _, u := range c.Units {
 			if u.Owner < 0 || u.Role >= len(units) {
 				continue
 			}
 			if u.Side == 1 {
+				if m.Support != nil && u.Owner == m.Support.Owner {
+					support[u.Role]++
+				} else if u.Owner != m.Enemy {
+					return fmt.Errorf("席位 %d 守军来源异常", i+1)
+				}
 				reserved[u.Owner][u.Role]++
 			} else if u.Owner == i {
 				attackers[u.Role]++
 			}
 		}
-		if attackers != m.Force {
+		if attackers != m.Force || m.Support != nil && m.Support.Force != support {
 			return fmt.Errorf("席位 %d 出征单位不一致", i+1)
 		}
 	}

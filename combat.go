@@ -314,8 +314,11 @@ func (w *World) neutralGuard(m *March) Squad {
 	return Squad{1, 4, 1, 1, 1}
 }
 
-func (w *World) garrison(p *Player) (reserve Squad) {
-	limit := max(4, 8-max(0, w.lands(p)-2))
+func (w *World) garrison(p *Player) Squad {
+	return p.reserveGuard(max(4, 8-max(0, w.lands(p)-2)))
+}
+
+func (p *Player) reserveGuard(limit int) (reserve Squad) {
 	for pass := 0; pass < 12; pass++ {
 		for _, i := range []int{tank, assault, scout, artillery, drone} {
 			if p.Troops[i] > reserve[i] {
@@ -345,6 +348,11 @@ func (w *World) prepareCombat(p *Player, m *March, guard Squad) *Combat {
 		}
 		c.Orders[1] = def.DefenseOrder
 		c.deploy(guard, 1, def.ID, fire, armor)
+		if a := m.Support; a != nil {
+			ally := &w.Players[a.Owner]
+			f, h := ally.modifiers()
+			c.deploy(a.Force, 1, a.Owner, f, h)
+		}
 		c.add(core, 1, -1, fire, armor+min(30, 15*m.Breaches))
 		for range m.Batteries {
 			c.add(gun, 1, -1, fire, armor)

@@ -9,14 +9,14 @@ import (
 )
 
 type Action struct {
-	Tactic, ExpectedOwner            int
-	Request                          string
-	Seat                             int
-	Kind, Item, Name                 string
-	At, To                           Point
-	ID, Enemy, Index, Lane, Dir, Seq int
-	Force                            Squad
-	Enable, Confirm                  bool
+	Tactic, ExpectedOwner, ExpectedArrival int
+	Request                                string
+	Seat                                   int
+	Kind, Item, Name                       string
+	At, To                                 Point
+	ID, Enemy, Index, Lane, Dir, Seq       int
+	Force                                  Squad
+	Enable, Confirm                        bool
 }
 
 func (w *World) locked(p *Player, zone int) bool {
@@ -368,6 +368,10 @@ func (w *World) command(p *Player, a Action) (string, error) {
 			w.Players[i].log(w.Time, "%s 捐献了 300 金属，信标修复进度 %d/4", p.Name, w.Beacon)
 		}
 		return "感谢支援中央信标", nil
+	case "aid":
+		return w.sendAid(p, a)
+	case "leavePact":
+		return w.leavePact(p, a)
 	case "tactic":
 		return w.tactics(p, a)
 	case "dispatch":
