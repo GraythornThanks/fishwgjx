@@ -178,7 +178,9 @@ export interface Ledger {
   AidUsed: number
   Honor: number
 }
+export const specialties = ['未选', '开采', '突击', '坚守']
 export interface Bulletin {
+  NewSpecial?: number
   From: number
   Until: number
   Paused: number
@@ -231,6 +233,8 @@ interface Player {
   Reserve: number
   Focus: number
   Special: number
+  NextSpecial: number
+  SpecialAt: number
   Troops: number[]
   Repairing: number[]
   Repaired: number[]

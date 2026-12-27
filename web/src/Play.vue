@@ -17,6 +17,7 @@ import Pact from './Pact.vue'
 import Records from './Records.vue'
 import Honor from './Honor.vue'
 import Spotlight from './Spotlight.vue'
+import Special from './Special.vue'
 import { abilities } from './units'
 import { usePreview } from './preview'
 import Report from './Report.vue'
@@ -952,17 +953,7 @@ scaleWindow()
               </button>
             </template>
             <button v-if="lane === 2" class="primary" @click="show('explore')">前往探索与出征</button>
-            <template v-if="lane === 1">
-              <h3>阵营专精</h3>
-              <button
-                class="row"
-                v-for="(name, i) in ['开采 · 每小时多 4 金属', '突击 · 部队战力 +6%', '坚守 · 驻防耐久 +9%']"
-                :key="i"
-                @click="send({ Kind: 'special', Index: i })"
-              >
-                {{ name }}<em>{{ me.Special === i + 1 ? '已选' : '选择' }}</em>
-              </button>
-            </template>
+            <Special v-if="lane === 1" :v="v" :send="send" />
             <p>
               每列可再排 3 项。开工时扣费，受等级或金属限制的任务会等待。时间已按 {{ v.Speed }} 倍速换算。
             </p>

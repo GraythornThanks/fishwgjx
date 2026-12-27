@@ -20,6 +20,9 @@ func TestBrowserFixture(t *testing.T) {
 		w.Keys[id] = randomCode(5)
 	}
 	switch os.Getenv("WGJX_FIXTURE_KIND") {
+	case "special":
+		run(t, w, &w.Players[0], Action{Kind: "special", Index: 0})
+		step(w, Day-480, true)
 	case "spotlight":
 		for id := range 2 {
 			p := &w.Players[id]

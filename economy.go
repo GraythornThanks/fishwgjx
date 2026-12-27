@@ -266,6 +266,9 @@ func (w *World) advance(nowMS int64, speed int, running bool) {
 			if p.March != nil && running {
 				step = min(step, w.nextCombat(p)-w.War)
 			}
+			if p.NextSpecial != 0 && p.SpecialAt > w.Time {
+				step = min(step, p.SpecialAt-w.Time)
+			}
 			if w.Time < p.AutoAt {
 				step = min(step, p.AutoAt-w.Time)
 			}
@@ -295,6 +298,7 @@ func (w *World) advance(nowMS int64, speed int, running bool) {
 		reassess := w.Time%Hour == 0 || w.Time == w.PactAt || w.Time == w.AlliedUntil
 		var completed [4]bool
 		for i := range w.Players {
+			w.Players[i].settleSpecial(w.Time)
 			completed[i] = w.finish(&w.Players[i])
 			reassess = reassess || completed[i]
 		}

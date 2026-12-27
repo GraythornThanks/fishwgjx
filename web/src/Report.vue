@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { clock, duration, type Bulletin } from './game'
+import { clock, duration, specialties, type Bulletin } from './game'
 import Icon from './Icon.vue'
 
 const props = defineProps<{ report: Bulletin; pending: number }>()
@@ -62,6 +62,7 @@ const number = (n: number) => n.toLocaleString('en-US')
         ><b>{{ n }}</b>
       </div>
     </div>
+    <p v-if="report.NewSpecial">预约已生效 · 切换为{{ specialties[report.NewSpecial] }}专精</p>
     <p v-if="d.ResearchSeconds">遗迹资料令科研提前 {{ d.ResearchSeconds }} 个世界秒。</p>
     <p v-if="d.JointWins">联合行动成功 · 合作记录 +{{ d.JointWins }}</p>
     <p v-if="d.Refits">训练完成的单位中，{{ d.Refits }} 台来自改训。</p>

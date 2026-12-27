@@ -133,6 +133,11 @@ func (w *World) issueDefense(p *Player, wave int) (string, error) {
 func (w *World) defenseForecast(p *Player, m *March) *Forecast {
 	sim := *w
 	sim.War = m.Arrive
+	// The next specialization may already be booked at contact. Copy just
+	// the selected value, without logging or consuming the actual order.
+	if p.NextSpecial != 0 && p.SpecialAt <= w.Time+m.Arrive-w.War {
+		sim.Players[p.ID].Special = p.NextSpecial
+	}
 	order := *m
 	red := &Player{ID: -1, March: &order}
 	sim.intercept(red)

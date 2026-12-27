@@ -22,6 +22,7 @@ const mending = computed(() => me.value.Buildings.filter((b) => (b.RepairUntil |
 const order = computed(() =>
   siege.value || cooling.value ? undefined : { Kind: 'defense', Index: level.value, Seat: me.value.ID + 1 },
 )
+const previewTravel = ref(0)
 const { result, failed, refresh } = usePreview<Plan>(
   order,
   computed(() =>
@@ -29,6 +30,9 @@ const { result, failed, refresh } = usePreview<Plan>(
       me.value.Seq,
       me.value.Troops,
       me.value.Lv,
+      me.value.Special,
+      me.value.NextSpecial,
+      !!me.value.NextSpecial && me.value.SpecialAt <= props.v.Time + previewTravel.value,
       props.v.Level,
       props.v.Ally,
       props.v.Land,
@@ -49,7 +53,10 @@ const formation = (s: number[]) =>
 const names = ['先遣队', '攻坚队', '主力军']
 const next = computed(() => 108000 - (props.v.War % 108000))
 const station = computed(() => props.v.Sites.find((s) => s.ID === me.value.ID * 6 + 6))
-watch(plan, (m) => emit('path', m || undefined))
+watch(plan, (m) => {
+  if (m) previewTravel.value = m.Arrive - m.Start
+  emit('path', m || undefined)
+})
 onBeforeUnmount(() => emit('path'))
 async function challenge() {
   if (acting.value || !order.value) return

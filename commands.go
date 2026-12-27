@@ -358,11 +358,7 @@ func (w *World) command(p *Player, a Action) (string, error) {
 		p.AutoRefit = a.Enable
 		return "发展计划已保存", nil
 	case "special":
-		if !between(a.Index, 0, 2) {
-			break
-		}
-		p.Special = a.Index + 1
-		return "专精已调整", nil
+		return w.chooseSpecial(p, a)
 	case "explore":
 		if a.Enable {
 			return w.sendSearch(p, a.ID)

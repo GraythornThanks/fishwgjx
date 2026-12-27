@@ -44,10 +44,12 @@ func (d Ledger) net() int {
 }
 
 type Absence struct {
+	Special                 int
 	Time, War, Metal, Level int
 	Totals                  Ledger
 }
 type Bulletin struct {
+	NewSpecial                                                   int `json:",omitempty"`
 	From, Until, Paused, Before, After, InitialLevel, FinalLevel int
 	Changes                                                      Ledger
 }
@@ -61,7 +63,7 @@ func (w *World) leave(id int) {
 		return
 	}
 	p := &w.Players[id]
-	w.Away[id] = &Absence{Time: w.Time, War: w.War, Metal: p.Metal, Level: w.Level, Totals: p.Totals}
+	w.Away[id] = &Absence{Special: p.Special, Time: w.Time, War: w.War, Metal: p.Metal, Level: w.Level, Totals: p.Totals}
 }
 
 func (w *World) resume(id int) {
@@ -78,12 +80,15 @@ func (w *World) resume(id int) {
 	d := p.Totals.since(absence.Totals)
 	elapsed := w.Time - absence.Time
 	// Brief connection interruptions must not bury the last real report.
-	if elapsed < 300 && d.Completed == [3]int{} && d.ResearchSeconds+d.Repelled+d.Breached+d.Repaired+d.Discoveries+d.Victories+d.Defeats+d.Lost+d.Defended+d.Assists+d.JointWins+d.SignalParts+d.PilotFights+d.AidGranted+d.Refunded == 0 {
+	if elapsed < 300 && p.Special == absence.Special && d.Completed == [3]int{} && d.ResearchSeconds+d.Repelled+d.Breached+d.Repaired+d.Discoveries+d.Victories+d.Defeats+d.Lost+d.Defended+d.Assists+d.JointWins+d.SignalParts+d.PilotFights+d.AidGranted+d.Refunded == 0 {
 		return
 	}
 	p.Report = &Bulletin{
 		From: absence.Time, Until: w.Time, Paused: elapsed - (w.War - absence.War),
 		Before: absence.Metal, After: p.Metal, InitialLevel: absence.Level, FinalLevel: w.Level, Changes: d,
+	}
+	if p.Special != absence.Special {
+		p.Report.NewSpecial = p.Special
 	}
 }
 

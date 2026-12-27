@@ -263,6 +263,15 @@ func decodeWorld(data []byte) (*World, int, error) {
 		}
 		w.Version = 18
 	}
+	if w.Version == 18 {
+		// Preserve any existing choice, with no retroactive lock or new order.
+		for i, a := range w.Away {
+			if a != nil {
+				a.Special = w.Players[i].Special
+			}
+		}
+		w.Version = 19
+	}
 	if w.Version != saveVersion {
 		return nil, original, fmt.Errorf("无法识别存档版本 %d，原文件未改动", original)
 	}
@@ -291,13 +300,19 @@ func (w *World) validate() error {
 	var occupied [N * N]bool
 	for i := range w.Players {
 		p := &w.Players[i]
+		if a := w.Away[i]; a != nil && !between(a.Special, 0, 3) {
+			return fmt.Errorf("席位 %d 离线专精异常", i+1)
+		}
+		if p.Report != nil && !between(p.Report.NewSpecial, 0, 3) {
+			return fmt.Errorf("席位 %d 离线报告异常", i+1)
+		}
 		if !between(p.LastExpansion, 0, w.War) || !between(p.ExchangeAt, 0, w.War+Day) {
 			return fmt.Errorf("席位 %d 战线整备时间无效", i+1)
 		}
 		if !p.HonorToday.valid(p, w) {
 			return fmt.Errorf("席位 %d 今日荣誉明细不符", i+1)
 		}
-		if p.ID != i || !p.Home.valid() || !p.Mech.valid() || !w.areaOpen(p.Mech) || len(p.Seen) != N*N || w.Keys[i] == "" || !between(p.Metal, 0, Capacity) || !between(p.Focus, 0, 2) || !between(p.Special, 0, 3) {
+		if p.ID != i || !p.Home.valid() || !p.Mech.valid() || !w.areaOpen(p.Mech) || len(p.Seen) != N*N || w.Keys[i] == "" || !between(p.Metal, 0, Capacity) || !between(p.Focus, 0, 2) || !p.validSpecial(w.Time) {
 			return fmt.Errorf("席位 %d 状态异常", i+1)
 		}
 		if !between(p.ResearchLead, 0, (8+len(islands))*researchPerRuin) || p.Totals.ResearchSeconds < 0 || p.Totals.ResearchSeconds+p.ResearchLead > (8+len(islands))*researchPerRuin {
