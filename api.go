@@ -68,6 +68,9 @@ func (s *server) api(rw http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handle(r *http.Request, req apiRequest) reply {
+	if r.URL.Path == "/api/outlook" {
+		return s.outlook(r, req.Action)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.tick()

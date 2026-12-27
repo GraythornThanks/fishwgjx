@@ -35,9 +35,10 @@ export interface Plan extends Preview {
 
 // Debounce continuous wall drags. Cancel pending requests and ignore a late
 // result as soon as the order changes. The server checks the real order again.
-export function usePreview<T extends Preview = Preview>(
+export function usePreview<T = Preview>(
   order: ComputedRef<Record<string, unknown> | undefined>,
   context: ComputedRef<string>,
+  endpoint: 'preview' | 'outlook' = 'preview',
 ) {
   const result = shallowRef<T>()
   const failed = shallowRef(false)
@@ -46,14 +47,16 @@ export function usePreview<T extends Preview = Preview>(
   const retry = ref(0)
   watch(
     [() => JSON.stringify(order.value), context, retry],
-    ([body], _, clean) => {
-      result.value = undefined
+    ([body], previous, clean) => {
+      // Keep the dated read-only chart in place while updating the same plan.
+      // Removing it would reset the scroll position on every new world hour.
+      if (endpoint !== 'outlook' || !body || previous?.[0] !== body) result.value = undefined
       failed.value = false
       if (!body) return
       const controller = new AbortController()
       const timer = window.setTimeout(async () => {
         try {
-          const reply = await request<T>('preview', body, controller.signal)
+          const reply = await request<T>(endpoint, body, controller.signal)
           if (!controller.signal.aborted) result.value = reply
         } catch {
           if (!controller.signal.aborted) failed.value = true

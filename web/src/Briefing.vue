@@ -85,6 +85,9 @@ const rest = computed(() => duration((86400 - (props.v.Time % 86400)) / props.v.
         </button>
       </div>
     </div>
+    <button class="row" @click="emit('page', 'outlook')">
+      <Icon name="metal" :size="24" />托管试算 <em>24 / 72 小时 ›</em>
+    </button>
     <div class="links">
       <button @click="emit('page', 'auto')">托管设置</button>
       <button @click="emit('page', 'roster')">四方势力</button>

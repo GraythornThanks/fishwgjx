@@ -298,7 +298,7 @@ func (s *server) socket(rw http.ResponseWriter, r *http.Request) {
 }
 func (s *server) routes(static http.Handler) http.Handler {
 	mux := http.NewServeMux()
-	for _, route := range []string{"GET /api/map", "GET /api/state", "GET /api/records", "POST /api/join", "POST /api/command", "POST /api/preview"} {
+	for _, route := range []string{"GET /api/map", "GET /api/state", "GET /api/records", "POST /api/join", "POST /api/command", "POST /api/preview", "POST /api/outlook"} {
 		mux.HandleFunc(route, s.api)
 	}
 	mux.HandleFunc("GET /api/health", s.health)

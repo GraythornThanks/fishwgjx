@@ -140,6 +140,7 @@ const title: Record<string, string> = {
   more: '更多',
   brief: '今日安排',
   plan: '托管',
+  outlook: '托管',
   jobs: '队列',
   base: '基地管理',
   site: '野外行动',
@@ -1179,9 +1180,10 @@ scaleWindow()
             </template>
           </template>
           <Steward
-            v-else-if="tab === 'auto' || tab === 'plan'"
+            v-else-if="tab === 'auto' || tab === 'plan' || tab === 'outlook'"
             :key="tab"
             :plan="tab === 'plan'"
+            :outlook="tab === 'outlook'"
             :v="v"
             :send="send"
             @close="close"
