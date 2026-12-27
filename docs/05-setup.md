@@ -56,6 +56,8 @@ pnpm --dir web run dev
 
 [浏览器脚本](../tests/demo.mjs)使用临时数据库和随机回环端口。Playwright 已加入前端开发依赖。执行 `node tests/demo.mjs` 检查玩法，执行 `node tests/connection.mjs` 检查回执与重连，执行 `node tests/return.mjs` 检查多标签页、后台、停服补算与回归简报。若没有可用的浏览器，可从开发机执行 `pnpm --dir web exec playwright install chromium --only-shell`。如果现有安装位于其他路径，可设置 `PLAYWRIGHT_MODULE` 为 Playwright 模块绝对路径，`CHROMIUM_BIN` 为 Chromium 可执行文件路径。可选参数为测试的主机程序路径，默认使用 Linux 发行文件。环境变量 `DEMO_SHOTS` 可指定已有截图目录。
 
+执行 `./scripts/test-browser.sh` 可依次跑完浏览器场景。单独检查兵营和离线托管可执行 `./scripts/test-browser.sh roster steward return`。完整测试包含一次真实等待约 12 分钟的盟约观察期。设置 `WGJX_BIN` 可指定同版本的主机程序。测试用的初始存档由当前源码生成。
+
 - Go 测试覆盖四个出生区通行、建造回滚、排队、战损与蓝图、追赶与保护、席位隔离、数据库重启和存档失败回滚。
 - 时间测试比较了分段推进与一次性补算 8 个世界日的结果，并把托管世界推进到第 56 天，检查等级上限和库存。
 - 浏览器测试使用四个独立会话，验证小窗建矿、连建围墙、搬迁炮塔、训练、速览、遗迹、出征、刷新和在线人数变化。两席还实测了侦察、占领中立哨塔、向持有者发出预警、争夺易主与战败保护。另开浏览器输入原席位码后，角色和探索进度均能恢复。

@@ -317,24 +317,6 @@ func (w *World) neutralGuard(m *March) Squad {
 	return Squad{1, 4, 1, 1, 1}
 }
 
-func (w *World) garrison(p *Player) Squad {
-	return p.reserveGuard(max(4, 8-max(0, w.lands(p)-2)))
-}
-
-func (p *Player) reserveGuard(limit int) (reserve Squad) {
-	for pass := 0; pass < 12; pass++ {
-		for _, i := range []int{tank, assault, scout, artillery, drone} {
-			if p.Troops[i] > reserve[i] {
-				reserve[i]++
-			}
-			if reserve.count() >= limit {
-				return
-			}
-		}
-	}
-	return
-}
-
 func (w *World) prepareCombat(p *Player, m *March, guard Squad) *Combat {
 	c := m.attackers(p)
 	if m.Pilot {

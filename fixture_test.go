@@ -20,6 +20,13 @@ func TestBrowserFixture(t *testing.T) {
 		w.Keys[id] = randomCode(5)
 	}
 	switch os.Getenv("WGJX_FIXTURE_KIND") {
+	case "barracks":
+		p := &w.Players[0]
+		p.Auto = [3]bool{}
+		for range 6 {
+			run(t, w, p, Action{Kind: "enqueue", Lane: 2, Index: scout})
+			step(w, training[scout], true)
+		}
 	case "islands":
 		step(w, 42*Day, true)
 		p := &w.Players[0]

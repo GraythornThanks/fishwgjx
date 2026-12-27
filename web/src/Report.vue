@@ -62,6 +62,7 @@ const number = (n: number) => n.toLocaleString('en-US')
         ><b>{{ n }}</b>
       </div>
     </div>
+    <p v-if="d.Refits">训练完成的单位中，{{ d.Refits }} 台来自改训。</p>
     <p v-if="report.FinalLevel !== report.InitialLevel">
       世界上限 Lv.{{ report.InitialLevel }} → Lv.{{ report.FinalLevel }}
     </p>

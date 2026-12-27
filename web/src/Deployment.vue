@@ -44,7 +44,15 @@ function fill() {
   for (let n = 1; n <= 12; n++) for (let i = 0; i < 5 && sum(next) < 12; i++) if (available[i] >= n) next[i]++
   squad.value = next
 }
-fill()
+const saved = computed(() => me.value.Formation)
+const hasPreset = computed(() => sum(saved.value.Field) > 0)
+const missing = computed(() => sum(saved.value.Field.map((n, i) => Math.max(0, n - me.value.Troops[i]))))
+function applyPreset() {
+  squad.value = saved.value.Field.map((n, i) => Math.min(n, me.value.Troops[i]))
+  tactic.value = saved.value.Tactic
+}
+if (hasPreset.value) applyPreset()
+else fill()
 const order = computed(() => {
   if (!total.value) return
   return {
@@ -114,6 +122,7 @@ async function dispatch() {
       <b>{{ name }}</b
       ><em>{{ total }} / 12 台</em>
     </div>
+    <small v-if="missing" class="danger">常用编队缺 {{ missing }} 台。请核对在营数量和出征名单。</small>
     <div class="box route" aria-live="polite">
       <template v-if="march">
         <div>
@@ -181,7 +190,15 @@ async function dispatch() {
     <div class="segments">
       <button @click="squad = [0, 0, 0, 0, 0]">清空</button>
       <button @click="fill">自动编队</button>
+      <button v-if="hasPreset" @click="applyPreset">常用编队</button>
     </div>
+    <button
+      class="row"
+      :disabled="!total"
+      @click="send({ Kind: 'formation', Force: squad, Tactic: tactic, Enable: saved.Patrol })"
+    >
+      存为常用编队 <em>{{ saved.Patrol ? '同步自动讨伐' : tactics[tactic] }}</em>
+    </button>
     <div class="deployFooter">
       <button class="primary" :disabled="submitting || !total || (!failed && !result)" @click="dispatch">
         {{

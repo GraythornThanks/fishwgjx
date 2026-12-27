@@ -127,7 +127,7 @@ func TestRejectInvalidWorld(t *testing.T) {
 	}{
 		{"future", func(w *World) { w.Version = saveVersion + 1 }},
 		{"fog", func(w *World) { w.Players[0].Seen = nil }},
-		{"job", func(w *World) { w.Players[0].Jobs[0] = &Task{999, 3, 30} }},
+		{"job", func(w *World) { w.Players[0].Jobs[0] = &Task{Index: 999, Start: 3, End: 30} }},
 		{"terrain", func(w *World) { w.Players[3].Buildings[0].Point = Point{79, 79} }},
 		{"march", func(w *World) { w.Players[2].March = &March{Target: 0, Enemy: -5, Kind: "pvp", End: 10} }},
 	} {

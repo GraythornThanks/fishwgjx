@@ -311,6 +311,10 @@ func (w *World) command(p *Player, a Action) (string, error) {
 			p.Auto[a.Lane] = a.Enable
 		}
 		return "托管权限已保存", nil
+	case "formation":
+		return w.formation(p, a)
+	case "refit":
+		return w.refit(p, a.Index, a.ID, false)
 	case "plan":
 		if !between(a.Index, 0, 2) || !between(a.ID, 0, Capacity) {
 			break
@@ -326,6 +330,7 @@ func (w *World) command(p *Player, a Action) (string, error) {
 		p.Focus = a.Index
 		p.Reserve = a.ID
 		p.TrainGoal = a.Force
+		p.AutoRefit = a.Enable
 		return "发展计划已保存", nil
 	case "special":
 		if !between(a.Index, 0, 2) {

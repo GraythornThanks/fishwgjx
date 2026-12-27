@@ -11,7 +11,7 @@ const props = defineProps<{
   map: MapData
   send: (cmd: Record<string, unknown>) => Promise<boolean>
 }>()
-const emit = defineEmits<{ front: []; path: [m?: March] }>()
+const emit = defineEmits<{ formation: []; front: []; path: [m?: March] }>()
 const level = ref(1)
 const acting = ref(false)
 const me = computed(() => props.v.Me)
@@ -157,6 +157,9 @@ watchEffect(() => {
     </button>
     <small>挑战不扣行动点，守军会实际送修。战败时建筑免费修复，保留库存、科研和领地。</small>
     <h3>自动驻防</h3>
+    <button class="row" @click="emit('formation')">
+      调整驻防编队 <em>{{ sum(v.Garrison) }} / {{ v.GuardLimit }} 台 ›</em>
+    </button>
     <div class="segments">
       <button
         v-for="(t, i) in tactics"

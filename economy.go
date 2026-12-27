@@ -12,7 +12,7 @@ type Quote struct {
 
 func (w *World) quote(p *Player, lane, i int) Quote {
 	if lane == 2 {
-		q := Quote{Name: units[i], Cost: unitCost[i], Duration: training[i] * 100 / (100 + min(40, (p.Lv[2]-1)*6+10*(p.count("barracks")-1)))}
+		q := trainingQuote(p, i)
 		if p.population() >= p.capacity() {
 			q.Reason = "兵营已满"
 		}
@@ -41,6 +41,13 @@ func (w *World) quote(p *Player, lane, i int) Quote {
 	return q
 }
 func (w *World) start(p *Player, lane, i int, auto bool) bool {
+	if auto && lane == 2 && p.AutoRefit && p.population() == p.capacity() {
+		if source := p.surplus(); source >= 0 {
+			_, err := w.refit(p, source, i, true)
+			return err == nil
+		}
+		return false
+	}
 	q := w.quote(p, lane, i)
 	if q.Reason != "" || q.Cost > p.Metal {
 		return false
@@ -53,7 +60,7 @@ func (w *World) start(p *Player, lane, i int, auto bool) bool {
 		p.Totals.AidUsed++
 	}
 	p.spend(q.Cost, &p.Totals.Spent[lane])
-	p.Jobs[lane] = &Task{i, w.Time, w.Time + q.Duration}
+	p.Jobs[lane] = &Task{Index: i, Start: w.Time, End: w.Time + q.Duration}
 	return true
 }
 func (w *World) processJobs(p *Player, auto bool) {
@@ -105,7 +112,12 @@ func (w *World) finish(p *Player) bool {
 			p.log(w.Time, "%s已升至 %d 级", levels[i], p.Lv[i])
 		} else {
 			p.Troops[i]++
-			p.log(w.Time, "%s训练完成", units[i])
+			if t.Replaced != 0 {
+				p.Totals.Refits++
+				p.log(w.Time, "%s已改训为%s", units[t.Replaced-1], units[i])
+			} else {
+				p.log(w.Time, "%s训练完成", units[i])
+			}
 		}
 	}
 	if len(p.Recovery) == 0 {
@@ -325,7 +337,7 @@ func (w *World) needsBudgetCheck(running bool) bool {
 						return true
 					}
 				}
-			} else if p.population() < p.capacity() {
+			} else if p.population() < p.capacity() || p.AutoRefit && p.surplus() >= 0 {
 				for j, n := range p.TrainGoal {
 					if p.owned(j) < n {
 						return true

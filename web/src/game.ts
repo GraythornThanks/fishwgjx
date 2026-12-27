@@ -134,6 +134,7 @@ export interface March {
   Resist: number
 }
 interface Task {
+  Replaced?: number
   Index: number
   Start: number
   End: number
@@ -153,6 +154,7 @@ export interface Ledger {
   Donated: number
   Spent: number[]
   Completed: number[]
+  Refits: number
   Repaired: number
   Discoveries: number
   Victories: number
@@ -208,6 +210,8 @@ interface Player {
   Queues: (number[] | null)[]
   Auto: boolean[]
   AutoPatrol: boolean
+  AutoRefit: boolean
+  Formation: { Guard: number[]; Field: number[]; Tactic: number; Patrol: boolean }
   Reserve: number
   Focus: number
   Special: number
@@ -279,6 +283,8 @@ export interface State {
   Land: number
   Population: number
   Capacity: number
+  GuardLimit: number
+  Garrison: number[]
   Beacon: number
   Buff: number
   Ally: number

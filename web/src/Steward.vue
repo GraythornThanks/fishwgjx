@@ -14,6 +14,10 @@ const reserve = ref(me.value.Reserve)
 const policy = ref(me.value.Focus)
 const goal = ref([...me.value.TrainGoal])
 const saving = ref(false)
+const refit = ref(me.value.AutoRefit)
+const required = computed(() =>
+  sum(me.value.Formation.Guard.map((n, i) => Math.max(goal.value[i], Math.min(n, owned.value[i])))),
+)
 const available = computed(
   () => Number.isInteger(reserve.value) && reserve.value >= 0 && reserve.value <= 24000,
 )
@@ -35,7 +39,15 @@ async function save() {
   if (saving.value || !available.value) return
   saving.value = true
   try {
-    if (await props.send({ Kind: 'plan', Index: policy.value, ID: reserve.value, Force: goal.value }))
+    if (
+      await props.send({
+        Kind: 'plan',
+        Index: policy.value,
+        ID: reserve.value,
+        Force: goal.value,
+        Enable: refit.value,
+      })
+    )
       emit('close')
   } finally {
     saving.value = false
@@ -128,8 +140,20 @@ async function save() {
       ><b>{{ goal[i] }}</b>
       <button :disabled="sum(goal) >= v.Capacity" :aria-label="'增加' + u.Name" @click="goal[i]++">+</button>
     </div>
-    <p class="danger" v-if="planned > v.Capacity">
-      现有兵种会占用额外兵位。要补齐目标还需 {{ planned - v.Capacity }} 个兵位，可升级兵营。
+    <button class="row mode" :aria-pressed="refit" @click="refit = !refit">
+      <span
+        >满编自动改训<small
+          >自动补兵开启时，用超出目标的在营单位补齐缺口。按新兵种全价扣费，保留驻军和金属预算。</small
+        ></span
+      >
+      <em :class="{ dim: !refit }">{{ refit ? '已开启' : '已关闭' }}</em>
+    </button>
+    <p v-if="refit && !me.Auto[2]">保存后仍需开启「自动补兵」才会执行。</p>
+    <p class="danger" v-if="refit && required > v.Capacity">
+      驻军占用额外兵位。可在兵营调整驻防偏好，或升级兵营。
+    </p>
+    <p class="danger" v-else-if="!refit && planned > v.Capacity">
+      现有兵种会占用额外兵位。要补齐目标还需 {{ planned - v.Capacity }} 个兵位，可开启满编自动改训或升级兵营。
     </p>
     <button class="primary" :disabled="!available || saving" @click="save">保存发展计划</button>
   </template>

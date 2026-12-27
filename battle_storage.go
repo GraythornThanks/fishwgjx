@@ -138,6 +138,9 @@ func (w *World) checkFights() error {
 	}
 	for i, n := range reserved {
 		p := &w.Players[i]
+		if p.population()+len(p.Queues[2]) > p.capacity() {
+			return fmt.Errorf("席位 %d 兵位超过兵营上限", i+1)
+		}
 		if n != p.Guarding || !between(p.DefenseOrder, 0, 2) {
 			return fmt.Errorf("席位 %d 驻防状态异常", i+1)
 		}

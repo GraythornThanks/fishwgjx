@@ -83,6 +83,9 @@ func (w *World) autoChoice(p *Player, lane int) int {
 
 func (w *World) laneStatus(p *Player, lane int) string {
 	if t := p.Jobs[lane]; t != nil {
+		if t.Replaced > 0 {
+			return units[t.Replaced-1] + "改训为" + units[t.Index]
+		}
 		return w.quote(p, lane, t.Index).Name + "进行中"
 	}
 	auto := len(p.Queues[lane]) == 0
@@ -110,6 +113,13 @@ func (w *World) laneStatus(p *Player, lane int) string {
 		item = p.Queues[lane][0]
 	}
 	q := w.quote(p, lane, item)
+	if auto && lane == 2 && p.population() >= p.capacity() && p.AutoRefit {
+		if p.surplus() < 0 {
+			return "等待多余的在营单位，保留指定驻军"
+		}
+		q = trainingQuote(p, item)
+		q.Name = "改训" + q.Name
+	}
 	if q.Reason != "" {
 		return q.Reason
 	}
@@ -145,6 +155,12 @@ func (p *Player) patrolWait() string {
 	case p.Troops.count() == 0:
 		return "等待部队归队"
 	}
+	if force, _ := p.patrolTeam(); force.count() == 0 {
+		if p.Formation.Patrol {
+			return "正在等待常用编队就绪，已保留指定驻军"
+		}
+		return "在营部队已留守，暂无可派单位"
+	}
 	return ""
 }
 
@@ -161,7 +177,7 @@ func (w *World) patrol(p *Player) {
 	if p.patrolWait() != "" {
 		return
 	}
-	force := defaultSquad(p.Troops)
+	force, first := p.patrolTeam()
 
 	var options []*Site
 	for i := range w.Sites {
@@ -176,7 +192,7 @@ func (w *World) patrol(p *Player) {
 		// Never rely on paper strength for an automatic sortie. Test all
 		// three stances without moving, claiming a target or spending AP.
 		tactic := -1
-		for _, order := range []int{balanced, focusFire, guarded} {
+		for _, order := range []int{first, (first + 1) % 3, (first + 2) % 3} {
 			m.Tactic = order
 			test := w.prepareCombat(p, m, Squad{})
 			test.simulate()

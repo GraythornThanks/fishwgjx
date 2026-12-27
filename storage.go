@@ -198,6 +198,10 @@ func decodeWorld(data []byte) (*World, int, error) {
 		}
 		w.Version = 7
 	}
+	if w.Version == 7 {
+		// Empty formation preferences retain the previous allocation order.
+		w.Version = 8
+	}
 	if w.Version != saveVersion {
 		return nil, original, fmt.Errorf("无法识别存档版本 %d，原文件未改动", original)
 	}
@@ -228,6 +232,9 @@ func (w *World) validate() error {
 		p := &w.Players[i]
 		if p.ID != i || !p.Home.valid() || !p.Mech.valid() || !w.areaOpen(p.Mech) || len(p.Seen) != N*N || w.Keys[i] == "" || !between(p.Metal, 0, Capacity) || !between(p.Focus, 0, 2) || !between(p.Special, 0, 3) {
 			return fmt.Errorf("席位 %d 状态异常", i+1)
+		}
+		if !p.Formation.valid() || !validSquad(p.TrainGoal, p.capacity()) {
+			return fmt.Errorf("席位 %d 训练或编队计划异常", i+1)
 		}
 		if !between(p.PatrolLimit, 1, maxPatrols) || !between(p.Fraction, 0, Hour-1) || !between(p.Waste, 0, Hour-1) || p.PendingRefund < 0 {
 			return fmt.Errorf("席位 %d 收支或托管异常", i+1)
@@ -260,11 +267,17 @@ func (w *World) validate() error {
 			return fmt.Errorf("席位 %d 缺少基础建筑", i+1)
 		}
 		for lane, t := range p.Jobs {
+			if len(p.Queues[lane]) > 3 {
+				return fmt.Errorf("席位 %d 等待队列过长", i+1)
+			}
 			validIndex := func(i int) bool {
 				if lane == 2 {
 					return between(i, 0, len(units)-1)
 				}
 				return between(i, lane*3, lane*3+2)
+			}
+			if t != nil && t.Replaced != 0 && (lane != 2 || !between(t.Replaced, 1, 5) || t.Replaced == t.Index+1) {
+				return fmt.Errorf("席位 %d 改训记录异常", i+1)
 			}
 			if t != nil && (!validIndex(t.Index) || t.End <= w.Time || t.Start > t.End) {
 				return fmt.Errorf("席位 %d 任务异常", i+1)

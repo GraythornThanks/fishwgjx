@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	saveVersion = 7
+	saveVersion = 8
 	N           = 128
 	Hour        = 3600
 	Day         = 24 * Hour
@@ -82,7 +82,11 @@ type Site struct {
 	Ready      int
 	Inspected  [4]bool
 }
-type Task struct{ Index, Start, End int }
+type Task struct {
+	Index, Start, End int
+	// One-based original chassis for refits. Zero is ordinary training.
+	Replaced int `json:"Replaced,omitempty"`
+}
 type Log struct {
 	Time int
 	Text string
@@ -116,6 +120,8 @@ type March struct {
 }
 type Recovery struct{ Index, Count, End int }
 type Player struct {
+	Formation                                                 Formation
+	AutoRefit                                                 bool
 	Scan                                                      Point
 	ScanAt, ScanUntil                                         int
 	TitleID                                                   int

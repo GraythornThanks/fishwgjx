@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict'
+import { sandbox, btn, shot, until } from './harness.mjs'
+const h = await sandbox()
+let page
+try {
+  h.seed('barracks')
+  const url = await h.start('-speed', '20')
+  const p = (page = await h.newPage(480, 320, { isMobile: true, hasTouch: true }))
+  await h.login(p)
+  await p.locator('.field[data-ready=true]').waitFor()
+  await p.locator('.autoTop').waitFor()
+  const tap = (label) => btn(p, label).tap()
+  const fits = async () =>
+    assert.ok(await p.locator('.content').evaluate((el) => el.scrollWidth <= el.clientWidth))
+  assert.equal((await h.state(p)).Population, 18)
+  await tap('队列')
+  await tap('训练')
+  await tap(/编队与改训/)
+  await tap('增加重型坦克')
+  await tap('增加重型坦克')
+  await tap('增加自行火炮')
+  await fits()
+  await shot(p, 'guard')
+  await tap('保存驻防偏好')
+  await tap(/编队与改训/)
+  await tap('常用编队')
+  for (const q of ['侦察车', '突击机甲', '突击机甲', '突击机甲', '无人机', '自行火炮']) await tap('增加' + q)
+  await tap('集火')
+  await tap(/自动讨伐采用此编队/)
+  await shot(p, 'formation')
+  await tap('保存常用编队')
+  await tap(/编队与改训/)
+  let v = await h.state(p)
+  assert.deepEqual(v.Me.Formation, {
+    Guard: [0, 0, 2, 1, 0],
+    Field: [1, 3, 0, 1, 1],
+    Tactic: 1,
+    Patrol: true,
+  })
+  await tap('单位改训')
+  await tap('选择原单位侦察车')
+  await tap('改训为自行火炮')
+  await fits()
+  await shot(p, 'refit')
+  await tap(/确认改训/)
+  await until(async () => (await h.state(p)).Me.Jobs[2]?.Replaced === 1, 'reserved refit')
+  await shot(p, 'refit-running')
+  await p.goto('about:blank')
+  await h.stop()
+  await h.start('-speed', '60')
+  await until(async () => (await h.state(p)).Me.Totals.Refits === 1, 'refit after restart')
+  await p.goto(url)
+  await p.locator('.autoTop').waitFor()
+  v = await h.state(p)
+  assert.equal(v.Population, 18)
+  assert.deepEqual(v.Me.Troops, [7, 5, 2, 2, 2])
+  await tap('更多')
+  await tap('探索')
+  await tap(/^赤蚀巢穴/)
+  await tap('编队出征')
+  await p.getByText('6 / 12 台').waitFor()
+  assert.ok(await btn(p, '集火').evaluate((el) => el.classList.contains('on')))
+  await tap('自动编队')
+  await p.getByText('12 / 12 台').waitFor()
+  await tap('常用编队')
+  await p.getByText('6 / 12 台').waitFor()
+  await tap('编入重型坦克')
+  await tap(/存为常用编队/)
+  await until(async () => (await h.state(p)).Me.Formation.Field[2] === 1, 'saved template')
+  await tap('关闭')
+  await tap('托管')
+  await tap(/自动补兵/)
+  await tap('发展计划')
+  await tap(/满编自动改训/)
+  await shot(p, 'auto-refit')
+  await tap('保存发展计划')
+  await until(async () => (await h.state(p)).Me.Totals.Refits === 4, 'automatic conversions', 18000)
+  v = await h.state(p)
+  assert.equal(v.Population, 18)
+  assert.equal(v.Me.AutoRefit, true)
+  assert.equal(v.Me.Formation.Patrol, true)
+  assert.deepEqual(v.Me.Troops, [4, 6, 3, 2, 3])
+  assert.deepEqual(h.errors, [])
+  console.log(
+    'PASS: touch guard and preset, automatic roster selection, full-capacity refit, restart, opt-in unattended conversion',
+  )
+} catch (err) {
+  if (page) {
+    await shot(page, 'error')
+    console.error((await page.locator('body').innerText()).slice(-650))
+  }
+  throw err
+} finally {
+  await h.cleanup()
+}

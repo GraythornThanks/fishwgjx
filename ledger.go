@@ -3,6 +3,7 @@ package main
 // Ledger counts actual changes since this seat was created (or migrated).
 // A snapshot diff survives log rotation, midnight resets and long host outages.
 type Ledger struct {
+	Refits                                                                                          int
 	Repelled, Breached                                                                              int
 	SignalParts                                                                                     int
 	PilotFights, PilotLosses                                                                        int
@@ -15,6 +16,7 @@ type Ledger struct {
 
 func (a Ledger) since(b Ledger) Ledger {
 	d := Ledger{
+		Refits:   a.Refits - b.Refits,
 		Repelled: a.Repelled - b.Repelled, Breached: a.Breached - b.Breached,
 		SignalParts: a.SignalParts - b.SignalParts,
 		PilotFights: a.PilotFights - b.PilotFights, PilotLosses: a.PilotLosses - b.PilotLosses,

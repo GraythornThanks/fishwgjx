@@ -4,7 +4,7 @@ import { type State, type Point, type March, type Round, clock, duration, sum } 
 import Encounter from './Encounter.vue'
 import { roles, tactics, doctrine } from './units'
 const props = defineProps<{ v: State; send: (cmd: Record<string, unknown>) => Promise<boolean> }>()
-const emit = defineEmits<{ locate: [pt: Point] }>()
+const emit = defineEmits<{ formation: []; locate: [pt: Point] }>()
 const me = computed(() => props.v.Me)
 const active = computed(() => {
   const siege = props.v.Frontier.Siege
@@ -126,6 +126,16 @@ const title = (m: March) =>
 
   <template v-if="!active.length">
     <h3>自动驻防</h3>
+    <button class="row" @click="emit('formation')">
+      <span
+        >预备守军 · {{ sum(v.Garrison) }} / {{ v.GuardLimit }} 台<small>{{
+          v.Garrison.map((n, i) => (n ? roles[i] + '×' + n : ''))
+            .filter(Boolean)
+            .join(' · ') || '在营部队不足'
+        }}</small></span
+      >
+      <em>编队 ›</em>
+    </button>
     <div class="segments">
       <button
         v-for="(t, i) in tactics"

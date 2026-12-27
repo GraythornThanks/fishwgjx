@@ -2,6 +2,7 @@
 import { computed, onMounted, onBeforeUnmount, ref, nextTick } from 'vue'
 import Icon from './Icon.vue'
 import Field from './Field.vue'
+import Roster from './Roster.vue'
 import Deployment from './Deployment.vue'
 import Front from './Front.vue'
 import Defense from './Defense.vue'
@@ -112,6 +113,7 @@ const title: Record<string, string> = {
   info: '指挥官',
   battle: '编队出征',
   front: '前线指挥',
+  formation: '编队与改训',
   defense: '基地防御',
   atlas: '外岛航线',
   enemy: '前线侦察',
@@ -740,7 +742,10 @@ scaleWindow()
             </div>
             <div class="progress">
               <template v-if="me.Jobs[lane]">
-                <b>{{ slot(lane, me.Jobs[lane]!.Index).Name }}</b> · 还需
+                <b>{{
+                  me.Jobs[lane]?.Replaced ? v.LaneStatus[lane] : slot(lane, me.Jobs[lane]!.Index).Name
+                }}</b>
+                · 还需
                 {{ rest(me.Jobs[lane]!.End - v.Time) }}
                 <progress
                   :max="me.Jobs[lane]!.End - me.Jobs[lane]!.Start"
@@ -769,6 +774,10 @@ scaleWindow()
             </div>
             <div v-if="lane === 2">
               <p>兵位 {{ v.Population }} / {{ v.Capacity }} · 每支出征队伍最多 12 台</p>
+              <button class="row" @click="show('formation')">
+                <Icon name="army" />编队与改训
+                <em>驻防 {{ v.Garrison.reduce((a, b) => a + b, 0) }} / {{ v.GuardLimit }} ›</em>
+              </button>
               <button class="row" @click="show('front')">前线指挥与自动驻防 <em>›</em></button>
               <button class="row" @click="show('defense')">
                 基地防御 <em>{{ siege ? '交战中' : '赤蚀军团 ›' }}</em>
@@ -1019,7 +1028,9 @@ scaleWindow()
             @path="plannedMarch = $event"
             @close="close"
           />
+          <Roster v-else-if="tab === 'formation'" :v="v" :send="send" @back="show('army')" />
           <Defense
+            @formation="show('formation')"
             v-else-if="tab === 'defense'"
             :v="v"
             :map="map"
@@ -1027,7 +1038,13 @@ scaleWindow()
             @front="show('front')"
             @path="plannedMarch = $event"
           />
-          <Front v-else-if="tab === 'front'" :v="v" :send="send" @locate="visitFront" />
+          <Front
+            v-else-if="tab === 'front'"
+            :v="v"
+            :send="send"
+            @locate="visitFront"
+            @formation="show('formation')"
+          />
           <template v-else-if="tab === 'report' && me.Report">
             <Report :report="me.Report" :pending="me.PendingRefund" />
             <button class="row" @click="show('logs')">查看详细战报 <em>›</em></button>
