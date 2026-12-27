@@ -5,6 +5,7 @@ import (
 	"embed"
 	"errors"
 	"flag"
+	"fmt"
 	"io/fs"
 	"log"
 	"net"
@@ -20,96 +21,134 @@ import (
 var assets embed.FS
 
 func main() {
+	if err := launch(); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return
+		}
+		log.Println(err)
+		holdLaunchError()
+		os.Exit(1)
+	}
+}
+
+func launch() error {
 	exe, err := os.Executable()
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
-	addr := flag.String("addr", ":17840", "监听地址")
-	path := flag.String("db", filepath.Join(filepath.Dir(exe), "data", "world.db"), "SQLite 存档位置")
-	speed := flag.Int("speed", defaultSpeed, "时间倍率（1 至 120，已有存档默认沿用上次倍率）")
-	check := flag.Bool("check", false, "检查 -db 指定的存档并退出")
-	restore := flag.String("restore-from", "", "从备份恢复到 -db 指定的新文件并打开")
-	requireCode := flag.Bool("require-code", false, "本机首次登录也需席位码")
-	renew := flag.Int("renew-seat", 0, "开服时重发指定席位的代码（1 至 4），原会话失效")
-	flag.Parse()
-	if !between(*renew, 0, 4) {
-		log.Fatal("请指定 1 至 4 号席位")
+	opts, err := parseHost(exe, os.Args[1:], os.Stderr)
+	if err != nil {
+		return err
 	}
-	if *check {
-		if *restore != "" {
-			log.Fatal("检查与恢复请分开执行")
+	if opts.version {
+		fmt.Println(buildLabel())
+		return nil
+	}
+	if opts.check {
+		message, err := inspectSummary(opts.path)
+		if err == nil {
+			fmt.Println(message)
 		}
-		w, version, err := inspectFile(*path)
-		if err != nil {
-			log.Fatal(err)
-		}
-		log.Printf("存档检查通过 · 版本 %d · 第 %d 天 · 世界等级 %d", version, w.Time/Day+1, w.Level)
-		return
-	}
-	if !between(*speed, 1, maxSpeed) {
-		log.Fatal("倍率应在 1 至 120 之间")
-	}
-	requestedSpeed := 0
-	flag.Visit(func(f *flag.Flag) {
-		if f.Name == "speed" {
-			requestedSpeed = *speed
-		}
-	})
-	if err := os.MkdirAll(filepath.Dir(*path), 0700); err != nil {
-		log.Fatal(err)
+		return err
 	}
 	site, err := fs.Sub(assets, "web/dist")
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	static, err := staticSite(site)
 	if err != nil {
-		log.Fatal(err)
+		return fmt.Errorf("内嵌网页不可用，请重新构建或更换完整的主机程序。%w", err)
 	}
-	ln, err := net.Listen("tcp", *addr)
+	if opts.doctor {
+		return opts.diagnose(os.Stdout)
+	}
+	// Reserve the port before creating or changing any save.
+	ln, err := listenHost(opts.addr)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
-	if *restore != "" {
-		if err := restoreFile(*restore, *path, requestedSpeed); err != nil {
-			log.Fatal(err)
+	defer ln.Close()
+	if err := os.MkdirAll(filepath.Dir(opts.path), 0700); err != nil {
+		return directoryError(opts.path, err)
+	}
+	if opts.restore != "" {
+		if err := restoreFile(opts.restore, opts.path, opts.speed); err != nil {
+			return err
 		}
 		log.Println("存档已恢复至新文件，原有玩家请使用席位码重新登录")
 	}
-	s, err := openServer(*path, requestedSpeed)
+	s, err := openServer(opts.path, opts.speed)
 	if err != nil {
-		log.Fatal(err)
+		return storageError(opts.path, err)
 	}
 	defer s.db.Close()
-	s.requireCode = *requireCode
-	if *renew != 0 {
-		if err := s.renewSeat(*renew - 1); err != nil {
-			log.Fatal(err)
+	s.requireCode = opts.requireCode
+	if opts.renew != 0 {
+		if err := s.renewSeat(opts.renew - 1); err != nil {
+			return err
 		}
-		log.Printf("已重新生成 %d 号席位码，原码与会话已失效", *renew)
+		log.Printf("已重新生成 %d 号席位码，原码与会话已失效", opts.renew)
 	}
-	s.show(ln.Addr().String(), *path)
-	h := &http.Server{Handler: s.routes(static), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	go s.run(ctx.Done())
+	s.show(ln.Addr().String(), opts.path)
+	return s.serve(ctx, ln, static)
+}
+
+func (s *server) serve(parent context.Context, ln net.Listener, static http.Handler) error {
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+	s.stop = ctx.Done()
+	h := &http.Server{Handler: s.routes(static), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second}
+	simDone := make(chan struct{})
+	go func() { defer close(simDone); s.run(ctx.Done()) }()
+	served := make(chan error, 1)
 	go func() {
-		if err := h.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
-			log.Print(err)
-			cancel()
+		err := h.Serve(ln)
+		if errors.Is(err, http.ErrServerClosed) {
+			err = nil
 		}
+		served <- err
+		cancel()
 	}()
 	<-ctx.Done()
 	shutdown, stop := context.WithTimeout(context.Background(), 4*time.Second)
 	defer stop()
-	h.Shutdown(shutdown)
+	shutdownErr := h.Shutdown(shutdown)
+	if shutdownErr != nil {
+		_ = h.Close()
+	}
+	<-simDone
+	// HTTP shutdown excludes upgraded sockets. saveAndStop takes the same
+	// lock as socket registration, and no new socket can join after stop.
+	saveErr := s.saveAndStop()
+	s.sockets.Wait()
+	return errors.Join(<-served, shutdownErr, saveErr)
+}
+
+// Stop accepting mutations before the last snapshot. Neither a hanging
+// HTTP body nor a hijacked websocket may move the clock after this point.
+func (s *server) stopping() bool {
+	select {
+	case <-s.stop:
+		return true
+	default:
+		return false
+	}
+}
+
+func (s *server) saveAndStop() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.failed {
-		return
+		return errors.New("写入暂停期间关闭了主机。已保留上一次成功保存的进度，请检查磁盘空间和目录权限")
 	}
 	s.tick()
-	if err := s.save(); err != nil {
-		log.Print(err)
+	for i := range s.w.Players {
+		s.w.leave(i)
 	}
+	if err := s.save(); err != nil {
+		return fmt.Errorf("关闭前存档写入失败，请保留数据目录并检查可用空间。%w", err)
+	}
+	return nil
 }

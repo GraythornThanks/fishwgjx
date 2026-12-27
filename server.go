@@ -17,6 +17,8 @@ import (
 
 type server struct {
 	boot        string
+	stop        <-chan struct{}
+	sockets     sync.WaitGroup
 	requireCode bool
 	mu          sync.Mutex
 	storage
@@ -231,6 +233,9 @@ var upgrade = websocket.Upgrader{CheckOrigin: sameOrigin, EnableCompression: tru
 // A seat is present until its last visible tab closes. Only the server
 // records boundaries, never an elapsed time supplied by a browser.
 func (s *server) presence(id, delta int) {
+	if s.stopping() {
+		return
+	}
 	s.tick()
 	s.online[id] += delta
 	if !s.failed {
@@ -255,8 +260,15 @@ func (s *server) socket(rw http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
-	defer c.Close()
 	s.mu.Lock()
+	if s.stopping() {
+		s.mu.Unlock()
+		_ = c.Close()
+		return
+	}
+	s.sockets.Add(1)
+	defer s.sockets.Done()
+	defer c.Close()
 	s.presence(id, 1)
 	s.mu.Unlock()
 	defer func() { s.mu.Lock(); s.presence(id, -1); s.mu.Unlock() }()
@@ -282,6 +294,9 @@ func (s *server) socket(rw http.ResponseWriter, r *http.Request) {
 	var stream streamBase
 	for {
 		select {
+		case <-s.stop:
+			_ = c.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseGoingAway, "主机关闭"), time.Now().Add(250*time.Millisecond))
+			return
 		case <-done:
 			return
 		case <-heartbeat.C:

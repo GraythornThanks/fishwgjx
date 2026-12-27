@@ -8,7 +8,11 @@ touch web/dist/.keep
 go test -count=1 ./...
 go vet ./...
 mkdir -p release
-export CGO_ENABLED=0 GOARCH=amd64
-GOOS=linux go build -trimpath -ldflags="-s -w" -o release/wgjx-linux-amd64 .
-GOOS=windows go build -trimpath -ldflags="-s -w" -o release/wgjx.exe .
-(cd release && sha256sum wgjx-linux-amd64 wgjx.exe > SHA256SUMS)
+# Smoke-test the complete pair before replacing a known-good release.
+bundle="$(mktemp -d "$PWD/release/.wgjx-build-XXXXXXXX")"
+trap 'rm -rf -- "$bundle"' EXIT
+CGO_ENABLED=0 GOARCH=amd64 GOOS=linux go build -trimpath -ldflags="-s -w" -o "$bundle/wgjx-linux-amd64" .
+CGO_ENABLED=0 GOARCH=amd64 GOOS=windows go build -trimpath -ldflags="-s -w" -o "$bundle/wgjx.exe" .
+WGJX_RELEASE_DIR="$bundle" go test -count=1 -run '^TestPackagedHost$' .
+(cd "$bundle" && sha256sum wgjx-linux-amd64 wgjx.exe > SHA256SUMS)
+mv -f "$bundle"/{wgjx-linux-amd64,wgjx.exe,SHA256SUMS} release/

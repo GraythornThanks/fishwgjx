@@ -74,6 +74,9 @@ func (s *server) handle(r *http.Request, req apiRequest) reply {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.stopping() {
+		return failure(503, "主机正在关闭，请稍后重连")
+	}
 	s.tick()
 	if s.failed && r.Method == "POST" {
 		return failure(503, "主机暂时无法保存，请稍后重试")

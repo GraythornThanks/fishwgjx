@@ -97,6 +97,10 @@ func simulateEconomy(sim *World, id int) (path EconomyPath) {
 
 func (s *server) outlook(r *http.Request, a Action) reply {
 	s.mu.Lock()
+	if s.stopping() {
+		s.mu.Unlock()
+		return failure(503, "主机正在关闭，请稍后重连")
+	}
 	id := s.seat(r)
 	if id < 0 || a.Seat != id+1 {
 		s.mu.Unlock()

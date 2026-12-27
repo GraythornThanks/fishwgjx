@@ -14,7 +14,7 @@ go test -race -count=1 ./...
 ./scripts/test-browser.sh
 ```
 
-构建包含前端类型检查、生产打包、Go 测试和静态检查。快速验证可运行 `go test -short ./...`，浏览器可指定场景，如 `./scripts/test-browser.sh sizes placement line`。盟约场景在 120 倍主机等待完整观察期，约 12 分钟。测试安装见[开发环境](05-setup.md)。
+构建包含前端类型检查、生产打包、Go 测试和静态检查。发布前还会检查 Windows x64 控制台程序格式与内嵌入口页。在 Linux x64 开发机上会从中文临时目录启动实际发行文件，验证自检、跨目录启动、默认存档、重启倍率、网页内容、备份恢复和原档不变。测试通过后才替换发行文件。快速验证可运行 `go test -short ./...`，浏览器可指定场景，如 `./scripts/test-browser.sh sizes placement line`。盟约场景在 120 倍主机等待完整观察期，约 12 分钟。测试安装见[开发环境](05-setup.md)。
 
 ## 2. 浏览器验收清单
 
