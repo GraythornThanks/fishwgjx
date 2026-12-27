@@ -107,30 +107,6 @@ func (b Building) exit() Point {
 	size := catalog[b.Kind].Size
 	return []Point{b.Point.add(size/2, size), b.Point.add(-1, size/2), b.Point.add(size/2, -1), b.Point.add(size, size/2)}[b.Dir]
 }
-func (w *World) canExit(p *Player) bool {
-	// Ensure the pilot can still reach open land after the edit.
-	if _, ok := w.path(p.ID, p.Mech, Point{}, true); !ok {
-		return false
-	}
-	for _, b := range p.Buildings {
-		if b.Kind != "barracks" && b.Kind != "hq" {
-			continue
-		}
-		exit := b.exit()
-		if !pass(exit) {
-			return false
-		}
-		for _, o := range p.Buildings {
-			if o.Kind != "gate" && o.has(exit) {
-				return false
-			}
-		}
-		if _, ok := w.path(p.ID, exit, Point{}, true); !ok {
-			return false
-		}
-	}
-	return true
-}
 
 // Mutate a private copy of the building list. The deferred rollback also covers
 // a blocked exit at the end of a valid-looking multi-tile drag.
@@ -175,7 +151,7 @@ func (w *World) edit(p *Player, a Action) (msg string, err error) {
 			pos := a.At.add(dx*i, dy*i)
 			zone, e := w.checkPlacement(p, Building{Point: pos, Kind: kind})
 			if e != nil {
-				return "", e
+				return "", &blockedTile{pos, e}
 			}
 			w.build(p, kind, pos, a.Dir, zone)
 			p.Buildings[len(p.Buildings)-1].Paid = spec.Price
@@ -230,14 +206,18 @@ func (w *World) edit(p *Player, a Action) (msg string, err error) {
 			old.Dir = a.Dir
 			zone, e := w.checkPlacement(p, *old)
 			if e != nil {
-				return "", e
+				return "", &blockedTile{a.At, e}
 			}
 			old.Zone = zone
 			msg = catalog[kind].Name + "已搬迁"
 		}
 	}
-	if !w.canExit(p) {
-		return "", errors.New("请为机甲、兵营和指挥中心保留出口")
+	// Demolition and opening a gate only improve accessibility, including
+	// on imported maps that predate the public corridor rule.
+	if a.Kind != "remove" && !(a.Kind == "convert" && kind == "wall") {
+		if e := w.checkAccess(p.ID); e != nil {
+			return "", e
+		}
 	}
 	if a.Kind != "remove" && (kind == "radar" || kind == "outpost") {
 		p.reveal(a.At, 11)
@@ -462,8 +442,8 @@ func (w *World) rebuild(p *Player, id int) (string, error) {
 		b.Zone = zone
 		p.Buildings = append(p.Buildings, b)
 	}
-	if !w.canExit(p) {
-		return rollback(errors.New("复建将堵塞出口"))
+	if err := w.checkAccess(p.ID); err != nil {
+		return rollback(err)
 	}
 	for _, b := range p.Buildings {
 		if b.Zone == id && b.Kind == "radar" {

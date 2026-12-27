@@ -319,58 +319,6 @@ func (w *World) site(id int) *Site {
 	return nil
 }
 
-// A breadth-first route through the occupied grid also checks that a new wall preserves an exit.
-func (w *World) path(id int, start, end Point, escape bool) ([]Point, bool) {
-	if !pass(start) || !escape && !pass(end) {
-		return nil, false
-	}
-	var prev [N * N]int
-	for i := range prev {
-		prev[i] = -1
-	}
-	for i, p := range w.Players {
-		for _, b := range p.Buildings {
-			if b.Kind == "gate" && i == id {
-				continue
-			}
-			for dx := 0; dx < catalog[b.Kind].Size; dx++ {
-				for dy := 0; dy < catalog[b.Kind].Size; dy++ {
-					prev[b.Point.add(dx, dy).idx()] = -2
-				}
-			}
-		}
-	}
-	prev[start.idx()] = start.idx()
-	q := []Point{start}
-	for k := 0; k < len(q); k++ {
-		a := q[k]
-		if escape && dist(a, w.Players[id].Home) > 10 {
-			return nil, true
-		}
-		if !escape && a == end {
-			var route []Point
-			for a != start {
-				route = append(route, a)
-				before := prev[a.idx()]
-				a = Point{before % N, before / N}
-			}
-			for l, r := 0, len(route)-1; l < r; l, r = l+1, r-1 {
-				route[l], route[r] = route[r], route[l]
-			}
-			return route, true
-		}
-		for _, d := range directions {
-			v := a.add(d.X, d.Y)
-			if !pass(v) || prev[v.idx()] != -1 {
-				continue
-			}
-			prev[v.idx()] = a.idx()
-			q = append(q, v)
-		}
-	}
-	return nil, false
-}
-
 func (p *Player) power() int {
 	n := -6
 	for _, v := range p.Lv {

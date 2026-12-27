@@ -2,12 +2,14 @@
 import { computed, onMounted, onBeforeUnmount, ref, nextTick } from 'vue'
 import Icon from './Icon.vue'
 import Field from './Field.vue'
+import { usePreview } from './preview'
 import Report from './Report.vue'
 import Steward from './Steward.vue'
 import {
   type MapData,
   type State,
   type Draft,
+  type CameraState,
   type Point,
   type Site,
   type Building,
@@ -78,7 +80,7 @@ const nav = ['build', 'upgrade', 'research', 'army', 'explore', 'auto', 'logs'],
   smallNav = ['build', 'jobs', 'auto', 'more']
 const construction: Record<string, string> = {
   mine: '每小时 +8 金属',
-  wall: '拖动连建',
+  wall: '拖动或点选两端',
   gate: '己方通行',
   tower: '保护附近据点',
   radar: '侦察周边',
@@ -114,6 +116,49 @@ const callsign = ref(''),
 const cost = computed(() => {
   const d = draft.value
   return !d || d.id ? 0 : props.map.Catalog[d.kind].Price * (d.at && d.to ? 1 + dist(d.at, d.to) : 1)
+})
+let camera: CameraState | undefined
+const submitting = ref(false)
+const buildOrder = computed(() => {
+  const d = draft.value
+  if (!d?.at || glance.value || !props.live || props.v.Paused) return
+  return {
+    Kind: d.id ? 'relocate' : 'build',
+    Item: d.kind,
+    ID: d.id,
+    At: d.at,
+    To: d.to,
+    Dir: d.dir,
+    Seat: me.value.ID + 1,
+  }
+})
+const {
+  result: preview,
+  failed: previewFailed,
+  refresh: refreshPreview,
+} = usePreview(
+  buildOrder,
+  computed(() => {
+    if (!draft.value) return ''
+    return [
+      me.value.Seq,
+      Number(me.value.Metal >= cost.value),
+      me.value.Mech.X,
+      me.value.Mech.Y,
+      ...props.v.Peers.map((o) => [o.Buildings?.length, o.Incoming?.Target, o.Mech?.X, o.Mech?.Y].join(',')),
+    ].join('/')
+  }),
+)
+const previewNote = computed(() => {
+  const d = draft.value
+  if (!d) return ''
+  if (!d.at) return d.kind === 'wall' ? '拖动或点选两端' : '点击地图选址'
+  if (!props.live || props.v.Paused) return '等待主机恢复'
+  if (previewFailed.value) return '预检失败，请重试'
+  if (!preview.value) return '正在检查选址…'
+  if (!preview.value.OK) return preview.value.Reason
+  if (d.kind === 'wall' && !d.id) return preview.value.Count > 1 ? preview.value.Count + ' 格' : '可再点终点'
+  return '朝' + direction[d.dir] + '  ' + d.at.X + ', ' + d.at.Y
 })
 const outgoing = computed(() =>
   Math.floor(
@@ -159,7 +204,7 @@ function startBuild(kind: string, b?: Building) {
     props.flash('两片矿脉均已开采')
     return
   }
-  if (at) field.value?.focusAt(me.value.Home)
+  if (at && !b) field.value?.focusAt(me.value.Home)
   draft.value = { kind, id: b?.ID || 0, dir: b?.Dir || 0, at: at || null, to: at || null }
 }
 function place(a: Point, b: Point) {
@@ -168,23 +213,28 @@ function place(a: Point, b: Point) {
     const v = me.value.Veins.find((v) => occupied(a, v, 2))
     if (v) a = b = v
   }
+  if (d.kind === 'wall' && !d.id && d.at && d.to && !dist(d.at, d.to) && !dist(a, b)) {
+    const head = d.at
+    b = Math.abs(a.X - head.X) > Math.abs(a.Y - head.Y) ? point(a.X, head.Y) : point(head.X, a.Y)
+    a = head
+  }
   d.at = a
   d.to = b
 }
 async function confirm() {
+  const order = buildOrder.value
+  if (!order || submitting.value) return
+  if (previewFailed.value) return refreshPreview()
+  if (!preview.value?.OK) return
+  submitting.value = true
   const d = draft.value
-  if (!d?.at) return
-  if (
-    await props.send({
-      Kind: d.id ? 'relocate' : 'build',
-      Item: d.kind,
-      ID: d.id,
-      At: d.at,
-      To: d.to,
-      Dir: d.dir,
-    })
-  )
-    close()
+  try {
+    const done = await props.send(order)
+    if (done && draft.value === d) close()
+    else refreshPreview()
+  } finally {
+    submitting.value = false
+  }
 }
 function details(b: Building, o = me.value.ID) {
   owner.value = o
@@ -254,7 +304,7 @@ function scout(p: Peer) {
   moveTo(point(p.Home.X, p.Home.Y + (p.Home.Y > 40 ? -6 : 6)))
 }
 function switchGlance() {
-  close()
+  tab.value = ''
   focusMode.value = !focusMode.value
 }
 const nextSite = computed(() => props.v.Sites.find((s) => s.Kind === 'ruin' && !s.Inspected[me.value.ID]))
@@ -321,7 +371,7 @@ onBeforeUnmount(() => {
 scaleWindow()
 </script>
 <template>
-  <main :class="{ compact: glance, placing: !!draft }" :data-seat="me.ID">
+  <main :class="{ compact: glance, placing: !!draft && !glance }" :data-seat="me.ID">
     <header>
       <button class="brand" @click="show('info')" title="指挥官与操作说明">
         <Icon name="mech" :size="47" /><b>星野<span>前哨</span></b>
@@ -361,6 +411,9 @@ scaleWindow()
           :v="v"
           :map="map"
           :draft="draft"
+          :preview="preview"
+          :camera="camera"
+          @remember="camera = $event"
           :focus="marker"
           @tap="tap"
           @place="place"
@@ -394,24 +447,29 @@ scaleWindow()
             {{ me.SearchTarget ? '取消搜寻' : '停止移动' }} · {{ me.Route.length }} 格
           </button>
         </div>
-        <div v-if="draft" class="placementHint">
-          {{ draft.id ? '搬迁' : '建造' }}{{ map.Catalog[draft.kind].Name }} ·
-          {{
-            draft.at
-              ? '朝' + direction[draft.dir] + '  ' + draft.at.X + ', ' + draft.at.Y
-              : draft.kind === 'wall'
-                ? '按住拖动连建'
-                : '点击地图选址'
-          }}
-          <span>{{ cost ? cost + ' 金属' : '免费' }}</span>
+        <div
+          v-if="draft"
+          class="placementHint"
+          :class="{ invalid: previewFailed || (preview && !preview.OK) }"
+          role="status"
+        >
+          <template v-if="!preview || preview.OK"
+            >{{ draft.id ? '搬迁' : '建造' }}{{ map.Catalog[draft.kind].Name }} ·
+          </template>
+          {{ previewNote }}
+          <span v-if="!preview || preview.OK">{{ cost ? cost + ' 金属' : '免费' }}</span>
         </div>
         <div class="hints" v-else><span>点击移动</span><span>拖动地图</span><span>滚轮缩放</span></div>
       </section>
       <nav v-if="draft" class="placement">
         <button @click="close">取消</button>
         <button @click="draft.dir = (draft.dir + 1) % 4">↻ 旋转</button>
-        <button class="primary" :disabled="!draft.at" @click="confirm">
-          {{ draft.id ? '确认搬迁' : '确认建造' }}
+        <button
+          class="primary"
+          :disabled="submitting || !draft.at || (!preview?.OK && !previewFailed)"
+          @click="confirm"
+        >
+          {{ previewFailed ? '重新检查' : draft.id ? '确认搬迁' : '确认建造' }}
         </button>
       </nav>
       <nav v-else>

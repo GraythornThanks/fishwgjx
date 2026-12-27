@@ -1,0 +1,46 @@
+import { shallowRef, watch, type ComputedRef } from 'vue'
+import { request } from './connection'
+import type { Point } from './game'
+
+export interface Preview {
+  OK: boolean
+  Reason: string
+  Blocked: Point | null
+  Cost: number
+  Refund: number
+  Count: number
+}
+
+// Debounce continuous wall drags. Cancel pending requests and ignore a late
+// result as soon as the order changes. The server checks the real order again.
+export function usePreview<T extends Preview = Preview>(
+  order: ComputedRef<Record<string, unknown> | undefined>,
+  context: ComputedRef<string>,
+) {
+  const result = shallowRef<T>()
+  const failed = shallowRef(false)
+  const retry = shallowRef(0)
+  watch(
+    [() => JSON.stringify(order.value), context, retry],
+    ([body], _, clean) => {
+      result.value = undefined
+      failed.value = false
+      if (!body) return
+      const controller = new AbortController()
+      const timer = window.setTimeout(async () => {
+        try {
+          const reply = await request<T>('preview', body, controller.signal)
+          if (!controller.signal.aborted) result.value = reply
+        } catch {
+          if (!controller.signal.aborted) failed.value = true
+        }
+      }, 65)
+      clean(() => {
+        clearTimeout(timer)
+        controller.abort()
+      })
+    },
+    { immediate: true },
+  )
+  return { result, failed, refresh: () => retry.value++ }
+}

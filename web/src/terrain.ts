@@ -189,3 +189,15 @@ export function terrain(rows: string[], homes: Point[], seed = 794417) {
   }
   return c.canvas
 }
+
+// A return from glance mode creates a new canvas but can reuse immutable
+// terrain. Different hosts (and future maps) have separate row arrays.
+const landscapes = new WeakMap<string[], HTMLCanvasElement>()
+export function landscape(rows: string[], homes: Point[]) {
+  let result = landscapes.get(rows)
+  if (!result) {
+    result = terrain(rows, homes)
+    landscapes.set(rows, result)
+  }
+  return result
+}

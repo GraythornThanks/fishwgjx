@@ -5,6 +5,7 @@ import {
   type MapData,
   type Point,
   type Draft,
+  type CameraState,
   colors,
   dist,
   clamp,
@@ -14,21 +15,36 @@ import {
   occupied,
 } from './game'
 import { art, pen, ink } from './art'
-import { terrain } from './terrain'
+import { landscape } from './terrain'
+import type { Preview } from './preview'
 import Icon from './Icon.vue'
-const props = defineProps<{ v: State; map: MapData; draft: Draft | null; focus: Point | null }>()
-const emit = defineEmits<{ tap: [a: Point]; place: [a: Point, b: Point]; cancel: [] }>()
+const props = defineProps<{
+  v: State
+  map: MapData
+  draft: Draft | null
+  focus: Point | null
+  camera?: CameraState
+  preview?: Preview
+}>()
+const emit = defineEmits<{
+  tap: [a: Point]
+  place: [a: Point, b: Point]
+  cancel: []
+  remember: [state: CameraState]
+}>()
 const host = ref<HTMLElement>(),
   mini = ref<HTMLCanvasElement>()
-const center = ref({ ...props.v.Me.Home })
+const center = ref({
+  ...(props.camera?.tracking ? props.v.Me.Mech : props.camera?.center || props.v.Me.Home),
+})
 let game: import('phaser').Game | undefined, land: HTMLCanvasElement, observer: ResizeObserver
 let w = 0,
   h = 0,
-  zoom = 1,
+  zoom = props.camera?.zoom ?? 1,
   scale = 1,
   seen = atob(props.v.Me.Seen),
   dead = false,
-  tracking = false
+  tracking = props.camera?.tracking ?? false
 let lastMiniState = -1,
   miniX = -1,
   miniY = -1,
@@ -68,7 +84,10 @@ watch(
     if (dist(v.Me.Mech, old.Me.Mech)) {
       last = old.Me.Mech
       moved = frameTime
-      if (tracking || (v.Me.Route && dist(v.Me.Mech, center.value) > (Math.min(w, h) / size()) * 0.42))
+      if (
+        tracking ||
+        (v.Me.Route?.length && dist(v.Me.Mech, center.value) > (Math.min(w, h) / size()) * 0.42)
+      )
         focusAt(v.Me.Mech, true)
     }
   },
@@ -334,9 +353,26 @@ function render() {
       c.globalAlpha = 0.65
       draw(d.kind, pt, colors[me.ID], d.dir)
       c.globalAlpha = 1
-      const col = good ? '#77ffd2' : '#ff7161'
+      const blocked = props.preview?.Blocked
+      if (props.preview && !props.preview.OK && (!blocked || !dist(blocked, pt))) good = false
+      const col = !good ? '#ff7161' : props.preview?.OK ? '#77ffd2' : '#ffd578'
       p(pt.X * 16, pt.Y * 16, n * 16, n * 16, col + '44')
       brackets(pt, n, col)
+      if (!good) {
+        for (let k = -3; k <= 3; k++) {
+          p(pt.X * 16 + 8 * n + k, pt.Y * 16 + 8 * n + k, 2, 2, '#ffe0cb')
+          p(pt.X * 16 + 8 * n - k, pt.Y * 16 + 8 * n + k, 2, 2, '#ffe0cb')
+        }
+      }
+      if (d.kind === 'hq' || d.kind === 'barracks') {
+        const [dx, dy] = [
+          [Math.floor(n / 2), n],
+          [-1, Math.floor(n / 2)],
+          [Math.floor(n / 2), -1],
+          [n, Math.floor(n / 2)],
+        ][d.dir]
+        brackets(point(pt.X + dx, pt.Y + dy), 1, col)
+      }
       if (['radar', 'tower', 'outpost'].includes(d.kind)) {
         c.strokeStyle = '#bcffdc'
         c.setLineDash([3, 3])
@@ -349,7 +385,12 @@ function render() {
   c.restore()
   minimap()
 }
-let drag: { x: number; y: number; at: Point; origin: Point; wall: boolean; pan: boolean } | null = null
+type Drag = { id: number; x: number; y: number; at: Point; origin: Point; wall: boolean; pan: boolean }
+type Pinch = { x: number; y: number; distance: number }
+let drag: Drag | null = null
+const touches = new Map<number, Point>()
+let pinch: Pinch | null = null
+
 function coord(e: PointerEvent) {
   const r = host.value!.getBoundingClientRect()
   return point(
@@ -357,42 +398,84 @@ function coord(e: PointerEvent) {
     Math.round((e.clientY - r.top - h / 2) / size() + center.value.Y),
   )
 }
+function gesture(): Pinch {
+  const [a, b] = Array.from(touches.values())
+  return { x: (a.X + b.X) / 2, y: (a.Y + b.Y) / 2, distance: Math.max(1, Math.hypot(a.X - b.X, a.Y - b.Y)) }
+}
+function zoomAt(before: Pinch, after: Pinch) {
+  const r = host.value!.getBoundingClientRect()
+  const x = r.left + w / 2,
+    y = r.top + h / 2
+  const pivot = point(center.value.X + (before.x - x) / size(), center.value.Y + (before.y - y) / size())
+  setZoom(after.distance / before.distance)
+  focusAt(point(pivot.X - (after.x - x) / size(), pivot.Y - (after.y - y) / size()))
+}
+function wheel(e: WheelEvent) {
+  const before = { x: e.clientX, y: e.clientY, distance: 1 }
+  zoomAt(before, { ...before, distance: e.deltaY > 0 ? 0.9 : 1.11 })
+}
 function down(e: PointerEvent) {
-  if (e.button === 2) return
-  host.value!.setPointerCapture(e.pointerId)
+  if (e.button === 2 || !host.value) return
+  host.value.setPointerCapture(e.pointerId)
+  if (e.pointerType === 'touch') {
+    touches.set(e.pointerId, point(e.clientX, e.clientY))
+    if (touches.size >= 2) {
+      drag = null
+      pinch = gesture()
+      return
+    }
+  }
   drag = {
+    id: e.pointerId,
     x: e.clientX,
     y: e.clientY,
     at: coord(e),
     origin: center.value,
-    wall: props.draft?.kind === 'wall' && !props.draft?.id && e.button === 0 && !e.shiftKey,
+    wall: props.draft?.kind === 'wall' && !props.draft.id && e.button === 0 && !e.shiftKey,
     pan: false,
   }
 }
 function move(e: PointerEvent) {
-  if (!drag) return
+  if (touches.has(e.pointerId)) touches.set(e.pointerId, point(e.clientX, e.clientY))
+  if (pinch && touches.size >= 2) {
+    const after = gesture()
+    zoomAt(pinch, after)
+    pinch = after
+    return
+  }
+  if (!drag || drag.id !== e.pointerId) return
   const dx = e.clientX - drag.x,
     dy = e.clientY - drag.y
   if (!drag.pan && Math.hypot(dx, dy) < 5) return
   drag.pan = true
-  if (drag.wall) {
+  if (drag.wall && props.draft) {
     const a = drag.at,
       b = coord(e)
     if (Math.abs(dx) > Math.abs(dy)) b.Y = a.Y
     else b.X = a.X
+    b.X = clamp(b.X, 0, 79)
+    b.Y = clamp(b.Y, 0, 79)
     emit('place', a, b)
   } else focusAt(point(drag.origin.X - dx / size(), drag.origin.Y - dy / size()))
 }
+function clearPointer(e: PointerEvent) {
+  if (touches.delete(e.pointerId)) pinch = touches.size >= 2 ? gesture() : null
+  if (drag?.id === e.pointerId) drag = null
+}
 function up(e: PointerEvent) {
-  if (!drag) return
-  if (!drag.pan) {
-    const a = drag.at
-    if (a.X >= 0 && a.Y >= 0 && a.X < 80 && a.Y < 80) {
-      if (props.draft) emit('place', a, a)
-      else emit('tap', a)
-    }
+  const ending = drag
+  clearPointer(e)
+  if (!ending || ending.id !== e.pointerId || ending.pan) return
+  const a = ending.at
+  if (a.X >= 0 && a.Y >= 0 && a.X < 80 && a.Y < 80) {
+    if (props.draft) emit('place', a, a)
+    else emit('tap', a)
   }
+}
+function clearGesture() {
+  touches.clear()
   drag = null
+  pinch = null
 }
 function resize() {
   if (!host.value) return
@@ -403,9 +486,11 @@ function resize() {
   if (game?.isBooted) game.scale.resize(w, h)
 }
 onMounted(async () => {
+  window.addEventListener('blur', clearGesture)
+  document.addEventListener('visibilitychange', clearGesture)
   const Phaser = await import('phaser')
   if (dead) return
-  land = terrain(
+  land = landscape(
     props.map.Ground,
     props.v.Peers.map((o) => o.Home),
   )
@@ -432,6 +517,10 @@ onMounted(async () => {
   observer.observe(host.value!)
 })
 onBeforeUnmount(() => {
+  emit('remember', { center: { ...center.value }, zoom, tracking })
+  window.removeEventListener('blur', clearGesture)
+  document.removeEventListener('visibilitychange', clearGesture)
+  clearGesture()
   dead = true
   observer?.disconnect()
   game?.events.off('postrender', render)
@@ -443,12 +532,16 @@ onBeforeUnmount(() => {
     ref="host"
     class="field"
     :data-ready="isReady"
+    :data-center="center.X.toFixed(2) + ',' + center.Y.toFixed(2)"
+    aria-label="战区地图"
     @pointerdown="down"
+    @touchmove.prevent
     @pointermove="move"
     @pointerup="up"
-    @pointercancel="drag = null"
+    @pointercancel="clearPointer"
+    @lostpointercapture="clearPointer"
     @contextmenu.prevent="emit('cancel')"
-    @wheel.prevent="setZoom($event.deltaY > 0 ? 0.9 : 1.11)"
+    @wheel.prevent="wheel"
   ></div>
   <div v-if="!isReady" class="loading">正在展开地图…</div>
   <div class="minimap">

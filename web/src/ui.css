@@ -1011,7 +1011,7 @@ label {
     padding: 6px;
   }
   .toast {
-    bottom: 8px;
+    bottom: calc(var(--dock) + 6px);
   }
 }
 .queueItem {
@@ -1025,4 +1025,16 @@ label {
 }
 .queueItem button:last-of-type {
   color: var(--dim);
+}
+.placementHint {
+  pointer-events: none;
+  max-width: calc(100% - 12px);
+  white-space: normal;
+  width: max-content;
+  text-align: center;
+}
+.placementHint.invalid {
+  color: #ffb7a3;
+  background:#411e22ed;
+  border-color:#dc836d;
 }

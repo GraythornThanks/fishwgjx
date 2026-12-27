@@ -159,6 +159,11 @@ export interface State {
   Peers: Peer[]
   Sites: Site[]
 }
+export interface CameraState {
+  center: Point
+  zoom: number
+  tracking: boolean
+}
 export interface Draft {
   kind: string
   id: number

@@ -86,6 +86,8 @@ func (s *server) handle(r *http.Request, req apiRequest) reply {
 		return answer(200, map[string]any{"Ground": ground, "Catalog": catalog, "Strength": strength})
 	case "/api/state":
 		return answer(200, s.view(id))
+	case "/api/preview":
+		return answer(200, s.w.preview(id, req.Action))
 	case "/api/command":
 		return s.issue(id, req.Action)
 	default:

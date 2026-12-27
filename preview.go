@@ -1,0 +1,63 @@
+package main
+
+import (
+	"errors"
+	"slices"
+)
+
+type blockedTile struct {
+	Point
+	error
+}
+
+type Preview struct {
+	OK                  bool
+	Reason              string
+	Blocked             *Point
+	Cost, Refund, Count int
+}
+
+// The preview never calls issue(), increments a sequence, logs to a real
+// player, reveals fog or consumes metal. The order is revalidated on submit.
+func (w *World) preview(id int, a Action) Preview {
+	if a.Seat != 0 && a.Seat != id+1 {
+		return Preview{Reason: "席位已改变，请重新登录"}
+	}
+	v := Preview{Count: 1}
+	sim := *w
+	p := &sim.Players[id]
+	p.Seen = slices.Clone(p.Seen)
+	var err error
+	switch a.Kind {
+	case "build", "relocate", "convert", "remove":
+		if a.Kind == "build" {
+			if a.Item == "wall" && a.To.valid() && a.At.valid() {
+				v.Count = dist(a.At, a.To) + 1
+			}
+			v.Cost = catalog[a.Item].Price * v.Count
+		}
+		if a.Kind == "remove" {
+			if b := p.building(a.ID); b != nil {
+				v.Refund = b.Paid / 2
+			}
+		}
+		_, err = sim.edit(p, a)
+	case "rebuild":
+		v.Count = len(p.Blueprint)
+		for _, b := range p.Blueprint {
+			v.Cost += catalog[b.Kind].Price
+		}
+		_, err = sim.rebuild(p, a.ID)
+	default:
+		return Preview{Reason: "该操作不支持预览"}
+	}
+	v.OK = err == nil
+	if err != nil {
+		v.Reason = err.Error()
+		var blocked *blockedTile
+		if errors.As(err, &blocked) {
+			v.Blocked = &blocked.Point
+		}
+	}
+	return v
+}
