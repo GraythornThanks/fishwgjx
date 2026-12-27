@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	saveVersion = 4
+	saveVersion = 5
 	N           = 80
 	Hour        = 3600
 	Day         = 24 * Hour
@@ -108,6 +108,7 @@ type March struct {
 }
 type Recovery struct{ Index, Count, End int }
 type Player struct {
+	TitleID                                                   int
 	PilotRepair                                               int
 	Avoid                                                     []int
 	ScoutSeat                                                 int
@@ -151,6 +152,7 @@ type Player struct {
 	Seq                                                       int
 }
 type World struct {
+	Archive                                           Archive
 	PactCandidates                                    [2]int
 	PactAt                                            int
 	Fights                                            [4]*Combat
@@ -341,6 +343,7 @@ func newWorld() *World {
 		addSite(h.add(dx*10, dy*20), "relay", "山口雷达")
 	}
 	addSite(Point{40, 40}, "beacon", "中央信标")
+	w.beginRecords()
 	return w
 }
 func (w *World) site(id int) *Site {

@@ -163,6 +163,7 @@ func (w *World) hour() {
 		p.Bonus = 0
 	}
 	if w.Time%Week == 0 {
+		w.archiveWeek()
 		w.TeamBuff = 0
 		if w.Beacon == 4 {
 			w.TeamBuff = 1

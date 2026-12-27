@@ -1,0 +1,63 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+// Browser tests can begin after weeks of ordinary simulation without adding
+// time controls or a privileged endpoint to the distributed game.
+func TestBrowserFixture(t *testing.T) {
+	folder := os.Getenv("WGJX_FIXTURE_DIR")
+	if folder == "" {
+		t.Skip("only used by tests/harness.mjs")
+	}
+	w := startWorld()
+	for id := range w.Players {
+		w.Sessions[id] = randomCode(24)
+		w.Keys[id] = randomCode(5)
+	}
+	switch os.Getenv("WGJX_FIXTURE_KIND") {
+	case "archive":
+		for i := range w.Players {
+			p := &w.Players[i]
+			run(t, w, p, Action{Kind: "build", Item: "mine", At: p.Veins[1]})
+			if i < 3 {
+				run(t, w, p, Action{Kind: "dispatch", ID: 6*i + 3, Force: p.Troops})
+			}
+		}
+		for week := range 8 {
+			if week%3 != 0 {
+				for i := range w.Players {
+					run(t, w, &w.Players[i], Action{Kind: "donate"})
+				}
+			}
+			step(w, Week, true)
+		}
+		step(w, Day+120, true)
+		run(t, w, &w.Players[1], Action{Kind: "rename", Name: "临时调来的指挥官"})
+		run(t, w, &w.Players[1], Action{Kind: "title", ID: 4})
+	default:
+		t.Fatal("unknown fixture")
+	}
+	w.LastMS = time.Now().UnixMilli()
+	if err := w.validate(); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(folder, "test.db")
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	db, err := openDB(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err = createWorld(db, w, nil); err != nil {
+		t.Fatal(err)
+	}
+}

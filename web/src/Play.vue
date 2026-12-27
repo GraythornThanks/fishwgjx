@@ -5,6 +5,7 @@ import Field from './Field.vue'
 import Deployment from './Deployment.vue'
 import Front from './Front.vue'
 import Pact from './Pact.vue'
+import Records from './Records.vue'
 import { abilities } from './units'
 import { usePreview } from './preview'
 import Report from './Report.vue'
@@ -95,6 +96,7 @@ const title: Record<string, string> = {
   logs: '战报',
   report: '离线简报',
   roster: '四方势力',
+  records: '荣誉记录',
   glance: '速览',
   more: '更多',
   jobs: '队列',
@@ -904,12 +906,19 @@ scaleWindow()
             <button v-if="me.Report" class="row" @click="show('report')">
               <Icon name="logs" />{{ headline }}<em>›</em>
             </button>
+            <button class="row" @click="show('records')">
+              <Icon name="roster" />周榜、赛季与成就 <em>›</em>
+            </button>
             <div class="row record" v-for="(l, i) in me.Logs" :key="i">
               <small>第 {{ Math.floor(l.Time / 86400) + 1 }} 天 {{ clock(l.Time) }}</small
               >{{ l.Text }}
             </div>
           </template>
+          <Records v-else-if="tab === 'records'" :v="v" :send="send" @back="show('roster')" />
           <template v-else-if="tab === 'roster'">
+            <button class="row" @click="show('records')">
+              <Icon name="roster" />周榜、赛季与成就<em>›</em>
+            </button>
             <div class="box">
               今日荣誉 {{ me.Daily }} / 24 · 下次预计 +{{ v.NextHonor }} <br /><small
                 >{{ rest(3600 - (v.Time % 3600)) }} 后结算 · 本周{{
@@ -927,7 +936,8 @@ scaleWindow()
               <i class="flag" :style="{ background: colors[o.ID] }"></i>
               <span
                 >{{ o.Name }} {{ o.ID === me.ID ? '· 我' : v.Ally === o.ID ? '· 盟友' : ''
-                }}<small
+                }}<small v-if="o.Title">{{ o.Title }}</small
+                ><small
                   >{{ o.Online ? '在线' : o.Claimed ? '离线' : '待加入' }} · 进度 {{ o.Power }}
                   {{ o.Protected ? '· 保护中' : '' }}{{ !o.Home ? ' · 未定位' : '' }}</small
                 ></span

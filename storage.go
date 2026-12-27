@@ -184,6 +184,10 @@ func decodeWorld(data []byte) (*World, int, error) {
 		w.migrateMarch()
 		w.Version = 4
 	}
+	if w.Version == 4 {
+		w.beginRecords()
+		w.Version = 5
+	}
 	if w.Version != saveVersion {
 		return nil, original, fmt.Errorf("无法识别存档版本 %d，原文件未改动", original)
 	}
@@ -286,6 +290,9 @@ func (w *World) validate() error {
 				return fmt.Errorf("席位 %d 出征记录异常", i+1)
 			}
 		}
+	}
+	if err := w.checkRecords(); err != nil {
+		return err
 	}
 	return w.checkFights()
 }

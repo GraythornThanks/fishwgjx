@@ -1,5 +1,5 @@
 // Browser tests always run against a loopback port and a temporary save.
-import { spawn } from 'node:child_process'
+import { spawn, execFileSync } from 'node:child_process'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
 import { mkdtemp, rm, mkdir } from 'node:fs/promises'
@@ -34,6 +34,19 @@ export async function sandbox() {
   const save = join(temp, 'test.db')
   const errors = []
   let browser, child, url, output, spawnError
+  function seed(kind) {
+    if (child || existsSync(save)) throw Error('Only seed an empty test directory')
+    execFileSync('go', ['test', '-count=1', '-run', '^TestBrowserFixture$', '.'], {
+      cwd: root,
+      env: { ...process.env, WGJX_FIXTURE_KIND: kind, WGJX_FIXTURE_DIR: temp },
+    })
+  }
+  async function login(page, seat = 1) {
+    await page.goto(url)
+    await page.getByLabel('席位码').fill(key(seat))
+    await btn(page, '进入世界').click()
+    await page.locator('main[data-seat="' + (seat - 1) + '"]').waitFor()
+  }
   async function start(...args) {
     if (child) throw Error('The test world is already running')
     output = ''
@@ -108,5 +121,5 @@ export async function sandbox() {
       await rm(temp, { force: true, recursive: true })
     }
   }
-  return { start, stop, newPage, state, command, key, cleanup, errors, save, temp }
+  return { seed, login, start, stop, newPage, state, command, key, cleanup, errors, save, temp }
 }

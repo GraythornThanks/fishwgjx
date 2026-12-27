@@ -248,6 +248,8 @@ func (w *World) command(p *Player, a Action) (string, error) {
 		}
 	}
 	switch a.Kind {
+	case "title":
+		return p.wearTitle(a.ID)
 	case "rename":
 		n := strings.TrimSpace(a.Name)
 		if n == "" || utf8.RuneCountInString(n) > 8 || strings.IndexFunc(n, unicode.IsControl) >= 0 {

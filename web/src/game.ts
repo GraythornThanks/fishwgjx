@@ -118,6 +118,7 @@ interface Task {
   End: number
 }
 export interface Ledger {
+  SignalParts: number
   PilotFights: number
   PilotLosses: number
   Assists: number
@@ -151,6 +152,7 @@ export interface Bulletin {
   Changes: Ledger
 }
 interface Player {
+  TitleID: number
   Daily: number
   PilotRepair: number
   Mission: string
@@ -209,6 +211,7 @@ interface Quote {
   Reason: string
 }
 export interface Peer {
+  Title: string
   ID: number
   Name: string
   Power: number

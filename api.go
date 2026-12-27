@@ -82,6 +82,8 @@ func (s *server) handle(r *http.Request, req apiRequest) reply {
 		return failure(401, "请使用原席位码重新登录")
 	}
 	switch r.URL.Path {
+	case "/api/records":
+		return answer(200, s.w.records(id))
 	case "/api/map":
 		return answer(200, map[string]any{"Ground": ground, "Catalog": catalog, "Strength": strength})
 	case "/api/state":
@@ -130,6 +132,7 @@ func (s *server) join(r *http.Request, code string) reply {
 		p.Joined = s.w.Time
 		p.AutoAt = p.Joined + max(300, 120*s.speed)
 		s.w.Sessions[id] = randomCode(24)
+		s.w.Archive.Baseline[id] = p.career()
 		s.w.observePact()
 		s.w.leave(id)
 		if !s.commit() {

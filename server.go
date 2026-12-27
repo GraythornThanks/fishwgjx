@@ -60,6 +60,7 @@ func (s *server) run(stop <-chan struct{}) {
 }
 
 type Peer struct {
+	Title                      string
 	ID, Power, Score, Shield   int
 	Name                       string
 	Online, Claimed, Protected bool
@@ -130,7 +131,7 @@ func (s *server) view(id int) View {
 		if o.March != nil && (o.March.Enemy == id || i == id || o.March.Support != nil && o.March.Support.Owner == id) {
 			v.Fights[i] = w.Fights[i]
 		}
-		peer := Peer{ID: i, Name: o.Name, Online: s.online[i] > 0, Protected: w.protected(o), Claimed: w.Sessions[i] != "", Score: o.Score, Power: o.power(), Shield: max(o.Shield, o.LastRaid)}
+		peer := Peer{Title: o.title(), ID: i, Name: o.Name, Online: s.online[i] > 0, Protected: w.protected(o), Claimed: w.Sessions[i] != "", Score: o.Score, Power: o.power(), Shield: max(o.Shield, o.LastRaid)}
 		if i == id || p.Seen[o.Home.idx()] != 0 {
 			peer.Home = &o.Home
 		}
@@ -269,7 +270,7 @@ func (s *server) socket(rw http.ResponseWriter, r *http.Request) {
 }
 func (s *server) routes(static http.Handler) http.Handler {
 	mux := http.NewServeMux()
-	for _, route := range []string{"GET /api/map", "GET /api/state", "POST /api/join", "POST /api/command", "POST /api/preview"} {
+	for _, route := range []string{"GET /api/map", "GET /api/state", "GET /api/records", "POST /api/join", "POST /api/command", "POST /api/preview"} {
 		mux.HandleFunc(route, s.api)
 	}
 	mux.HandleFunc("GET /api/health", s.health)
