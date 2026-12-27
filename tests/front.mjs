@@ -12,6 +12,7 @@ try {
   await btn(p, /^赤蚀巢穴/).click()
   await btn(p, '编队出征').click()
   await p.getByText(/预计取胜/).waitFor()
+  await p.getByText(/守军 Lv.2 · 出发后等级固定/).waitFor()
   await shot(p, 'deploy-small')
   await btn(p, '清空').click()
   await btn(p, '编入侦察车').click()
@@ -24,7 +25,12 @@ try {
   await p.locator('.content').evaluate((el) => (el.scrollTop = 0))
   await delay(260)
   await shot(p, 'plan')
+  const dispatched = p.waitForRequest(
+    (r) => r.method() === 'POST' && !r.url().includes('preview') && r.postDataJSON().Kind === 'dispatch',
+  )
   await btn(p, /派出部队/).click()
+  assert.equal((await dispatched).postDataJSON().ExpectedThreat, 2)
+  assert.equal((await h.state(p)).Me.March.Threat, 2)
   await btn(p, /部队行军中/).click()
   await btn(p, '集火').click()
   await until(async () => (await h.state(p)).Me.March?.Tactic === 1, 'real-time tactic change')

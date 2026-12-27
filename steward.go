@@ -188,7 +188,7 @@ func (w *World) patrol(p *Player) {
 	}
 	sort.SliceStable(options, func(i, j int) bool { return dist(p.Home, options[i].Point) < dist(p.Home, options[j].Point) })
 	for _, s := range options {
-		m := &March{Kind: "camp", Target: s.ID, TargetAt: s.Point, Enemy: -1, Force: force}
+		m := &March{Kind: "camp", Threat: w.Level, Target: s.ID, TargetAt: s.Point, Enemy: -1, Force: force}
 		// Never rely on paper strength for an automatic sortie. Test all
 		// three stances without moving, claiming a target or spending AP.
 		tactic := -1

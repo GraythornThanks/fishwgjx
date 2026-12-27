@@ -272,6 +272,11 @@ func (w *World) marchPlan(p *Player, a Action, preview bool) (*March, error) {
 		m.TargetAt = s.Point
 		m.Kind = s.Kind
 		m.Enemy = s.Owner
+		if s.Owner < 0 {
+			// Forecast and combat use the same neutral tier even when the world
+			// unlocks a new level while the party is on the road or the host is off.
+			m.Threat = w.Level
+		}
 		m.Resist = 80
 		m.Infested = s.Infested
 		if s.Infested {
@@ -292,6 +297,9 @@ func (w *World) marchPlan(p *Player, a Action, preview bool) (*March, error) {
 		m.Kind = "pvp"
 		m.Target = a.Index
 		m.Enemy = a.Enemy
+	}
+	if a.ExpectedThreat != 0 && a.ExpectedThreat != m.Threat {
+		return nil, errors.New("守军等级已变化，请重新预演")
 	}
 	if a.Pilot {
 		if m.Enemy >= 0 {

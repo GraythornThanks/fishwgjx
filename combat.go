@@ -334,7 +334,7 @@ func (w *World) prepareCombat(p *Player, m *March, guard Squad) *Combat {
 		c.add(carrier, 1, -1, fire, armor)
 		c.Orders[1] = [3]int{balanced, focusFire, guarded}[variant(m.Operation)]
 	} else if m.Enemy < 0 {
-		lv := max(0, w.Level-2)
+		lv := max(0, m.Threat-2)
 		c.deploy(w.neutralGuard(m), 1, -1, 100+3*lv, 100+2*lv)
 	} else {
 		def := &w.Players[m.Enemy]

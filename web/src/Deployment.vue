@@ -182,7 +182,14 @@ async function dispatch() {
   if (!order.value || !result.value?.OK || submitting.value || needsWaiver.value) return
   submitting.value = true
   try {
-    if (await props.send({ ...order.value, WaiveUntil: protection.value, ConfirmExchange: !!chosen.value }))
+    if (
+      await props.send({
+        ...order.value,
+        ExpectedThreat: march.value?.Threat,
+        WaiveUntil: protection.value,
+        ConfirmExchange: !!chosen.value,
+      })
+    )
       emit('close')
     else {
       waived.value = false
@@ -237,6 +244,7 @@ async function dispatch() {
             {{ prediction.PilotDown ? '机甲预计返航维修' : '机甲预计可继续探索' }}
           </div>
           <small v-if="operation">引擎 Lv.{{ march.Threat }} · 护航编队</small>
+          <small v-else>守军 Lv.{{ march.Threat }} · 出发后等级固定</small>
           <small>{{ march.Infested ? '赤蚀驻军 · ' : '' }}{{ guard }}</small>
         </template>
         <p v-else class="danger">

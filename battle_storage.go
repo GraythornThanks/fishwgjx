@@ -77,6 +77,9 @@ func (w *World) checkFights() error {
 	for i, c := range w.Fights {
 		m := w.Players[i].March
 		if m != nil {
+			if m.Enemy < 0 && !between(m.Threat, 2, w.Level) || m.Enemy >= 0 && m.Threat != 0 {
+				return fmt.Errorf("席位 %d 的守军等级异常", i+1)
+			}
 			if m.Pilot && (m.Enemy >= 0 || w.Players[i].PilotRepair > w.Time || len(w.Players[i].Route) > 0 || dist(w.Players[i].Mech, m.TargetAt) > 3) {
 				return fmt.Errorf("席位 %d 机甲参战记录异常", i+1)
 			}

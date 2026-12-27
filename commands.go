@@ -9,6 +9,7 @@ import (
 )
 
 type Action struct {
+	ExpectedThreat                         int    `json:",omitempty"`
 	Waypoints                              stops  `json:",omitzero"`
 	Exchange                               int    `json:",omitempty"`
 	ExchangeSince                          int    `json:",omitempty"`

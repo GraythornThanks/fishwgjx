@@ -105,7 +105,7 @@ func (w *World) checkOperation() error {
 	for i := range w.Players {
 		p := &w.Players[i]
 		m := p.March
-		if m != nil && m.Kind != "carrier" && (m.Operation != 0 || m.Threat != 0) {
+		if m != nil && m.Kind != "carrier" && m.Operation != 0 {
 			return errors.New("普通出征包含联合行动记录")
 		}
 		if m == nil || m.Kind != "carrier" {

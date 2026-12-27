@@ -253,6 +253,16 @@ func decodeWorld(data []byte) (*World, int, error) {
 		// Existing routes remain single-destination orders.
 		w.Version = 17
 	}
+	if w.Version == 17 {
+		// Older orders used the level at contact. Use the last persisted tier,
+		// before any time away is applied. Keep already deployed units intact.
+		for i := range w.Players {
+			if m := w.Players[i].March; m != nil && m.Kind != "carrier" && m.Enemy < 0 {
+				m.Threat = w.Level
+			}
+		}
+		w.Version = 18
+	}
 	if w.Version != saveVersion {
 		return nil, original, fmt.Errorf("无法识别存档版本 %d，原文件未改动", original)
 	}

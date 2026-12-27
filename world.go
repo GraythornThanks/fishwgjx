@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	saveVersion = 17
+	saveVersion = 18
 	N           = 128
 	Hour        = 3600
 	Day         = 24 * Hour
