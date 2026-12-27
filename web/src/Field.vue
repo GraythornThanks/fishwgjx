@@ -467,8 +467,16 @@ function render() {
     v.Frontier.Siege ||
     v.Peers.some((p) => p.Incoming?.Route?.length) ||
     v.Alerts?.some((a) => !a.Ready && a.Plan?.Route?.length && war < a.Arrive)
-  const delay = moving ? 25 : 320 - (t % 320)
-  wake = window.setTimeout(requestDraw, Math.max(0, delay - (performance.now() - t)))
+  const deadline = moving ? t + 25 : (tick + 1) * 320
+  // A fractional setTimeout delay is truncated by the browser. If the
+  // display callback runs just before the boundary, the same ambient frame
+  // would be redrawn and schedule a second, effectively zero-delay timer.
+  function wakeAtDeadline() {
+    const remaining = deadline - performance.now()
+    if (remaining > 0) wake = window.setTimeout(wakeAtDeadline, Math.ceil(remaining))
+    else requestDraw()
+  }
+  wakeAtDeadline()
 }
 function requestDraw() {
   if (dead || document.hidden || frame || (props.covered && isReady.value)) return
