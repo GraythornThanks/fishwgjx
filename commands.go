@@ -279,6 +279,12 @@ func (w *World) edit(p *Player, a Action) (msg string, err error) {
 	return msg, nil
 }
 func (w *World) command(p *Player, a Action) (string, error) {
+	if a.Kind == "duel" {
+		return w.duelCommand(p, a)
+	}
+	if d := w.duelFor(p.ID); d != nil && d.Fight == nil {
+		defer w.refreshInvitations()
+	}
 	switch a.Kind {
 	case "tunnel", "step", "move", "scout", "survey", "home", "stop", "explore", "salvage", "expedition":
 		if err := w.pilotAvailable(p); err != nil {

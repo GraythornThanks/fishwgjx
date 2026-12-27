@@ -56,6 +56,9 @@ type Bulletin struct {
 
 func (w *World) leave(id int) {
 	w.watching[id] = false
+	if d := w.duelFor(id); d != nil && d.Fight == nil {
+		w.cancelInvitation(d)
+	}
 	if w.Players[id].Mission == "step" {
 		w.Players[id].stop()
 	}

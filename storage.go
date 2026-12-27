@@ -297,6 +297,9 @@ func decodeWorld(data []byte) (*World, int, error) {
 		// Prior battles have aggregate summaries only.
 		w.Version = 22
 	}
+	if w.Version == 22 {
+		w.Version = 23
+	}
 	if w.Version != saveVersion {
 		return nil, original, fmt.Errorf("无法识别存档版本 %d，原文件未改动", original)
 	}

@@ -138,6 +138,9 @@ func (w *World) checkReplays() error {
 		}
 		next := 0
 		for _, report := range reports {
+			if report.Draw && report.Kind != "duel" || report.Kind == "duel" && report.ReplayID == 0 {
+				return fmt.Errorf("席位 %d 约战记录无效", seat+1)
+			}
 			if report.ReplayID == 0 {
 				continue
 			}
@@ -154,6 +157,9 @@ func (w *World) checkReplays() error {
 			}
 			if report.Assisted && !slices.ContainsFunc(f.Units, func(u ReplayUnit) bool { return u.Owner == seat && u.Side == 1 }) {
 				return fmt.Errorf("席位 %d 回放没有对应援军", seat+1)
+			}
+			if report.Kind == "duel" && !validDuelReport(report, f) {
+				return fmt.Errorf("席位 %d 约战记录与回放不符", seat+1)
 			}
 			next++
 		}

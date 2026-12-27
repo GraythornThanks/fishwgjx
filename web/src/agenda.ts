@@ -113,7 +113,7 @@ export function agenda(v: State, unread: boolean): Suggestion[] {
     )
   if (p.March && !attacks.length && !raid)
     add('front', 'army', '查看出征部队', rest(p.March.End - v.War) + ' 后结束 · 离线继续执行', 'front')
-  const mobile = !p.Route?.length && !p.March?.Pilot && p.PilotRepair <= v.Time
+  const mobile = !v.Duel?.Fight && !p.Route?.length && !p.March?.Pilot && p.PilotRepair <= v.Time
   const free = !p.March && p.AP > 0 && sum(p.Troops) > 0
   const budget = Math.min(144 - p.Bonus, 24000 - p.Metal)
   const ruin = v.Sites.find((s) => s.Kind === 'ruin' && !s.Inspected[p.ID] && (s.Area || 0) === v.Area)

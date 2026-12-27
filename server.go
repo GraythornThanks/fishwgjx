@@ -60,6 +60,8 @@ func (s *server) run(stop <-chan struct{}) {
 }
 
 type Peer struct {
+	CanInvite                  bool `json:",omitempty"`
+	InviteAt                   int  `json:",omitempty"`
 	FocusHours                 int
 	Title                      string
 	ID, Power, Score, Shield   int
@@ -71,6 +73,8 @@ type Peer struct {
 	Incoming                   *March
 }
 type View struct {
+	Duel                                                                                            *DuelView
+	InField                                                                                         bool
 	Sight                                                                                           coverage
 	HomeGuardLimit, GuardSlots                                                                      int
 	Blocker                                                                                         *Blocker
@@ -107,6 +111,7 @@ func (s *server) view(id int) View {
 	p := &w.Players[id]
 	sight := w.sight(p)
 	v := View{
+		Duel: w.duelView(id), InField: inField(p.Mech),
 		Sight: sight, Boot: s.boot, Paused: s.failed, BackupWarning: s.backupWarning, Rev: s.rev,
 		Time: w.Time, War: w.War, Level: w.Level, Speed: s.speed,
 		Me: p, Rate: w.rate(p), Gap: w.gap(p), Land: w.lands(p),
@@ -167,8 +172,12 @@ func (s *server) view(id int) View {
 			peer.Home = &o.Home
 		}
 		if i != id {
+			if until := w.InviteAt[id][i]; until > w.War {
+				peer.InviteAt = until
+			}
 			if sight.sees(o.Mech) {
 				peer.Mech = &o.Mech
+				peer.CanInvite = w.canInvite(p, o)
 			}
 			for _, b := range o.Buildings {
 				if sight.sees(b.Point) {

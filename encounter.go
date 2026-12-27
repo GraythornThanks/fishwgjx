@@ -3,6 +3,7 @@ package main
 import "errors"
 
 type BattleRecord struct {
+	Draw                                                       bool `json:",omitempty"`
 	ReplayID                                                   int  `json:",omitempty"`
 	Flank                                                      bool `json:",omitempty"`
 	Pilot, PilotDown                                           bool

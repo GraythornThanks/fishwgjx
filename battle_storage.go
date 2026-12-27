@@ -74,6 +74,9 @@ func validApproach(m *March, war, limit int) bool {
 
 func (w *World) checkFights() error {
 	var reserved [4]Squad
+	if err := w.checkDuels(&reserved); err != nil {
+		return err
+	}
 	if err := w.checkSieges(&reserved); err != nil {
 		return err
 	}

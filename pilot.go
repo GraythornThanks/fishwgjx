@@ -256,6 +256,9 @@ func (w *World) walk() bool {
 }
 
 func (w *World) pilotAvailable(p *Player) error {
+	if d := w.duelFor(p.ID); d != nil && d.Fight != nil {
+		return errors.New("机甲正在野外约战，可继续建设和指挥军队")
+	}
 	if p.March != nil && p.March.Pilot {
 		return errors.New("机甲正在参战，可继续建设和指挥军队")
 	}
@@ -270,7 +273,7 @@ func (w *World) pilotAvailable(p *Player) error {
 func (w *World) pilotOutcome(p *Player, r *BattleRecord, u Fighter) {
 	r.Pilot = true
 	p.Totals.PilotFights++
-	if r.Won && u.HP > 0 {
+	if (r.Won || r.Draw) && u.HP > 0 {
 		p.log(w.Time, "机甲协同作战完成，仍在原地待命")
 		return
 	}

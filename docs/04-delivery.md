@@ -28,7 +28,7 @@ go test -race -count=1 ./...
 | 发展 | roster、steward、special、queue | 留守与改训、自动任务、专精预约、等待顺序和任务取消 |
 | 探索 | pilot、recon、mech、relics、islands | 协同参战、三站巡察、机甲导航、矿道与科研、岛屿限制 |
 | 领地 | claims、exchange、flank、protection | 易主、换防、侧击、失守后解保确认与冷却 |
-| 作战 | front、replay、fronts、alerts、line | 前线战术、逐轮回放与单次命中、多路来袭、预警与停止键、驻防名额和离线防御 |
+| 作战 | front、replay、duel、fronts、alerts、line | 约战同意与离线交火、前线战术、逐轮回放与单次命中、多路来袭、预警与停止键、驻防名额和离线防御 |
 | 合作和军团 | operation、defense、pact | 母舰分头进攻、家园预演与实战、盟约观察与支援 |
 | 战绩 | records、honor、spotlight | 私人记录、地点每日荣誉、持有时数和周榜 |
 | 恢复和同步 | return、connection、stream | 同席多页、停服补算、回执丢失、断线、增量校验和重连 |

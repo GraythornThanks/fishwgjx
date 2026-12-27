@@ -82,6 +82,7 @@ export interface Combat {
   Round: number
 }
 export interface BattleRecord {
+  Draw?: boolean
   ReplayID?: number
   Flank?: boolean
   Pilot: boolean
@@ -274,6 +275,8 @@ interface Quote {
   Reason: string
 }
 export interface Peer {
+  CanInvite?: boolean
+  InviteAt?: number
   Title: string
   ID: number
   Name: string
@@ -294,6 +297,17 @@ export interface Siege {
   Fight: Combat | null
 }
 export interface State {
+  Duel: {
+    ID: number
+    Host: number
+    Guest: number
+    Next: number
+    Size: number
+    Force?: number[]
+    Tactic?: number
+    Fight: Combat | null
+  } | null
+  InField: boolean
   Sight: VisionZone[]
   Blocker: {
     Kind: 'hq' | 'reserve' | 'capacity' | 'guard'

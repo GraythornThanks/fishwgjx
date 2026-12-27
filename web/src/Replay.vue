@@ -192,7 +192,7 @@ onBeforeUnmount(() => {
       >
     </div>
     <p v-if="step === last" class="verdict">
-      {{ record.Won ? '我方胜利' : '我方失利' }} ·
+      {{ record.Draw ? '平局' : record.Won ? '我方胜利' : '我方失利' }} ·
       {{ round.Alive[0] && round.Alive[1] ? '守方坚持到时限' : '交火结束' }}
     </p>
     <details v-if="current.Shots?.length">

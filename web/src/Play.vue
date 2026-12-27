@@ -13,6 +13,7 @@ import Deployment from './Deployment.vue'
 import { expansionBlock, organizing, remaining } from './expansion'
 import Front from './Front.vue'
 import Replay from './Replay.vue'
+import Duel from './Duel.vue'
 import Defense from './Defense.vue'
 import Atlas from './Atlas.vue'
 import Chart from './Chart.vue'
@@ -77,12 +78,27 @@ const headline = computed(() => {
   return '离线简报 · 金属 ' + (delta > 0 ? '+' : '') + delta.toLocaleString('en-US')
 })
 const managed = computed(() => me.value.Auto.some(Boolean) || me.value.AutoPatrol)
+const duelTarget = ref(-1)
+const duelNotice = computed(() => {
+  const d = props.v.Duel
+  return d
+    ? (d.Fight ? '野外约战中' : d.Guest === me.value.ID ? '收到约战邀请' : '约战待应答') +
+        ' · ' +
+        rest(d.Next - props.v.War)
+    : ''
+})
+function openDuel(id = -1) {
+  duelTarget.value = id
+  show('duel')
+}
 const busyPilot = computed(() =>
-  me.value.March?.Pilot
-    ? '机甲已在前线待命'
-    : me.value.PilotRepair > props.v.Time
-      ? '机甲维修中 · 剩余 ' + rest(me.value.PilotRepair - props.v.Time)
-      : '',
+  props.v.Duel?.Fight
+    ? '机甲正在野外约战'
+    : me.value.March?.Pilot
+      ? '机甲已在前线待命'
+      : me.value.PilotRepair > props.v.Time
+        ? '机甲维修中 · 剩余 ' + rest(me.value.PilotRepair - props.v.Time)
+        : '',
 )
 const coverage = computed(() => {
   const seen = atob(me.value.Seen)
@@ -151,6 +167,7 @@ const title: Record<string, string> = {
   battle: '编队出征',
   front: '前线指挥',
   replay: '战斗回放',
+  duel: '野外约战',
   formation: '编队与改训',
   layouts: '前哨蓝图',
   operation: '联合行动',
@@ -512,6 +529,8 @@ function tap(a: Point) {
   if (openMine.value && occupied(a, openMine.value, 2)) return startBuild('mine')
   const target = props.v.Sites.find((s) => !dist(s, a) || (s.X === a.X && s.Y === a.Y + 1))
   if (target) return inspect(target)
+  const contact = props.v.Peers.find((o) => o.Mech && !dist(o.Mech, a))
+  if (contact) return openDuel(contact.CanInvite ? contact.ID : -1)
   if (!dist(self.Mech, a)) {
     show('explore')
     return
@@ -569,6 +588,7 @@ const showBulletin = computed(
     !siege.value &&
     !incoming.value &&
     !assistance.value &&
+    !props.v.Duel &&
     !me.value.Route?.length &&
     !me.value.March,
 )
@@ -721,7 +741,12 @@ scaleWindow()
             <Icon :name="phase(v.Time) === 3 ? 'moon' : 'sun'" :size="22" />{{ phases[phase(v.Time)] }}
             <span>第 {{ 1 + Math.floor(v.Time / 86400) }} 天</span><b>世界 Lv.{{ v.Level }}</b>
           </button>
-          <button v-if="!lead.urgent && !showBulletin" class="objective" :key="lead.key" @click="guide">
+          <button
+            v-if="!lead.urgent && !showBulletin && !v.Duel"
+            class="objective"
+            :key="lead.key"
+            @click="guide"
+          >
             <span class="objectiveMark">!</span
             ><span
               ><small>{{ lead.key === 'mine' ? '开拓任务' : '今日安排' }}</small
@@ -753,6 +778,7 @@ scaleWindow()
               部队{{ v.War < me.March.Arrive ? '行军' : '交战' }}中 · {{ rest(me.March.End - v.War) }}
             </button>
           </template>
+          <button v-if="v.Duel" @click="openDuel()">{{ duelNotice }} ›</button>
           <button v-if="me.Route?.length" @click="send({ Kind: 'stop' })">
             停止{{ mission }} · {{ me.Route.length }} 格 · {{ rest(v.TravelTime) }}
           </button>
@@ -849,7 +875,17 @@ scaleWindow()
         <button
           class="last"
           @click="
-            show(siege || incoming || assistance ? 'front' : unread ? 'report' : me.March ? 'front' : 'brief')
+            show(
+              siege || incoming || assistance
+                ? 'front'
+                : v.Duel
+                  ? 'duel'
+                  : unread
+                    ? 'report'
+                    : me.March
+                      ? 'front'
+                      : 'brief',
+            )
           "
         >
           {{
@@ -859,11 +895,13 @@ scaleWindow()
                 ? '⚠ ' + warning
                 : assistance
                   ? aidText
-                  : unread
-                    ? headline
-                    : me.March
-                      ? '部队出征中 · ' + rest(me.March.End - v.War)
-                      : '今日安排 · ' + lead.title + ' ›'
+                  : v.Duel
+                    ? duelNotice
+                    : unread
+                      ? headline
+                      : me.March
+                        ? '部队出征中 · ' + rest(me.March.End - v.War)
+                        : '今日安排 · ' + lead.title + ' ›'
           }}
         </button>
         <span class="result" v-if="notice && !tab" role="status">{{ notice }}</span>
@@ -1109,7 +1147,9 @@ scaleWindow()
                   <small v-if="lane === 2 && me.Repairing[i]"
                     >{{ me.Repairing[i] }} 台维修中 · {{ rest(me.Repaired[i] - v.Time) }}</small
                   >
-                  <small v-if="lane === 2 && me.Guarding[i]">驻防中 {{ me.Guarding[i] }} 台</small>
+                  <small v-if="lane === 2 && me.Guarding[i]"
+                    >{{ v.Duel?.Fight ? '驻防或约战' : '驻防中' }} {{ me.Guarding[i] }} 台</small
+                  >
                   <small>{{
                     slot(lane, i).Reason || slot(lane, i).Cost + ' 金属 · ' + rest(slot(lane, i).Duration)
                   }}</small> </span
@@ -1173,6 +1213,9 @@ scaleWindow()
               >
             </div>
             <p v-if="busyPilot" class="danger">{{ busyPilot }}。基地与军队仍可操作。</p>
+            <button class="row" @click="openDuel()">
+              野外约战 <em>{{ duelNotice || '与同事会合' }} ›</em>
+            </button>
             <div class="segments">
               <button @click="show('chart')">战区图</button>
               <button v-if="!tiny" @click="centerOn('locate')">定位机甲</button
@@ -1370,6 +1413,14 @@ scaleWindow()
             @front="show('front')"
             @path="plannedMarch = $event"
           />
+          <Duel
+            v-else-if="tab === 'duel'"
+            :v="v"
+            :initial="duelTarget"
+            :busy="busyPilot"
+            :send="send"
+            @replay="openReplay"
+          />
           <Replay v-else-if="tab === 'replay' && review" :v="v" :record="review" @back="backToFront" />
           <Front
             v-else-if="tab === 'front'"
@@ -1404,6 +1455,9 @@ scaleWindow()
           </template>
           <Records v-else-if="tab === 'records'" :v="v" :send="send" @back="show('roster')" />
           <template v-else-if="tab === 'roster'">
+            <button class="row" @click="openDuel()">
+              <Icon name="mech" />野外约战 <em>{{ duelNotice || '与同事会合' }} ›</em>
+            </button>
             <button class="row" @click="show('records')">
               <Icon name="roster" />周榜、赛季与成就<em>›</em>
             </button>

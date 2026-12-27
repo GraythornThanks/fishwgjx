@@ -235,19 +235,22 @@ const title = (m: March) =>
     class="recordCard"
   >
     <summary>
-      <span :class="{ danger: !r.Won }"
-        >{{ r.Assisted ? '增援' : r.Defense ? '防守' : '进攻' }}{{ r.Won ? '胜利' : '失利' }}</span
+      <span :class="{ danger: !r.Won && !r.Draw }"
+        >{{ r.Kind === 'duel' ? '约战' : r.Assisted ? '增援' : r.Defense ? '防守' : '进攻'
+        }}{{ r.Draw ? '平局' : r.Won ? '胜利' : '失利' }}</span
       >
       {{
-        r.Kind === 'carrier'
-          ? '赤蚀母舰'
-          : r.Kind === 'siege'
-            ? '基地防御'
-            : r.Kind === 'pvp'
-              ? '前哨站'
-              : r.Kind === 'relay'
-                ? '哨塔'
-                : '敌营'
+        r.Kind === 'duel'
+          ? '野外交火'
+          : r.Kind === 'carrier'
+            ? '赤蚀母舰'
+            : r.Kind === 'siege'
+              ? '基地防御'
+              : r.Kind === 'pvp'
+                ? '前哨站'
+                : r.Kind === 'relay'
+                  ? '哨塔'
+                  : '敌营'
       }}
       · 送修 {{ sum(r.Damaged) }} 台
       <small
@@ -273,7 +276,7 @@ const title = (m: March) =>
       <p v-if="r.Flank">机甲引导侧击 · 侧翼部署</p>
       <p v-if="r.Pilot">机甲协同参战 · {{ r.PilotDown ? '已返航维修' : '原地待命' }}</p>
       <p v-if="sum(r.Damaged)">送修 · {{ units(r.Damaged) }}</p>
-      <p>
+      <p v-if="r.Kind !== 'duel'">
         行军 {{ duration(r.Travel) }} · 过桥 {{ r.Bridges }} 格 · 破墙 {{ r.Breaches }} 格<br />
         {{ r.Towers }} 座炮塔拦截 {{ r.Salvos }} 次<span v-if="r.Salvos">
           · 出发 {{ duration(r.FirstShot) }} 后首发</span
@@ -286,7 +289,8 @@ const title = (m: March) =>
           ><em>造成 {{ round.Damage[Number(r.Defense)] }}</em> · 承受 {{ receiving(round, r.Defense) }}</span
         >
       </div>
-      <p>攻方须在九轮内清除守军且仍有单位存活。建筑也计入守军。</p>
+      <p v-if="r.Kind === 'duel'">双方确认后交火，九轮内全歼取胜，到时比剩余总耐久，相同为平局。</p>
+      <p v-else>攻方须在九轮内清除守军且仍有单位存活。建筑也计入守军。</p>
     </div>
   </details>
 </template>

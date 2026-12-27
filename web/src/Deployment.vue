@@ -45,6 +45,7 @@ const pilot = ref(false)
 const flank = ref<Point>()
 const canFlank = computed(() => enemy.value >= 0 && props.v.Leader === enemy.value && !changed.value)
 const flankReason = computed(() => {
+  if (props.v.Duel?.Fight) return '机甲正在约战'
   if (!canFlank.value) return '对手已不再明显领先'
   if (me.value.PilotRepair > props.v.Time) return '机甲正在维修'
   if (me.value.Route?.length || (flank.value && dist(me.value.Mech, flank.value)))
@@ -57,6 +58,7 @@ const flankReason = computed(() => {
   return ''
 })
 const pilotReason = computed(() => {
+  if (props.v.Duel?.Fight) return '机甲正在约战'
   if (!props.site || props.site.Owner >= 0) return '仅限野外守军'
   if (me.value.PilotRepair > props.v.Time) return '机甲正在维修'
   if (me.value.Route?.length) return '请等机甲停下'

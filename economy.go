@@ -236,6 +236,11 @@ func (w *World) advance(nowMS int64, speed int, running bool) {
 		step := min(left, Hour-w.Time%Hour)
 		if running {
 			step = min(step, redInterval-w.War%redInterval)
+			for _, d := range w.Duels {
+				if d != nil {
+					step = min(step, d.next()-w.War)
+				}
+			}
 			for _, f := range w.Fronts {
 				if x := f.Siege; x != nil {
 					step = min(step, w.nextVolley(x.March, x.Fight)-w.War)
@@ -310,6 +315,7 @@ func (w *World) advance(nowMS int64, speed int, running bool) {
 		}
 		if running {
 			w.advanceBattles()
+			w.advanceDuels()
 			for i := range w.Fronts {
 				if w.Fronts[i].Siege != nil {
 					w.siegeStep(&w.Players[i])
@@ -331,6 +337,7 @@ func (w *World) advance(nowMS int64, speed int, running bool) {
 				w.patrol(p)
 			}
 		}
+		w.refreshInvitations()
 	}
 }
 func (w *World) needsBudgetCheck(running bool) bool {
