@@ -204,7 +204,7 @@ func (w *World) validate() error {
 		return errors.New("互助盟约的席位无效")
 	}
 	for i, s := range w.Sites {
-		if !s.valid() || s.ID != i+1 || !between(s.Owner, -1, 3) {
+		if !s.valid() || !between(s.HeldSince, 0, w.Time) || s.ID != i+1 || !between(s.Owner, -1, 3) {
 			return fmt.Errorf("地点 %d 异常", i+1)
 		}
 	}
@@ -227,7 +227,7 @@ func (w *World) validate() error {
 		}
 		for _, b := range p.Buildings {
 			n := catalog[b.Kind].Size
-			if n == 0 || !b.Point.valid() || !b.Point.add(n-1, n-1).valid() || !between(b.Dir, 0, 3) || !between(b.ID, 1, w.Next) || ids[b.ID] {
+			if !between(b.HeldSince, 0, w.Time) || n == 0 || !b.Point.valid() || !b.Point.add(n-1, n-1).valid() || !between(b.Dir, 0, 3) || !between(b.ID, 1, w.Next) || ids[b.ID] {
 				return fmt.Errorf("席位 %d 建筑 %d 异常", i+1, b.ID)
 			}
 			ids[b.ID] = true

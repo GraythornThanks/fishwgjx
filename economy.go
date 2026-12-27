@@ -147,8 +147,7 @@ func (w *World) hour() {
 				}
 			}
 		}
-		if w.Sessions[i] != "" && p.Daily < 24 {
-			gain := min(24-p.Daily, w.lands(p))
+		if gain := w.honorAt(p, w.Time); gain > 0 {
 			p.Daily += gain
 			p.Score += gain
 			p.Totals.Honor += gain

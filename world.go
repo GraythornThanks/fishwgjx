@@ -52,6 +52,7 @@ var catalog = map[string]Spec{
 }
 
 type Building struct {
+	HeldSince int `json:"HeldSince,omitempty"`
 	Point
 	ID        int
 	Kind      string
@@ -65,6 +66,8 @@ func (b Building) has(p Point) bool {
 }
 
 type Site struct {
+	HeldSince int
+	Honor     int `json:"Honor,omitempty"`
 	Point
 	ID         int
 	Kind, Name string
@@ -209,7 +212,11 @@ func (p *Player) first(kind string) Point {
 }
 func (w *World) build(p *Player, kind string, pt Point, dir, zone int) {
 	w.Next++
-	p.Buildings = append(p.Buildings, Building{Point: pt, ID: w.Next, Kind: kind, Dir: dir, Zone: zone})
+	b := Building{Point: pt, ID: w.Next, Kind: kind, Dir: dir, Zone: zone}
+	if kind == "outpost" {
+		b.HeldSince = w.Time
+	}
+	p.Buildings = append(p.Buildings, b)
 }
 func (p *Player) reveal(at Point, r int) {
 	for y := max(0, at.Y-r); y <= min(N-1, at.Y+r); y++ {

@@ -69,6 +69,7 @@ type Peer struct {
 	Incoming                   *March
 }
 type View struct {
+	NextHonor                                                                                       int
 	TravelTime                                                                                      int
 	PactAt                                                                                          int
 	Alerts                                                                                          []AidAlert
@@ -100,6 +101,7 @@ func (s *server) view(id int) View {
 		v.PactAt = w.PactAt
 	}
 	v.TravelTime = w.travelTime(p)
+	v.NextHonor = w.honorAt(p, w.Time-w.Time%Hour+Hour)
 	v.PatrolStatus = p.patrolStatus()
 	for i := range v.LaneStatus {
 		v.LaneStatus[i] = w.laneStatus(p, i)
@@ -114,6 +116,7 @@ func (s *server) view(id int) View {
 		if p.Seen[site.idx()] == 0 {
 			continue
 		}
+		site.Honor = stationHonor(site, w.Time)
 		visited := site.Inspected[id]
 		site.Inspected = [4]bool{}
 		site.Inspected[id] = visited

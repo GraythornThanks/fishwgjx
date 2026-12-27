@@ -782,7 +782,11 @@ scaleWindow()
             <small>今日探索与讨伐回收 {{ me.Bonus }} / 144 金属</small>
             <button class="row" v-for="s in v.Sites" :key="s.ID" @click="visit(s)">
               <Icon :name="s.Kind" :size="38" /><span
-                >{{ s.Name }}<small>{{ s.X }}, {{ s.Y }} · 距离 {{ dist(s, me.Mech) }} 格</small></span
+                >{{ s.Name
+                }}<small
+                  >{{ s.X }}, {{ s.Y }} · 距离 {{ dist(s, me.Mech) }} 格
+                  {{ s.Honor === 2 ? ' · 本周双倍' : '' }}</small
+                ></span
               >
               <em>{{
                 s.Inspected[me.ID]
@@ -847,7 +851,7 @@ scaleWindow()
                 {{
                   site.Kind === 'camp'
                     ? '本次最多回收 ' + Math.min(60, 144 - me.Bonus) + ' 金属。击退后敌营 4 小时恢复。'
-                    : '占领后每小时获得荣誉，额外金属产量按领地总数递减。'
+                    : '完整持有一小时可得 ' + site.Honor + ' 荣誉。额外金属按领地总数递减。'
                 }}
               </p>
               <p>
@@ -906,9 +910,14 @@ scaleWindow()
             </div>
           </template>
           <template v-else-if="tab === 'roster'">
-            <p>
-              每周荣誉 · 领地每小时各贡献 1 点，每天上限 24 点。点击其他阵营可循信号侦察，机甲不会主动开战。
-            </p>
+            <div class="box">
+              今日荣誉 {{ me.Daily }} / 24 · 下次预计 +{{ v.NextHonor }} <br /><small
+                >{{ rest(3600 - (v.Time % 3600)) }} 后结算 · 本周{{
+                  Math.floor(v.Time / 604800) % 2 ? '山口雷达' : '远望哨塔'
+                }}双倍</small
+              >
+            </div>
+            <p>每个整点结算完整持有一小时的领地。点击其他阵营可循信号侦察，机甲不会主动开战。</p>
             <button
               class="row"
               v-for="o in [...v.Peers].sort((a, b) => b.Score - a.Score)"

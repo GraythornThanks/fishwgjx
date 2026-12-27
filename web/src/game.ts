@@ -10,6 +10,8 @@ export interface Building extends Point {
   Paid: number
 }
 export interface Site extends Point {
+  Honor?: number
+  HeldSince: number
   ID: number
   Kind: string
   Name: string
@@ -149,6 +151,7 @@ export interface Bulletin {
   Changes: Ledger
 }
 interface Player {
+  Daily: number
   PilotRepair: number
   Mission: string
   RecallAt: number
@@ -220,6 +223,7 @@ export interface Peer {
   Incoming: March | null
 }
 export interface State {
+  NextHonor: number
   TravelTime: number
   Alerts: AidAlert[] | null
   Fights: (Combat | null)[]

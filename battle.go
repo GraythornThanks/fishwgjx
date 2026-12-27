@@ -46,6 +46,7 @@ func (w *World) resolve(p *Player, c *Combat) {
 			p.log(w.Time, "击退%s，回收 %d 金属", s.Name, loot)
 		case "relay":
 			s.Owner = p.ID
+			s.HeldSince = w.Time
 			p.reveal(s.Point, 9)
 			p.log(w.Time, "占领%s，开始累计每小时荣誉", s.Name)
 		case "pvp":
@@ -57,6 +58,7 @@ func (w *World) resolve(p *Player, c *Combat) {
 				if b.ID == m.Target {
 					refund += b.Paid / 2
 					b.Paid = 0
+					b.HeldSince = w.Time
 					p.Buildings = append(p.Buildings, b)
 				} else if b.Zone == m.Target {
 					refund += b.Paid / 2
