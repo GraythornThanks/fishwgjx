@@ -7,15 +7,17 @@ import (
 )
 
 const (
-	saveVersion = 25
-	N           = 128
-	Hour        = 3600
-	Day         = 24 * Hour
-	Week        = 7 * Day
-	Capacity    = 24000
-	homeRadius  = 10
-	towerRadius = 5
-	radarRadius = 10
+	saveVersion  = 26
+	defaultSpeed = 30
+	maxSpeed     = 120
+	N            = 128
+	Hour         = 3600
+	Day          = 24 * Hour
+	Week         = 7 * Day
+	Capacity     = 24000
+	homeRadius   = 10
+	towerRadius  = 5
+	radarRadius  = 10
 )
 
 type Point struct{ X, Y int }
@@ -205,6 +207,7 @@ type World struct {
 	Away                                              [4]*Absence
 	Receipts                                          [4][]Receipt
 	RequireCode                                       bool
+	Speed                                             int
 	Version                                           int
 	LastMS                                            int64
 	Fraction                                          int
@@ -341,7 +344,7 @@ func terrain() []string {
 func pass(pt Point) bool { return pt.valid() && ground[pt.Y][pt.X] != '~' }
 
 func newWorld() *World {
-	w := &World{Version: saveVersion, Level: 2, LevelAt: 0}
+	w := &World{Version: saveVersion, Speed: defaultSpeed, Level: 2, LevelAt: 0}
 	addSite := func(at Point, kind, name string) {
 		w.Sites = append(w.Sites, Site{ID: len(w.Sites) + 1, Point: at, Kind: kind, Name: name, Owner: -1})
 	}

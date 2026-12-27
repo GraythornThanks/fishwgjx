@@ -26,7 +26,7 @@ func main() {
 	}
 	addr := flag.String("addr", ":17840", "监听地址")
 	path := flag.String("db", filepath.Join(filepath.Dir(exe), "data", "world.db"), "SQLite 存档位置")
-	speed := flag.Int("speed", 30, "时间倍率（1 至 120）")
+	speed := flag.Int("speed", defaultSpeed, "时间倍率（1 至 120，已有存档默认沿用上次倍率）")
 	check := flag.Bool("check", false, "检查 -db 指定的存档并退出")
 	restore := flag.String("restore-from", "", "从备份恢复到 -db 指定的新文件并打开")
 	requireCode := flag.Bool("require-code", false, "本机首次登录也需席位码")
@@ -46,9 +46,15 @@ func main() {
 		log.Printf("存档检查通过 · 版本 %d · 第 %d 天 · 世界等级 %d", version, w.Time/Day+1, w.Level)
 		return
 	}
-	if !between(*speed, 1, 120) {
+	if !between(*speed, 1, maxSpeed) {
 		log.Fatal("倍率应在 1 至 120 之间")
 	}
+	requestedSpeed := 0
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "speed" {
+			requestedSpeed = *speed
+		}
+	})
 	if err := os.MkdirAll(filepath.Dir(*path), 0700); err != nil {
 		log.Fatal(err)
 	}
@@ -65,12 +71,12 @@ func main() {
 		log.Fatal(err)
 	}
 	if *restore != "" {
-		if err := restoreFile(*restore, *path); err != nil {
+		if err := restoreFile(*restore, *path, requestedSpeed); err != nil {
 			log.Fatal(err)
 		}
 		log.Println("存档已恢复至新文件，原有玩家请使用席位码重新登录")
 	}
-	s, err := openServer(*path, *speed)
+	s, err := openServer(*path, requestedSpeed)
 	if err != nil {
 		log.Fatal(err)
 	}

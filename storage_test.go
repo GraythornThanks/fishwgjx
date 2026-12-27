@@ -43,11 +43,11 @@ func TestBackupRotationAndRestore(t *testing.T) {
 		t.Fatalf("rotation: %v", files)
 	}
 	source := filepath.Join(s.backupDir(), files[2].Name())
-	if err := restoreFile(source, path); err == nil {
+	if err := restoreFile(source, path, 0); err == nil {
 		t.Fatal("live save overwritten")
 	}
 	dest := filepath.Join(dir, "还原 游戏.db")
-	if err := restoreFile(source, dest); err != nil {
+	if err := restoreFile(source, dest, 0); err != nil {
 		t.Fatal(err)
 	}
 	w, v, err := inspectFile(dest)
@@ -61,7 +61,7 @@ func TestBackupRotationAndRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := restoreFile(source, dest); err == nil {
+	if err := restoreFile(source, dest, 0); err == nil {
 		t.Fatal("non-empty restore destination accepted")
 	}
 	after, err := os.ReadFile(dest)
@@ -71,7 +71,7 @@ func TestBackupRotationAndRestore(t *testing.T) {
 	if err := os.WriteFile(source, []byte("partial"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := restoreFile(source, dest+".bad"); err == nil {
+	if err := restoreFile(source, dest+".bad", 0); err == nil {
 		t.Fatal("corrupt restore source accepted")
 	}
 	if _, err := os.Stat(dest + ".bad"); !os.IsNotExist(err) {

@@ -56,7 +56,11 @@ func openDB(path string, readOnly bool) (*sql.DB, error) {
 	return db, nil
 }
 
+// Zero means no override. It is never stored or used for simulation.
 func openServer(path string, speed int) (*server, error) {
+	if !between(speed, 0, maxSpeed) {
+		return nil, fmt.Errorf("倍率应在 1 至 %d 之间", maxSpeed)
+	}
 	fresh := true
 	if path != ":memory:" {
 		f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
@@ -88,6 +92,10 @@ func (s *server) load(fresh bool) error {
 	}
 	if fresh {
 		s.w = newWorld()
+		if s.speed != 0 {
+			s.w.Speed = s.speed
+		}
+		s.speed = s.w.Speed
 		for i := range s.w.Keys {
 			s.w.Keys[i] = randomCode(5)
 		}
@@ -111,8 +119,23 @@ func (s *server) load(fresh bool) error {
 	for i := range w.Players {
 		w.leave(i)
 	}
-	w.advance(time.Now().UnixMilli(), s.speed, false)
+	// Settle everything up to this launch at the *previous* rate. An
+	// explicit override takes effect only after this boundary.
+	w.useLegacySpeed(original, s.speed)
+	w.advance(time.Now().UnixMilli(), w.Speed, false)
+	if s.speed != 0 {
+		w.Speed = s.speed
+	}
+	s.speed = w.Speed
 	return s.save()
+}
+
+// v25 and older did not record a clock rate. The first launch or restore
+// uses the supplied rate for the missing history, as those versions did.
+func (w *World) useLegacySpeed(original, requested int) {
+	if original < 26 && requested != 0 {
+		w.Speed = requested
+	}
 }
 
 // Create the schema and the first row together, so a partial first boot cannot
@@ -306,6 +329,10 @@ func decodeWorld(data []byte) (*World, int, error) {
 	if w.Version == 24 {
 		w.Version = 25
 	}
+	if w.Version == 25 {
+		w.Speed = defaultSpeed
+		w.Version = 26
+	}
 	if w.Version != saveVersion {
 		return nil, original, fmt.Errorf("无法识别存档版本 %d，原文件未改动", original)
 	}
@@ -316,6 +343,9 @@ func decodeWorld(data []byte) (*World, int, error) {
 }
 
 func (w *World) validate() error {
+	if !between(w.Speed, 1, maxSpeed) {
+		return errors.New("世界倍率异常")
+	}
 	if !between(w.Level, 2, len(costs)+1) || w.Time < 0 || w.War < 0 || w.War > w.Time || w.LastMS < 0 || !between(w.Fraction, 0, 999) || len(w.Sites) == 0 {
 		return errors.New("世界时间、等级或地图异常")
 	}
