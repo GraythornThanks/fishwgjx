@@ -39,8 +39,8 @@ func (w *World) nextVolley(m *March, c *Combat) int {
 	return m.End
 }
 
-func (w *World) callGuards(p *Player) Squad {
-	guard := w.garrison(p)
+func (w *World) callGuards(p *Player, m *March) Squad {
+	guard := p.selectGuard(w.contactGuardLimit(p, m), p.Formation.Guard)
 	for i, n := range guard {
 		p.Troops[i] -= n
 		p.Guarding[i] += n

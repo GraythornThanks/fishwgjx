@@ -165,7 +165,7 @@ watchEffect(() => {
     <small>挑战不扣行动点，守军会实际送修。战败时建筑免费修复，保留库存、科研和领地。</small>
     <h3>自动驻防</h3>
     <button class="row" @click="emit('formation')">
-      调整驻防编队 <em>{{ sum(v.Garrison) }} / {{ v.GuardLimit }} 台 ›</em>
+      调整驻防编队 <em>{{ Math.min(sum(me.Troops), v.HomeGuardLimit) }} / {{ v.HomeGuardLimit }} 台 ›</em>
     </button>
     <div class="segments">
       <button

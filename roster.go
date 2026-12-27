@@ -21,8 +21,14 @@ func validSquad(s Squad, limit int) bool {
 	}
 	return s.count() <= limit
 }
-func (r Formation) valid() bool {
-	return validSquad(r.Guard, 8) && validSquad(r.Field, 12) && between(r.Tactic, 0, 2) && (!r.Patrol || r.Field.count() > 0)
+func (p *Player) guardSlots() int {
+	if p.Lv[2] >= 2 {
+		return 12
+	}
+	return 8
+}
+func (r Formation) valid(slots int) bool {
+	return validSquad(r.Guard, slots) && validSquad(r.Field, 12) && between(r.Tactic, 0, 2) && (!r.Patrol || r.Field.count() > 0)
 }
 func (w *World) formation(p *Player, a Action) (string, error) {
 	next := p.Formation
@@ -42,7 +48,7 @@ func (w *World) formation(p *Player, a Action) (string, error) {
 	default:
 		return "", errors.New("未知编队类型")
 	}
-	if !next.valid() {
+	if !next.valid(p.guardSlots()) {
 		return "", errors.New("请检查驻防和出征的兵种数量")
 	}
 	p.Formation = next
@@ -68,7 +74,23 @@ func (p *Player) patrolTeam() (Squad, int) {
 	return p.Formation.Field, p.Formation.Tactic
 }
 
-func (w *World) guardLimit(p *Player) int { return max(4, 8-max(0, w.lands(p)-2)) }
+// The base uses the existing defense challenge budget. Forward positions
+// gain mobile reserves from barracks level two. A covering battery takes one
+// slot from the reinforced line. Dilution never reduces the original guard.
+func (w *World) homeGuardLimit(p *Player) int { return max(4, 8-max(0, w.lands(p)-2)) }
+func (w *World) lineLimit(p *Player, batteries int) int {
+	if p.Lv[2] < 2 {
+		return w.homeGuardLimit(p)
+	}
+	return max(4, 12-batteries-2*max(0, w.lands(p)-3))
+}
+func (w *World) guardLimit(p *Player) int { return w.lineLimit(p, 0) }
+func (w *World) contactGuardLimit(p *Player, m *March) int {
+	if m.Kind == "siege" {
+		return w.homeGuardLimit(p)
+	}
+	return w.lineLimit(p, len(m.Batteries))
+}
 func (w *World) garrison(p *Player) Squad {
 	return p.selectGuard(w.guardLimit(p), p.Formation.Guard)
 }

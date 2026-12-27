@@ -71,6 +71,7 @@ type Peer struct {
 	Incoming                   *March
 }
 type View struct {
+	HomeGuardLimit, GuardSlots                                                                      int
 	Blocker                                                                                         *Blocker
 	NextSpotlight                                                                                   Spotlight
 	Spotlight                                                                                       Spotlight
@@ -104,7 +105,18 @@ func (s *server) view(id int) View {
 	w := s.w
 	p := &w.Players[id]
 	sight := w.sight(p)
-	v := View{Blocker: w.blocker(p), NextSpotlight: w.spotlight(2 + w.Time/Week), Spotlight: w.spotlight(1 + w.Time/Week), ExpansionAt: w.expansionAt(p), Leader: w.territorialLeader(), Operation: w.operationView(), Garrison: w.garrison(p), GuardLimit: w.guardLimit(p), Islands: w.charts(p), Area: p.Mech.area(), Frontier: w.Fronts[id], Boot: s.boot, Paused: s.failed, BackupWarning: s.backupWarning, Me: p, Rev: s.rev, Time: w.Time, War: w.War, Level: w.Level, Speed: s.speed, Rate: w.rate(p), Gap: w.gap(p), Land: w.lands(p), Population: p.population(), Capacity: p.capacity(), Beacon: w.Beacon, Buff: w.TeamBuff, Ally: w.ally(id), AlliedUntil: w.AlliedUntil}
+	v := View{
+		Boot: s.boot, Paused: s.failed, BackupWarning: s.backupWarning, Rev: s.rev,
+		Time: w.Time, War: w.War, Level: w.Level, Speed: s.speed,
+		Me: p, Rate: w.rate(p), Gap: w.gap(p), Land: w.lands(p),
+		Population: p.population(), Capacity: p.capacity(), Blocker: w.blocker(p),
+		GuardSlots: p.guardSlots(), HomeGuardLimit: w.homeGuardLimit(p),
+		Garrison: w.garrison(p), GuardLimit: w.guardLimit(p), Frontier: w.Fronts[id],
+		ExpansionAt: w.expansionAt(p), Leader: w.territorialLeader(),
+		Area: p.Mech.area(), Islands: w.charts(p), Operation: w.operationView(),
+		Spotlight: w.spotlight(1 + w.Time/Week), NextSpotlight: w.spotlight(2 + w.Time/Week),
+		Beacon: w.Beacon, Buff: w.TeamBuff, Ally: w.ally(id), AlliedUntil: w.AlliedUntil,
+	}
 	if p.March != nil && p.March.Enemy >= 0 {
 		me := *p
 		me.March = p.March.scoutingReport(sight)

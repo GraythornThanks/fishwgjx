@@ -41,6 +41,15 @@ func TestBrowserFixture(t *testing.T) {
 		}
 	case "exchange":
 		prepareExchange(t, w)
+	case "line":
+		step(w, Day, true)
+		p, other := &w.Players[0], &w.Players[1]
+		run(t, w, p, Action{Kind: "dispatch", Force: p.Troops, ID: 3})
+		run(t, w, other, Action{Kind: "explore", At: w.site(3).Point})
+		step(w, 3*Hour, true)
+		if w.site(3).Owner != 0 || p.Lv[2] < 2 || other.Seen[w.site(3).idx()] == 0 {
+			t.Fatal("forward station not ready")
+		}
 	case "fronts":
 		coArrival(t, w, [4]int{2, 0, 1, 3}, [3]Squad{})
 		step(w, 420, true)

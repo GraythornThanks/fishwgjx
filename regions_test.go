@@ -270,13 +270,17 @@ func TestIslandRuinIsIndependentAndDoesNotRevealAnotherSeat(t *testing.T) {
 
 func TestLosingUplinkEndsRemoteVision(t *testing.T) {
 	w := islandsWorld()
+	// A full reinforced line holds against the starting all-purpose force.
+	// Train one additional tank for the breakthrough instead of reducing
+	// the defender's roster or bypassing the capture.
+	run(t, w, &w.Players[0], Action{Kind: "enqueue", Lane: 2, Index: tank})
 	step(w, 3*Day, true)
 	p, enemy := &w.Players[0], &w.Players[1]
 	s := w.site(46)
 	s.Owner = enemy.ID
 	at := w.Players[2].Home
 	p.reveal(s.Point, 2)
-	run(t, w, p, Action{Kind: "dispatch", ID: s.ID, Force: p.Troops, Confirm: true})
+	run(t, w, p, Action{Kind: "dispatch", ID: s.ID, Force: Squad{2, 5, 3, 1, 1}, Confirm: true})
 	step(w, p.March.Arrive-w.War, true)
 	run(t, w, enemy, Action{Kind: "scan", At: at})
 	if !w.sees(enemy, at) {

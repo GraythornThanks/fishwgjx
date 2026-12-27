@@ -15,7 +15,7 @@ const tactic = ref(me.value.Formation.Tactic)
 const patrol = ref(me.value.Formation.Patrol)
 const team = computed(() => (mode.value === 0 ? guard.value : field.value))
 const total = computed(() => sum(team.value))
-const cap = computed(() => (mode.value === 0 ? 8 : 12))
+const cap = computed(() => (mode.value === 0 ? props.v.GuardSlots : 12))
 const short = computed(() =>
   sum(field.value.map((n, i) => Math.max(0, n + me.value.Formation.Guard[i] - me.value.Troops[i]))),
 )
@@ -76,8 +76,11 @@ async function submit() {
         <button @click="reset">清空</button>
       </div>
       <small v-if="mode === 0"
-        >接敌时最多出动
-        {{ v.GuardLimit }} 台。缺员时自动补位，托管讨伐和改训会避开指定驻军。手动出征可照常带走。</small
+        >当前前线最多 {{ v.GuardLimit }} 台，家园最多 {{ v.HomeGuardLimit }} 台。{{
+          v.GuardSlots > 8
+            ? '每座参战炮塔占一个前线名额，至少保留 4 个名额。'
+            : '兵营升至 2 级可扩大前线驻军。'
+        }}托管讨伐和改训会避开指定驻军，手动可带走。</small
       >
       <small v-else>出征时自动套用，缺少的单位会标明。清空后保存可恢复自动编队。</small>
       <div class="row number" v-for="(u, i) in v.Train" :key="i">

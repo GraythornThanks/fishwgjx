@@ -51,7 +51,7 @@ func (w *World) advanceBattles() {
 		switch len(group) {
 		case 0:
 		case 1:
-			guards[group[0]] = w.callGuards(&w.Players[defender])
+			guards[group[0]] = w.callGuards(&w.Players[defender], w.Players[group[0]].March)
 		default:
 			slices.SortFunc(group, w.launchOrder)
 			w.splitGarrison(&w.Players[defender], group, &guards)
@@ -95,16 +95,19 @@ func (w *World) breakthrough(id int) int {
 // keeps its normal guard cap. Cross-products compare successive odd divisors
 // exactly, including when two or three equal columns arrive together.
 func (w *World) splitGarrison(p *Player, group []int, guards *[4]Squad) {
-	var weight, slots [4]int
+	var weight, slots, limits [4]int
+	total := 0
 	for _, id := range group {
-		weight[id] = w.Players[id].March.Force.count()
+		m := w.Players[id].March
+		weight[id] = m.Force.count()
+		limits[id] = w.contactGuardLimit(p, m)
+		total += limits[id]
 	}
-	limit := w.guardLimit(p)
-	total := min(limit*len(group), p.Troops.count())
+	total = min(total, p.Troops.count())
 	for range total {
 		next := -1
 		for _, id := range group {
-			if slots[id] < limit && (next < 0 || weight[id]*(2*slots[next]+1) > weight[next]*(2*slots[id]+1)) {
+			if slots[id] < limits[id] && (next < 0 || weight[id]*(2*slots[next]+1) > weight[next]*(2*slots[id]+1)) {
 				next = id
 			}
 		}

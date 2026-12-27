@@ -272,6 +272,11 @@ func decodeWorld(data []byte) (*World, int, error) {
 		}
 		w.Version = 19
 	}
+	if w.Version == 19 {
+		// Existing guard priorities remain valid. Only future contacts may
+		// draw additional units. Do not touch fighters already in a battle.
+		w.Version = 20
+	}
 	if w.Version != saveVersion {
 		return nil, original, fmt.Errorf("无法识别存档版本 %d，原文件未改动", original)
 	}
@@ -321,7 +326,7 @@ func (w *World) validate() error {
 		if err := p.checkLayouts(); err != nil {
 			return err
 		}
-		if !p.Formation.valid() || !validSquad(p.TrainGoal, p.capacity()) {
+		if !p.Formation.valid(p.guardSlots()) || !validSquad(p.TrainGoal, p.capacity()) {
 			return fmt.Errorf("席位 %d 训练或编队计划异常", i+1)
 		}
 		if !between(p.PatrolLimit, 1, maxPatrols) || !between(p.Fraction, 0, Hour-1) || !between(p.Waste, 0, Hour-1) || p.PendingRefund < 0 {

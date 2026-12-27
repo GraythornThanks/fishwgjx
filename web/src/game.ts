@@ -331,6 +331,8 @@ export interface State {
   Land: number
   Population: number
   Capacity: number
+  GuardSlots: number
+  HomeGuardLimit: number
   GuardLimit: number
   Garrison: number[]
   Beacon: number
@@ -396,7 +398,7 @@ export const emptyMine = (v: State) =>
 export const hint: Record<string, string> = {
   hq: '指挥中心决定建筑和科技的等级上限。升级与科研可同时进行，阵营专精在科研中选择。',
   mine: '矿脉自动生产金属。第二站每小时额外提供 8 金属，两站共享等级。',
-  barracks: '训练部队。每升一级增加 2 个兵位，训练加速 6%，最高 40%。',
+  barracks: '训练部队。2 级可在前线调集最多 12 台驻军。每升一级增加 2 个兵位，训练加速 6%，最高 40%。',
   tower: '拦截 5 格内经过的敌军。覆盖路线越长，开火越早，最多 2 座参战，每座最多拦截 3 次。',
   wall: '拖动或点选两端连建。前线围墙会迫使敌军绕道或花时间破墙，攻方火炮能加快破墙。',
   gate: '只允许己方单位通过，可与围墙免费互换。',

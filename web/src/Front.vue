@@ -157,6 +157,15 @@ const title = (m: March) =>
       {{ m.Breaches }} 格 · 已遭拦截 {{ m.Hits?.length || 0 }} 次<br />{{ units(m.Force) }}
     </p>
     <p v-else>尚未进入侦察视野，来袭兵力未知。驻防部队将在接敌时自动出动。</p>
+    <small v-if="defending && !fight && seat >= 0"
+      >当前在营 {{ sum(me.Troops) }} 台 · 本线最多
+      {{
+        v.GuardSlots > 8 && m.Route?.length
+          ? Math.max(4, v.GuardLimit - (m.Batteries?.length || 0))
+          : v.GuardLimit
+      }}
+      台{{ v.GuardSlots > 8 && !m.Route?.length ? '，炮塔占位待侦察' : '' }}</small
+    >
     <template v-if="!defending || threats.length < 2">
       <h3>{{ defending ? '驻防战术' : '出征战术' }}</h3>
       <div class="segments" :aria-label="defending ? '驻防战术' : '出征战术'" role="group">
@@ -209,8 +218,11 @@ const title = (m: March) =>
       </button>
     </div>
     <small
-      >{{ doctrine[me.DefenseOrder] }} 接敌时从在营部队抽调最多 8 台。领地超过两处后，每多一处可调上限减 1
-      台，最低 4 台。</small
+      >{{ doctrine[me.DefenseOrder] }} 接敌时从在营部队抽调。{{
+        v.GuardSlots > 8
+          ? '前线每处最多 12 台，领地超过三处后每多一处减 2 台。每座参战炮塔占 1 个名额，最低可调上限为 4 台。'
+          : '前线每处最多 8 台，领地超过两处后每多一处减 1 台，最低 4 台。兵营升至 2 级可扩大前线驻军。'
+      }}家园目前最多 {{ v.HomeGuardLimit }} 台。</small
     >
   </template>
   <h3>交战记录 <small>最近 8 场</small></h3>

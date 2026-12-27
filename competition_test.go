@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"fmt"
+	"os"
 	"slices"
 	"testing"
 )
@@ -11,6 +12,7 @@ import (
 // knows their own view, chart markers and public terrain. No grant, capture,
 // scouting, AP, travel or repair is injected into the world.
 type campaignRules struct {
+	shift                     int
 	waive, exchange, priority bool
 }
 
@@ -236,7 +238,13 @@ func TestCompetitiveEightWeeks(t *testing.T) {
 		}
 	}
 }
-func competitiveRotations(t *testing.T, rules campaignRules) {
+
+type campaignTotals struct {
+	solo, honor, top, withoutFocus [4]int
+	spread                         int
+}
+
+func competitiveRotations(t *testing.T, rules campaignRules) (totals campaignTotals) {
 	var topCounts, shared, solo, originalTies [4]int
 	var worstSpread, leaderless int
 
@@ -258,7 +266,8 @@ func competitiveRotations(t *testing.T, rules campaignRules) {
 		var power, grosses, honor, losses, holdings, previous [4]int
 		for day := range 56 {
 			for slot := range 10 {
-				present := [4]bool{true, slot == 3, slot == 5 && (day%7 == 0 || day%7 == 3), slot == 7 && (day < 7 || day >= 21)}
+				shift := rules.shift
+				present := [4]bool{true, slot == (3+shift)%10, slot == (5+3*shift)%10 && (day%7 == shift%7 || day%7 == (shift+3)%7), slot == (7+2*shift)%10 && (day < 7 || day >= 21)}
 				for i, yes := range present {
 					if !yes {
 						continue
@@ -316,6 +325,7 @@ func competitiveRotations(t *testing.T, rules campaignRules) {
 			t.Fatal("campaign did not complete")
 		}
 		for i, b := range bots {
+			totals.honor[i] += honor[i]
 			p := &w.Players[seat(i)]
 			if b.visits != [4]int{560, 56, 16, 42}[i] || b.highest > 5 {
 				t.Fatal("activity budget changed", i, b)
@@ -359,5 +369,46 @@ func competitiveRotations(t *testing.T, rules campaignRules) {
 	t.Logf("32 boards leaders per week %v, honor alone %v, solo %v, first incl ties %v, no winner %d, max income spread %dbp", topCounts, originalTies, solo, shared, leaderless, worstSpread)
 	if leaderless != 0 || topCounts[0] < 24 || topCounts[0] <= originalTies[0] || slices.Max(solo[:]) > 28 {
 		t.Errorf("too many ties or a single profile dominates in this scenario")
+	}
+	totals.solo, totals.top, totals.withoutFocus, totals.spread = solo, topCounts, originalTies, worstSpread
+	return
+}
+
+// The second schedule was particularly unfavorable to the twice-weekly
+// player. Run it on every full test, and all seven schedules on demand.
+func TestCompetitiveVisitWindows(t *testing.T) {
+	if testing.Short() {
+		t.Skip("multiplayer campaigns")
+	}
+	shifts := []int{5}
+	strategies := []bool{true}
+	if os.Getenv("WGJX_ALL_WINDOWS") == "1" {
+		shifts = []int{0, 1, 2, 3, 4, 5, 6}
+		strategies = []bool{false, true}
+	}
+	for _, focus := range strategies {
+		t.Run(fmt.Sprintf("priority-%t", focus), func(t *testing.T) {
+			var all campaignTotals
+			for _, shift := range shifts {
+				var window [4]int
+				for _, options := range []campaignRules{{}, {exchange: true}, {waive: true}, {exchange: true, waive: true}} {
+					options.priority, options.shift = focus, shift
+					r := competitiveRotations(t, options)
+					for i := range 4 {
+						window[i] += r.solo[i]
+						all.solo[i] += r.solo[i]
+						all.top[i] += r.top[i]
+						all.withoutFocus[i] += r.withoutFocus[i]
+						all.honor[i] += r.honor[i]
+					}
+					all.spread = max(all.spread, r.spread)
+				}
+				t.Logf("schedule %d 128 boards solo %v", shift, window)
+				if slices.Min(window[:]) == 0 || slices.Max(window[:]) > 96 {
+					t.Errorf("schedule %d leaves a profile without a competitive path", shift)
+				}
+			}
+			t.Logf("combined %d weeks: solo %v, honor %v, top counts %v, honor alone %v, income spread %d bp", 128*len(shifts), all.solo, all.honor, all.top, all.withoutFocus, all.spread)
+		})
 	}
 }

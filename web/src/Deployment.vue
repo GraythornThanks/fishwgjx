@@ -248,7 +248,8 @@ async function dispatch() {
           <small>{{ march.Infested ? '赤蚀驻军 · ' : '' }}{{ guard }}</small>
         </template>
         <p v-else class="danger">
-          进攻{{ v.Peers[enemy].Name }}会发出预警。未侦察的工事可能改变路线或拦截部队。接敌时确认守军与援军。
+          进攻{{ v.Peers[enemy].Name }}会发出预警。未侦察的工事可能改变路线或拦截部队。2 级起的兵营可调动最多
+          12 台驻军，接敌时确认守军与援军。
         </p>
       </template>
       <span v-else-if="!total">选择 1 至 12 台单位</span>

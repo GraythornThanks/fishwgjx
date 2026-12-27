@@ -141,7 +141,7 @@ func (w *World) defenseForecast(p *Player, m *March) *Forecast {
 	order := *m
 	red := &Player{ID: -1, March: &order}
 	sim.intercept(red)
-	guard := sim.garrison(p)
+	guard := p.selectGuard(sim.contactGuardLimit(p, m), p.Formation.Guard)
 	c := sim.prepareCombat(red, &order, guard)
 	c.simulate()
 	result := &Forecast{Guard: guard, Won: !c.tookPoint(), Rounds: c.Round}
@@ -169,7 +169,7 @@ func (w *World) siegeStep(p *Player) {
 		return
 	}
 	if siege.Fight == nil {
-		siege.Fight = w.prepareCombat(red, m, w.callGuards(p))
+		siege.Fight = w.prepareCombat(red, m, w.callGuards(p, m))
 	}
 	c := siege.Fight
 	for !c.over() && w.War >= m.Arrive+(c.Round+1)*volleySeconds {
