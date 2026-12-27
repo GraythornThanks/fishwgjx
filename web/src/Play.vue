@@ -171,14 +171,23 @@ const {
 } = usePreview(
   buildOrder,
   computed(() => {
-    if (!draft.value) return ''
-    return [
+    const d = draft.value
+    if (!d?.at) return ''
+    const a = d.at,
+      b = d.to || a,
+      n = props.map.Catalog[d.kind].Size
+    const covers = (at?: Point | null) =>
+      !!at &&
+      at.X >= Math.min(a.X, b.X) &&
+      at.X < Math.max(a.X, b.X) + n &&
+      at.Y >= Math.min(a.Y, b.Y) &&
+      at.Y < Math.max(a.Y, b.Y) + n
+    return JSON.stringify([
       me.value.Seq,
-      Number(me.value.Metal >= cost.value),
-      me.value.Mech.X,
-      me.value.Mech.Y,
-      ...props.v.Peers.map((o) => [o.Buildings?.length, o.Incoming?.Target, o.Mech?.X, o.Mech?.Y].join(',')),
-    ].join('/')
+      me.value.Metal >= cost.value,
+      covers(me.value.Mech),
+      ...props.v.Peers.map((o) => [o.Buildings, o.Incoming?.Target, covers(o.Mech)]),
+    ])
   }),
 )
 const previewNote = computed(() => {

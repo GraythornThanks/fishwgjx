@@ -80,7 +80,7 @@ const condition = computed(() =>
     Number((props.site?.Ready || 0) > props.v.War),
     props.v.Level,
     props.v.Ally,
-    ...props.v.Peers.map((o) => [o.Protected, o.Buildings?.length].join('/')),
+    ...props.v.Peers.map((o) => JSON.stringify([o.Protected, o.Buildings])),
   ].join(','),
 )
 const { result, failed, refresh } = usePreview<Plan>(order, condition)

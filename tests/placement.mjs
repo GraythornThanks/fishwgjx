@@ -5,6 +5,12 @@ const h = await sandbox()
 try {
   const url = await h.start('-speed', '1')
   const p = await h.newPage(480, 320, { hasTouch: true, isMobile: true })
+  let frames = 0
+  let quotes = 0
+  p.on('websocket', (ws) => ws.on('framereceived', () => frames++))
+  p.on('request', (r) => {
+    if (r.url().endsWith('/api/preview')) quotes++
+  })
   await p.goto(url)
   const field = p.locator('.field[data-ready=true]')
   const tap = (x, y) => p.touchscreen.tap(x, y)
@@ -19,6 +25,13 @@ try {
   await p.getByText(/可再点终点/).waitFor()
   await tap(284, 92)
   await p.getByText(/6 格.*30 金属/).waitFor()
+  // The world clock can advance between a finger landing and lifting.
+  // An unchanged plan must stay confirmed across unrelated snapshots.
+  const confirmed = quotes
+  const readyAt = frames
+  await until(() => frames >= readyAt + 2, 'idle snapshots')
+  await delay(150)
+  assert.equal(quotes, confirmed, 'idle clock invalidated an unchanged wall plan')
   await shot(p, 'wall')
   assert.equal((await h.state(p)).Me.Seq, 0)
   await btn(p, '确认建造').tap()

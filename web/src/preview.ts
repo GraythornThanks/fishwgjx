@@ -1,4 +1,4 @@
-import { shallowRef, watch, type ComputedRef } from 'vue'
+import { ref, shallowRef, watch, type ComputedRef } from 'vue'
 import { request } from './connection'
 import type { Point } from './game'
 
@@ -19,7 +19,9 @@ export function usePreview<T extends Preview = Preview>(
 ) {
   const result = shallowRef<T>()
   const failed = shallowRef(false)
-  const retry = shallowRef(0)
+  // A shallow source makes Vue force the multi-source callback even if
+  // the encoded order and its prerequisites survived a clock-only frame.
+  const retry = ref(0)
   watch(
     [() => JSON.stringify(order.value), context, retry],
     ([body], _, clean) => {
