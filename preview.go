@@ -11,6 +11,7 @@ type blockedTile struct {
 }
 
 type Preview struct {
+	Route               []Point       `json:",omitempty"`
 	Layout              []LayoutPiece `json:"Layout,omitempty"`
 	Forecast            *Forecast
 	March               *March
@@ -32,6 +33,9 @@ func (w *World) preview(id int, a Action) Preview {
 	p.Seen = slices.Clone(p.Seen)
 	var err error
 	switch a.Kind {
+	case "recon":
+		v.Route, err = w.planRecon(p, a.Waypoints.list())
+		v.Count = len(v.Route)
 	case "defense":
 		v.March, err = w.defensePlan(p, a.Index)
 		if err == nil {

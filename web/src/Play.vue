@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, ref, nextTick } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, nextTick, watch } from 'vue'
 import Icon from './Icon.vue'
 import Field from './Field.vue'
 import Relic from './Relic.vue'
@@ -12,6 +12,7 @@ import Front from './Front.vue'
 import Defense from './Defense.vue'
 import Atlas from './Atlas.vue'
 import Chart from './Chart.vue'
+import Recon from './Recon.vue'
 import Pact from './Pact.vue'
 import Records from './Records.vue'
 import Honor from './Honor.vue'
@@ -85,10 +86,14 @@ const coverage = computed(() => {
 const mission = computed(
   () =>
     (
-      ({ survey: '勘探', island: '登岛', scout: '侦察', ruin: '搜寻', home: '返航' }) as Record<
-        string,
-        string
-      >
+      ({
+        recon: '巡察',
+        survey: '勘探',
+        island: '登岛',
+        scout: '侦察',
+        ruin: '搜寻',
+        home: '返航',
+      }) as Record<string, string>
     )[me.value.Mission] || '移动',
 )
 const siege = computed(() => props.v.Frontier.Siege)
@@ -142,6 +147,7 @@ const title: Record<string, string> = {
   defense: '基地防御',
   atlas: '外岛航线',
   chart: '战区图',
+  recon: '机甲巡察',
   enemy: '前线侦察',
   beacon: '中央信标',
 }
@@ -221,7 +227,22 @@ async function scan() {
 const focusMode = ref(false),
   tiny = ref(false),
   glance = computed(() => focusMode.value || tiny.value)
+const smallPanel = ref(false)
+const modal = computed(() => !!tab.value && smallPanel.value)
+const drawer = ref<HTMLElement>()
+let opener: HTMLElement | null = null
+watch([tab, smallPanel], ([page, small], [previous, wasSmall]) => {
+  if (page && (!previous || (small && !wasSmall))) {
+    if (!previous) opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    if (small) nextTick(() => drawer.value?.focus({ preventScroll: true }))
+  } else if (!page && previous) {
+    const origin = opener
+    opener = null
+    if (origin && wasSmall) nextTick(() => origin.isConnected && origin.focus({ preventScroll: true }))
+  }
+})
 const scaleWindow = () => {
+  smallPanel.value = matchMedia('(max-width: 740px), (max-height: 440px)').matches
   tiny.value = innerWidth < 320 || innerHeight < 280
 }
 const callsign = ref('')
@@ -231,6 +252,13 @@ const cost = computed(() => {
   return !d || d.id ? 0 : props.map.Catalog[d.kind].Price * (d.at && d.to ? 1 + dist(d.at, d.to) : 1)
 })
 let camera: CameraState | undefined
+const picking = ref(false)
+function pickMode(value: boolean) {
+  picking.value = value
+  nextTick(() => {
+    if (panel.value) panel.value.scrollTop = 0
+  })
+}
 let chartCenter: Point | undefined
 const submitting = ref(false)
 const buildOrder = computed(() => {
@@ -285,6 +313,7 @@ const previewNote = computed(() => {
   return '朝' + direction[d.dir] + '  ' + d.at.X + ', ' + d.at.Y
 })
 function close() {
+  picking.value = false
   scanning.value = false
   tab.value = ''
   draft.value = null
@@ -496,7 +525,7 @@ scaleWindow()
 </script>
 <template>
   <main :class="{ compact: glance, placing: !!draft && !glance }" :data-seat="me.ID">
-    <header>
+    <header :inert="modal">
       <button class="brand" @click="show('info')" title="指挥官与操作说明">
         <Icon name="mech" :size="47" /><b>星野<span>前哨</span></b>
       </button>
@@ -551,7 +580,7 @@ scaleWindow()
       <button class="help" aria-label="帮助" @click="show('info')">?</button>
     </header>
     <template v-if="!glance">
-      <section class="world">
+      <section class="world" :inert="!!tab">
         <Field
           ref="field"
           :v="v"
@@ -617,11 +646,11 @@ scaleWindow()
         </div>
         <div class="hints" v-else><span>点击移动</span><span>拖动地图</span><span>滚轮缩放</span></div>
       </section>
-      <nav v-if="scanning" class="placement">
+      <nav :inert="modal" v-if="scanning" class="placement">
         <button @click="close">取消</button>
         <button class="primary" :disabled="!marker || submitting" @click="scan">确认扫描</button>
       </nav>
-      <nav v-else-if="draft" class="placement">
+      <nav :inert="modal" v-else-if="draft" class="placement">
         <button @click="close">取消</button>
         <button @click="draft.dir = (draft.dir + 1) % 4">↻ 旋转</button>
         <button
@@ -632,7 +661,7 @@ scaleWindow()
           {{ previewFailed ? '重新检查' : draft.id ? '确认搬迁' : '确认建造' }}
         </button>
       </nav>
-      <nav v-else>
+      <nav :inert="modal" v-else>
         <button class="pilot" @click="show('info')">
           <Icon name="hq" :size="52" /><span
             >{{ me.Name }}<small>基地 Lv.{{ me.Lv[0] }}</small></span
@@ -661,7 +690,7 @@ scaleWindow()
         </button>
       </nav>
     </template>
-    <div class="overview" v-else>
+    <div class="overview" :inert="!!tab" v-else>
       <button class="task" v-for="(job, i) in me.Jobs" :key="i" @click="show(icons[i])">
         <Icon :name="icons[i]" :size="20" /><span>{{ lanes[i] }}</span>
         <b>{{ job ? slot(i, job.Index).Name : me.Queues[i]?.length ? '等待条件' : '空闲' }}</b>
@@ -689,7 +718,15 @@ scaleWindow()
       </button>
     </div>
     <div class="shade" v-if="tab" @click.self="close">
-      <aside :class="{ wide: tab === 'chart' }" @contextmenu.prevent="close">
+      <aside
+        ref="drawer"
+        tabindex="-1"
+        role="dialog"
+        :aria-label="title[tab]"
+        :aria-modal="modal"
+        :class="{ wide: tab === 'chart' || picking }"
+        @contextmenu.prevent="close"
+      >
         <div class="bar">
           <h2 :class="{ visuallyHidden: notice.length > 12 }">{{ title[tab] }}</h2>
           <span v-if="notice" class="ack" role="status">{{ notice }}</span>
@@ -930,6 +967,17 @@ scaleWindow()
               每列可再排 3 项。开工时扣费，受等级或金属限制的任务会等待。时间已按 {{ v.Speed }} 倍速换算。
             </p>
           </template>
+          <Recon
+            v-else-if="tab === 'recon'"
+            :v="v"
+            :map="map"
+            :tiny="tiny"
+            :busy="busyPilot"
+            @wide="pickMode"
+            @travel="pilot"
+            @inspect="visit"
+            @back="show('explore')"
+          />
           <Chart
             v-else-if="tab === 'chart'"
             :v="v"
@@ -1002,7 +1050,13 @@ scaleWindow()
               <Icon name="uplink" :size="32" /><span>卫星扫描<small>实时侦察附近 10 格</small></span
               ><em>{{ me.ScanAt > v.War ? rest(me.ScanAt - v.War) + ' 后' : '选择位置 ›' }}</em>
             </button>
-            <Spotlight :v="v" :busy="busyPilot" @inspect="visit" @scout="moveTo(v.Spotlight)" />
+            <Spotlight
+              @plan="show('recon')"
+              :v="v"
+              :busy="busyPilot"
+              @inspect="visit"
+              @scout="moveTo(v.Spotlight)"
+            />
             <h3>已发现的地点</h3>
             <small>今日探索与讨伐回收 {{ me.Bonus }} / 144 金属</small>
             <button class="row" v-for="s in discovered" :key="s.ID" @click="visit(s)">
@@ -1179,7 +1233,13 @@ scaleWindow()
               <Icon name="roster" />周榜、赛季与成就<em>›</em>
             </button>
             <Honor :v="v" @inspect="visit" />
-            <Spotlight :v="v" :busy="busyPilot" @inspect="visit" @scout="moveTo(v.Spotlight)" />
+            <Spotlight
+              @plan="show('recon')"
+              :v="v"
+              :busy="busyPilot"
+              @inspect="visit"
+              @scout="moveTo(v.Spotlight)"
+            />
             <div v-if="organizing(v)" class="box">
               <b>战线整备 · {{ remaining(v) }} 后可继续扩张</b>
               <p v-if="me.ExchangeAt > v.War">换防冷却 {{ rest(me.ExchangeAt - v.War) }}</p>

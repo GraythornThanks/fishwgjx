@@ -16,8 +16,17 @@ import {
 import { type Marker, chart, survey } from './chart'
 import Icon from './Icon.vue'
 
-const props = defineProps<{ v: State; map: MapData; tiny: boolean; center?: Point }>()
+const props = defineProps<{
+  v: State
+  map: MapData
+  tiny: boolean
+  center?: Point
+  choosing?: Point[]
+  preview?: Point[]
+}>()
 const emit = defineEmits<{
+  back: []
+  pick: [p: Point]
   locate: [p: Point]
   inspect: [s: Site]
   base: [b: Building, owner: number]
@@ -149,6 +158,7 @@ const selected = computed<Place | undefined>(() => {
     owner: -1,
   }
 })
+const included = computed(() => props.choosing?.some((pt) => selected.value && !dist(pt, selected.value.at)))
 const ordered = computed(() =>
   [...points.value].sort(
     (a, b) =>
@@ -186,7 +196,16 @@ function pick(e: MouseEvent) {
 watchEffect(
   () => {
     if (canvas.value)
-      chart(canvas.value, terrain.value.image, region.value, props.v, points.value, selected.value?.at)
+      chart(
+        canvas.value,
+        terrain.value.image,
+        region.value,
+        props.v,
+        points.value,
+        selected.value?.at,
+        props.preview,
+        props.choosing,
+      )
   },
   { flush: 'post' },
 )
@@ -203,7 +222,8 @@ watchEffect(
         <option v-for="(name, i) in names" :key="name" :value="i">{{ name }}</option>
       </select>
       <button aria-label="下一战区" :disabled="names.length < 2" @click="selectArea(land + 1)">›</button>
-      <button class="sail" @click="emit('atlas')">外岛航线</button>
+      <button class="sail" v-if="choosing" @click="emit('back')">返回路线</button>
+      <button class="sail" v-else @click="emit('atlas')">外岛航线</button>
     </div>
     <div class="sheet">
       <div class="mapBody" v-if="!tiny">
@@ -221,7 +241,12 @@ watchEffect(
             ><strong>{{ selected.name }}</strong>
             <small>{{ selected.at.X }}, {{ selected.at.Y }}</small></span
           >
-          <div>
+          <div v-if="choosing">
+            <button :disabled="included || choosing.length >= 3" @click="emit('pick', selected.at)">
+              {{ included ? '已选' : choosing.length >= 3 ? '已满' : '加入路线' }}
+            </button>
+          </div>
+          <div v-else>
             <button v-if="!tiny" @click="emit('locate', selected.at)">定位</button>
             <button v-if="selected.alert" class="danger" @click="emit('front')">应战</button>
             <button v-else-if="selected.site" @click="emit('inspect', selected.site)">详情</button>
@@ -254,7 +279,9 @@ watchEffect(
         </div>
       </div>
     </div>
-    <p v-if="!tiny">方框代表基地和前哨，菱形代表已发现的地点或登陆点。「定位」只移动镜头。</p>
+    <p v-if="choosing?.length === 3">已选三处，可返回路线调整站点顺序。金色虚线为预估路线。</p>
+    <p v-else-if="choosing">选择坐标或地点后点「加入路线」。返回路线确认后才会派出机甲。</p>
+    <p v-else-if="!tiny">方框代表基地和前哨，菱形代表已发现的地点或登陆点。「定位」只移动镜头。</p>
   </div>
 </template>
 <style scoped>

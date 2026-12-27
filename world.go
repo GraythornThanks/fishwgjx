@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	saveVersion = 16
+	saveVersion = 17
 	N           = 128
 	Hour        = 3600
 	Day         = 24 * Hour
@@ -126,6 +126,7 @@ type March struct {
 }
 type Recovery struct{ Index, Count, End int }
 type Player struct {
+	Waypoints                                                 []Point `json:",omitempty"`
 	FocusHours                                                int
 	LastExpansion, ExchangeAt                                 int
 	HonorToday                                                HonorSources

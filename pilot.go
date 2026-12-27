@@ -24,6 +24,7 @@ func (w *World) travelTime(p *Player) int {
 
 func (p *Player) stop() {
 	p.Route = nil
+	p.Waypoints = nil
 	p.Avoid = nil
 	p.Mission = ""
 	p.ScoutSeat = 0
@@ -185,6 +186,10 @@ func (w *World) detour(p *Player, goal func(Point) bool) ([]Point, bool) {
 			g[cell] = 0
 		}
 	}
+	if p.Mission == "recon" {
+		route, err := reconPath(p, &g, p.Waypoints)
+		return route, err == nil
+	}
 	return routeFrom(p, &g, goal)
 }
 
@@ -223,6 +228,7 @@ func (w *World) walk() bool {
 			}
 		}
 		p.reveal(p.Mech, 7)
+		p.observeStops(w.Time)
 		for _, j := range newContacts {
 			o := &w.Players[j]
 			if p.Seen[o.Home.idx()] != 0 {

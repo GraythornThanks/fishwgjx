@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { type State, type Site } from './game'
 import Icon from './Icon.vue'
 const props = defineProps<{ v: State; busy: string }>()
-const emit = defineEmits<{ inspect: [s: Site]; scout: [] }>()
+const emit = defineEmits<{ inspect: [s: Site]; scout: []; plan: [] }>()
 const station = computed(() => props.v.Sites.find((s) => s.ID === props.v.Spotlight.ID))
 const blocked = computed(() =>
   station.value ? '' : props.busy || (props.v.Me.Route?.length ? '机甲行进中' : ''),
@@ -24,6 +24,12 @@ const blocked = computed(() =>
     >
     <em>{{ station ? '查看 ›' : '侦察 ›' }}</em>
   </button>
+  <button class="row upcoming" @click="emit('plan')">
+    <span
+      >下周 · {{ v.NextSpotlight.Name }}<small>{{ v.NextSpotlight.X }}, {{ v.NextSpotlight.Y }}</small></span
+    >
+    <em>{{ v.Me.Mission === 'recon' ? '巡察中' : '机甲巡察' }} ›</em>
+  </button>
 </template>
 <style scoped>
 .spotlight {
@@ -33,6 +39,16 @@ const blocked = computed(() =>
   margin-top: 7px;
   padding: 8px;
   gap: 7px;
+}
+.upcoming {
+  padding: 5px 8px 5px 14px;
+  min-height: 44px;
+  font-size: 14px;
+}
+.upcoming small {
+  display: inline;
+  margin-left: 6px;
+  font-size: 12px;
 }
 .spotlight small {
   font-size: 12px;

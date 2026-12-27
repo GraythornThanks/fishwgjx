@@ -9,6 +9,7 @@ import (
 )
 
 type Action struct {
+	Waypoints                              stops  `json:",omitzero"`
 	Exchange                               int    `json:",omitempty"`
 	ExchangeSince                          int    `json:",omitempty"`
 	ConfirmExchange                        bool   `json:",omitempty"`
@@ -282,6 +283,8 @@ func (w *World) command(p *Player, a Action) (string, error) {
 		}
 	}
 	switch a.Kind {
+	case "recon":
+		return w.recon(p, a)
 	case "tunnel":
 		return w.tunnel(p, a)
 	case "expedition":

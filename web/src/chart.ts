@@ -55,6 +55,8 @@ export function chart(
   v: State,
   markers: Marker[],
   cursor?: Point,
+  preview?: Point[],
+  stops?: Point[],
 ) {
   const n = region.Width
   if (canvas.width !== terrain.width) canvas.width = canvas.height = terrain.width
@@ -100,6 +102,7 @@ export function chart(
     ctx.setLineDash([])
   }
   path(v.Me.Mech, v.Me.Route, '#d8ffdc')
+  path(v.Me.Mech, preview, '#ffd45f')
   if (v.Me.March?.Route?.length) path(v.Me.March.Route[0], v.Me.March.Route, '#ffe0a1')
   for (const m of markers) {
     const x = xOf(m.at),
@@ -134,6 +137,19 @@ export function chart(
       }
       rect(-1, -1, 3, 3, k === 'camp' || m.alert ? '#ffffff' : '#243346')
     }
+  }
+  const plan = stops || v.Me.Waypoints || []
+  for (let i = 0; i < plan.length; i++) {
+    const pt = plan[i]
+    if (!inside(pt)) continue
+    const x = xOf(pt),
+      y = yOf(pt)
+    p(x - 7 * size, y - 7 * size, 14 * size, 14 * size, '#0f202b')
+    p(x - 6 * size, y - 6 * size, 12 * size, 12 * size, '#ffd66e')
+    ctx.font = 'bold ' + size * 10 + 'px monospace'
+    ctx.textAlign = 'center'
+    ctx.fillStyle = '#0f202b'
+    ctx.fillText(String(i + 1), x, y + 4 * size)
   }
   if (!cursor) return
   for (const i of [-1, 1])

@@ -199,6 +199,7 @@ interface Player {
   ScanUntil: number
   PilotRepair: number
   Mission: string
+  Waypoints?: Point[]
   RecallAt: number
   NoPactUntil: number
   Guarding: number[]
@@ -283,6 +284,7 @@ export interface Siege {
 }
 export interface State {
   Spotlight: Spotlight
+  NextSpotlight: Spotlight
   ExpansionAt: number
   Leader: number
   Operation: {

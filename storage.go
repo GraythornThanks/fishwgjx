@@ -249,6 +249,10 @@ func decodeWorld(data []byte) (*World, int, error) {
 		// Past standings retain the original ranks. Count only new hours.
 		w.Version = 16
 	}
+	if w.Version == 16 {
+		// Existing routes remain single-destination orders.
+		w.Version = 17
+	}
 	if w.Version != saveVersion {
 		return nil, original, fmt.Errorf("无法识别存档版本 %d，原文件未改动", original)
 	}
@@ -351,6 +355,9 @@ func (w *World) validate() error {
 			if !between(r.Index, 0, len(units)-1) || r.Count <= 0 {
 				return fmt.Errorf("席位 %d 维修记录异常", i+1)
 			}
+		}
+		if !w.validRecon(p) {
+			return fmt.Errorf("席位 %d 的巡察路线异常", i+1)
 		}
 		if p.Mission == "scout" && (!between(p.ScoutSeat, 0, 3) || p.ScoutSeat == i) {
 			return fmt.Errorf("席位 %d 侦察目标异常", i+1)
