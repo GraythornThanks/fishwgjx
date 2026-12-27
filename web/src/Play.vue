@@ -234,6 +234,7 @@ const focusMode = ref(false),
   tiny = ref(false),
   glance = computed(() => focusMode.value || tiny.value)
 const smallPanel = ref(false)
+const fullDrawer = ref(false)
 // The alerts below all open the same front panel. Keep a stationary,
 // separate stop button for the pilot even when a new threat appears.
 const combinedFront = computed(() => {
@@ -261,6 +262,7 @@ watch([tab, smallPanel], ([page, small], [previous, wasSmall]) => {
 })
 const scaleWindow = () => {
   smallPanel.value = matchMedia('(max-width: 740px), (max-height: 440px)').matches
+  fullDrawer.value = matchMedia('(max-width: 431px)').matches
   tiny.value = innerWidth < 320 || innerHeight < 280
 }
 const callsign = ref('')
@@ -619,6 +621,7 @@ scaleWindow()
           ref="field"
           :v="v"
           :map="map"
+          :covered="fullDrawer && !!tab"
           :draft="draft"
           :preview="preview"
           :planned="plannedMarch"

@@ -28,6 +28,7 @@ const props = defineProps<{
   draft: Draft | null
   focus: Point | null
   scanning: boolean
+  covered: boolean
   planned?: March
   camera?: CameraState
   preview?: Preview
@@ -40,11 +41,14 @@ const emit = defineEmits<{
   remember: [state: CameraState]
 }>()
 const host = ref<HTMLElement>(),
+  canvas = ref<HTMLCanvasElement>(),
   mini = ref<HTMLCanvasElement>()
 const center = ref({
   ...(props.camera?.tracking ? props.v.Me.Mech : props.camera?.center || props.v.Me.Home),
 })
-let game: import('phaser').Game | undefined, land: HTMLCanvasElement, observer: ResizeObserver
+let context: CanvasRenderingContext2D, land: HTMLCanvasElement, observer: ResizeObserver
+let frame = 0,
+  wake = 0
 let w = 0,
   h = 0,
   zoom = props.camera?.zoom ?? 1,
@@ -78,10 +82,12 @@ const recalc = () => {
 function focusAt(p: Point, follow = false) {
   center.value = point(clamp(p.X, 0, side - 1), clamp(p.Y, 0, side - 1))
   tracking = follow
+  requestDraw()
 }
 function setZoom(factor: number) {
   zoom = clamp(zoom * factor, 0.42, 2.15)
   recalc()
+  requestDraw()
 }
 function home() {
   zoom = 1
@@ -96,6 +102,15 @@ watch(
   () => props.v,
   (v, old) => {
     frameTime = performance.now()
+    if (
+      v.Boot !== old.Boot ||
+      v.Me.Seq !== old.Me.Seq ||
+      v.Me.Seen !== old.Me.Seen ||
+      v.Me.March?.Start !== old.Me.March?.Start ||
+      v.Frontier.Siege?.March.Start !== old.Frontier.Siege?.March.Start ||
+      v.Peers.some((p, i) => p.Incoming?.Start !== old.Peers[i].Incoming?.Start)
+    )
+      requestDraw()
     if (v.Me.Seen !== old.Me.Seen) {
       seen = atob(v.Me.Seen)
       fog.update(seen)
@@ -105,6 +120,7 @@ watch(
     if (dist(v.Me.Mech, old.Me.Mech)) {
       last = old.Me.Mech
       moved = frameTime
+      requestDraw()
       if (
         tracking ||
         (v.Me.Route?.length && dist(v.Me.Mech, center.value) > (Math.min(w, h) / size()) * 0.42)
@@ -112,6 +128,11 @@ watch(
         focusAt(v.Me.Mech, true)
     }
   },
+)
+watch(
+  [() => props.draft, () => props.focus, () => props.preview, () => props.scanning, () => props.planned],
+  requestDraw,
+  { deep: true },
 )
 function miniClick(e: MouseEvent) {
   const el = mini.value!,
@@ -166,8 +187,9 @@ function minimap() {
   )
 }
 function render() {
-  if (!game || !land || !w || !h || document.hidden) return
-  const c = game.canvas.getContext('2d')!,
+  frame = 0
+  if (dead || !context || !land || !w || !h || document.hidden) return
+  const c = context,
     { p } = pen(c)
   const t = performance.now(),
     tick = Math.floor(t / 320),
@@ -432,7 +454,42 @@ function render() {
   }
   c.restore()
   minimap()
+  isReady.value = true
+  // Idle effects (water, smoke and indicators) change only every 320 ms.
+  // Animate moving columns at about 30 fps. Pointer input always takes
+  // priority and is coalesced to one draw per display frame.
+  const moving =
+    progress < 1 ||
+    props.planned ||
+    me.March ||
+    v.Frontier.Siege ||
+    v.Peers.some((p) => p.Incoming?.Route?.length) ||
+    v.Alerts?.some((a) => !a.Ready && a.Plan?.Route?.length && war < a.Arrive)
+  const delay = moving ? 25 : 320 - (t % 320)
+  wake = window.setTimeout(requestDraw, Math.max(0, delay - (performance.now() - t)))
 }
+function requestDraw() {
+  if (dead || document.hidden || frame || (props.covered && isReady.value)) return
+  clearTimeout(wake)
+  frame = requestAnimationFrame(render)
+}
+function suspend() {
+  clearTimeout(wake)
+  cancelAnimationFrame(frame)
+  frame = 0
+}
+function visibility() {
+  clearGesture()
+  suspend()
+  if (!document.hidden) requestDraw()
+}
+watch(
+  () => props.covered,
+  (covered) => {
+    if (covered && isReady.value) suspend()
+    else requestDraw()
+  },
+)
 type Drag = { id: number; x: number; y: number; at: Point; origin: Point; wall: boolean; pan: boolean }
 type Pinch = { x: number; y: number; distance: number }
 let drag: Drag | null = null
@@ -526,50 +583,38 @@ function clearGesture() {
   pinch = null
 }
 function resize() {
-  if (!host.value) return
-  w = host.value.clientWidth
-  h = host.value.clientHeight
-  if (!w || !h) return
+  if (!host.value || !canvas.value) return
+  const width = host.value.clientWidth,
+    height = host.value.clientHeight
+  if (width === w && height === h) return
+  w = width
+  h = height
+  if (!w || !h) {
+    suspend()
+    return
+  }
+  if (canvas.value.width !== w) canvas.value.width = w
+  if (canvas.value.height !== h) canvas.value.height = h
   recalc()
-  if (game?.isBooted) game.scale.resize(w, h)
+  requestDraw()
 }
-onMounted(async () => {
-  window.addEventListener('blur', clearGesture)
-  document.addEventListener('visibilitychange', clearGesture)
-  const Phaser = await import('phaser')
-  if (dead) return
+onMounted(() => {
+  context = canvas.value!.getContext('2d', { alpha: false })!
   land = ground()
+  window.addEventListener('blur', clearGesture)
+  document.addEventListener('visibilitychange', visibility)
   resize()
-  game = new Phaser.Game({
-    type: Phaser.CANVAS,
-    parent: host.value,
-    width: w,
-    height: h,
-    banner: false,
-    pixelArt: true,
-    backgroundColor: '#132933',
-    audio: { noAudio: true },
-    fps: { target: 24, limit: 24 },
-    input: { keyboard: false, mouse: false, touch: false, gamepad: false },
-    scene: {
-      create(this: import('phaser').Scene) {
-        this.game.events.on('postrender', render)
-        isReady.value = true
-      },
-    },
-  })
   observer = new ResizeObserver(resize)
   observer.observe(host.value!)
 })
 onBeforeUnmount(() => {
   emit('remember', { center: { ...center.value }, zoom, tracking })
   window.removeEventListener('blur', clearGesture)
-  document.removeEventListener('visibilitychange', clearGesture)
+  document.removeEventListener('visibilitychange', visibility)
   clearGesture()
   dead = true
+  suspend()
   observer?.disconnect()
-  game?.events.off('postrender', render)
-  game?.destroy(true)
 })
 </script>
 <template>
@@ -587,7 +632,9 @@ onBeforeUnmount(() => {
     @lostpointercapture="clearPointer"
     @contextmenu.prevent="emit('cancel')"
     @wheel.prevent="wheel"
-  ></div>
+  >
+    <canvas ref="canvas" aria-hidden="true"></canvas>
+  </div>
   <div v-if="!isReady" class="loading">正在展开地图…</div>
   <div class="minimap">
     <canvas

@@ -9,7 +9,7 @@
 | 层 | 采用方案 | 负责内容 |
 | --- | --- | --- |
 | 界面 | [Vue 3](https://cn.vuejs.org/guide/quick-start)、TypeScript、[Vite](https://cn.vite.dev/guide/) | 全部页面和控件用 Vue 单文件组件与组合式 API，覆盖入座、资源栏、地图工具、队列、托管、速览、设置与战报 |
-| 地图 | Phaser 4、WebGL、[瓦片图层](https://phaser.io/oss/docs/api-documentation/class/tilemaps-tilemaplayer) | 只负责地形、像素建筑和单位、[镜头缩放](https://phaser.io/oss/docs/api-documentation/class/cameras-scene2d-camera)、[移动和放置输入](https://phaser.io/oss/docs/api-documentation/class/input-inputplugin)。画布嵌入 Vue 管理的地图容器 |
+| 地图 | 原生 Canvas 2D、Pointer Events | 负责地形、像素建筑和单位、镜头缩放、移动和放置输入。画布嵌入 Vue 管理的地图容器 |
 | 联机 | 同源 HTTP、[WebSocket](https://developer.mozilla.org/zh-CN/docs/Web/API/WebSocket) | HTTP 负责绑定、快照和战报。长连接双向传递移动输入、建造和出征指令、回执及视野内变化 |
 | 服务端 | Go 1.27.x，标准库 `net/http`、`database/sql`，WebSocket 库 | 一个进程、一条世界写入队列，所有规则可注入时钟测试 |
 | 存档 | SQLite、纯 Go 驱动 [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite) | 单写入者和本地事务。运行时不需要另装数据库或 C 运行库 |
@@ -27,7 +27,7 @@
 | `internal/world/` | 串行处理动作和时钟推进，管理会话视图、世界版本、断线补算 |
 | `internal/store/` | SQLite 写入、迁移、备份和恢复 |
 | `internal/httpapi/` | HTTP、席位会话、输入校验、WebSocket 与连接限流 |
-| `web/` | Vue 单文件组件、场景适配层和 Phaser 地图。由同级的 `assets.go` 嵌入 `dist/` |
+| `web/` | Vue 单文件组件、Canvas 地图和像素素材。由根目录的 `main.go` 嵌入 `dist/` |
 | `tests/` | 浏览器场景、打包验证和长期模拟输入 |
 
 地形按区块存储，建筑记录稳定编号、所属席位、类型、锚点格、朝向、占地、耐久、实际支付价格和版本。服务端根据建筑定义推导旋转后的占地与出口，生成格子占用索引。矿站记录所覆盖的矿脉编号，每片只允许一座工作中的矿站。席位保存唯一金属余额、产量余数、六项等级、队列和保护状态。保留探索过的地形，实时视野由当前单位和建筑重新计算。
@@ -35,7 +35,7 @@
 ### Vue 与地图的分工
 
 - Vue 3 是唯一的界面框架。使用 `<script setup lang="ts">`，组合式函数统一管理本人快照、连接、未决命令和本地显示偏好。完整窗口、小窗、速览共用一份会话和一套命令入口，不能因布局切换再次入座或重发扣款命令。
-- 首次需要地图时再加载 Phaser，直接进入速览的页面先用 Vue 显示摘要。地图组件挂载时创建一个实例，卸载时销毁并清理监听。实例、纹理及逐帧移动坐标留在场景层。选中地块、建造预览和镜头状态通过明确的事件与 Vue 交互。Vue 只更新发生变化的界面数据。
+- 速览只挂载 Vue 摘要。地图按需创建原生画布，卸载时停止计时并清理监听。纹理及逐帧移动坐标留在地图组件。静止时每 320 毫秒更新水纹、烟雾和指示器。机甲移动、行军和预演单独加速，拖动最多每个显示帧绘制一次。选中地块、建造预览和镜头状态通过明确的事件与 Vue 交互。Vue 只更新发生变化的界面数据。
 - 按[界面规范](art/README.md)测量可用宽高。用 `ResizeObserver` 观察画布容器，按实际尺寸调整画布和输入坐标。保留镜头中心、缩放和选择，避免缩成小窗时重建世界。操作面板不能把点击传给地图。仅在地图获得焦点时接管游戏按键。
 - 失焦、页面隐藏或进入速览时清空按键和指针状态，停止角色移动，释放拖动。服务器仍保留输入超时保护。未确认预览不提交，已发命令按原序号等待回执。恢复交互前重新校验位置和费用。
 - 速览和页面隐藏时停止场景绘制与音效，停止订阅非必要位置帧，保留可用的连接和状态摘要。普通窗口失焦但仍可见时降低绘制频率。恢复时先核对服务器版本，再刷新快照和倒计时，避免逐帧追播。无需依赖浏览器后台定时器维持发展。

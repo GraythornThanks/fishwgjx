@@ -30,7 +30,7 @@ pnpm --version
 git --version
 ```
 
-Vue 3、TypeScript、Vite、Vue 的 Vite 插件、`vue-tsc`、Phaser 4、WebSocket 库和 SQLite 驱动作为项目依赖管理。开发机无需全局安装 Vue CLI，玩家无需安装游戏引擎或任何浏览器插件。仓库包含 `go.mod`、`go.sum`、`web/package.json` 和 `web/pnpm-lock.yaml`。首次拉取依赖需要访问包源或具备相应缓存，发布后游玩无需外网。
+Vue 3、TypeScript、Vite、Vue 的 Vite 插件、`vue-tsc`、WebSocket 库和 SQLite 驱动作为项目依赖管理。开发机无需全局安装 Vue CLI，玩家无需安装游戏引擎或任何浏览器插件。仓库包含 `go.mod`、`go.sum`、`web/package.json` 和 `web/pnpm-lock.yaml`。首次拉取依赖需要访问包源或具备相应缓存，发布后游玩无需外网。
 
 ## 3. 当前构建与测试
 
