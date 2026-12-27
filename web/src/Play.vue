@@ -742,26 +742,29 @@ scaleWindow()
         <b>{{ job ? slot(i, job.Index).Name : me.Queues[i]?.length ? '等待条件' : '空闲' }}</b>
         <small>{{ job ? rest(job.End - v.Time) : me.Auto[i] ? '托管中' : '手动' }}</small>
       </button>
-      <button
-        class="last"
-        @click="
-          show(siege || incoming || assistance ? 'front' : unread ? 'report' : me.March ? 'front' : 'brief')
-        "
-      >
-        {{
-          siege
-            ? '赤蚀来袭 · ' + rest(siege.March.End - v.War)
-            : incoming
-              ? '⚠ ' + warning
-              : assistance
-                ? aidText
-                : unread
-                  ? headline
-                  : me.March
-                    ? '部队出征中 · ' + rest(me.March.End - v.War)
-                    : '今日安排 · ' + lead.title + ' ›'
-        }}
-      </button>
+      <div class="summaryLine">
+        <button
+          class="last"
+          @click="
+            show(siege || incoming || assistance ? 'front' : unread ? 'report' : me.March ? 'front' : 'brief')
+          "
+        >
+          {{
+            siege
+              ? '赤蚀来袭 · ' + rest(siege.March.End - v.War)
+              : incoming
+                ? '⚠ ' + warning
+                : assistance
+                  ? aidText
+                  : unread
+                    ? headline
+                    : me.March
+                      ? '部队出征中 · ' + rest(me.March.End - v.War)
+                      : '今日安排 · ' + lead.title + ' ›'
+          }}
+        </button>
+        <span class="result" v-if="notice && !tab" role="status">{{ notice }}</span>
+      </div>
     </div>
     <div class="shade" v-if="tab" @click.self="close">
       <aside
@@ -1416,6 +1419,6 @@ scaleWindow()
         </div>
       </aside>
     </div>
-    <div v-if="notice && !tab" class="toast" role="status">{{ notice }}</div>
+    <div v-if="notice && !tab && !glance" class="toast" role="status">{{ notice }}</div>
   </main>
 </template>

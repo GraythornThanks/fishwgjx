@@ -61,6 +61,17 @@ try {
   await p.locator('.bar [role=status]').waitFor()
   await p.getByRole('button', { name: '关闭', exact: true }).filter({ hasNotText: '关闭' }).tap()
   await until(async () => (await h.state(p)).Me.Auto[2], 'switch in glance')
+  const receipt = p.locator('.overview [role=status]')
+  await receipt.waitFor()
+  for (const width of [276, 320]) {
+    await dimensions(width, 180)
+    assert.equal(await p.locator('.toast').count(), 0)
+    const link = await p.locator('.last').boundingBox()
+    const msg = await receipt.boundingBox()
+    assert.ok(link.width >= 130 && link.x + link.width <= msg.x && msg.x + msg.width <= width)
+    assert.ok(msg.y >= link.y && msg.y + msg.height <= 180)
+    await shot(p, 'glance-result-' + width)
+  }
   await btn(p, '更多').tap()
   await btn(p, '战报').tap()
   await btn(p, '关闭').tap()
