@@ -2,6 +2,7 @@
 import { computed, onMounted, onBeforeUnmount, ref, nextTick } from 'vue'
 import Icon from './Icon.vue'
 import Field from './Field.vue'
+import Layouts from './Layouts.vue'
 import Operation from './Operation.vue'
 import Roster from './Roster.vue'
 import Deployment from './Deployment.vue'
@@ -115,6 +116,7 @@ const title: Record<string, string> = {
   battle: '编队出征',
   front: '前线指挥',
   formation: '编队与改训',
+  layouts: '前哨蓝图',
   operation: '联合行动',
   defense: '基地防御',
   atlas: '外岛航线',
@@ -355,6 +357,10 @@ function tap(a: Point) {
 }
 async function doClose(action: Record<string, unknown>) {
   if (await props.send(action)) close()
+}
+function openPlans(id = 0) {
+  selected.value = id
+  show('layouts')
 }
 function depart() {
   if (tab.value === 'operation') siteID.value = props.v.Operation.Site
@@ -643,6 +649,9 @@ scaleWindow()
           </template>
           <template v-if="tab === 'build'">
             <p>选择建筑后在地图上选址。拖动可以连续建墙。</p>
+            <button class="row" v-if="me.Buildings.some((b) => b.Kind === 'outpost')" @click="openPlans()">
+              <Icon name="outpost" :size="34" />前哨蓝图 <em>保存与复建 ›</em>
+            </button>
             <button
               v-for="id in Object.keys(construction)"
               :key="id"
@@ -673,12 +682,8 @@ scaleWindow()
                 自动修复中 · {{ rest(selectedBuilding.RepairUntil! - v.Time) }} 后恢复
               </p>
               <template v-if="tab === 'base'">
-                <button
-                  class="row"
-                  v-if="selectedBuilding.Kind === 'outpost' && me.Blueprint?.length"
-                  @click="doClose({ Kind: 'rebuild', ID: selected })"
-                >
-                  复建失地蓝图 · {{ me.Blueprint.reduce((n, b) => n + map.Catalog[b.Kind].Price, 0) }} 金属
+                <button class="row" v-if="selectedBuilding.Kind === 'outpost'" @click="openPlans(selected)">
+                  前哨蓝图 <em>保存与复建 ›</em>
                 </button>
                 <div v-if="selectedBuilding.Kind === 'hq'" class="segments">
                   <button @click="show('upgrade')"><Icon name="upgrade" />升级建筑</button>
@@ -1029,6 +1034,15 @@ scaleWindow()
             </template>
           </template>
           <Steward v-else-if="tab === 'auto'" :v="v" :send="send" @close="close" />
+          <Layouts
+            @interact="flash('')"
+            v-else-if="tab === 'layouts'"
+            :initial="selected"
+            :v="v"
+            :map="map"
+            :send="send"
+            @locate="visitFront"
+          />
           <Operation
             v-else-if="tab === 'operation'"
             :v="v"

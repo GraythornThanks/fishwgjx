@@ -9,7 +9,10 @@ import (
 )
 
 type Action struct {
-	Operation                              int `json:"Operation,omitempty"`
+	Omit                                   string `json:"Omit,omitempty"`
+	LayoutRev                              int    `json:"LayoutRev,omitempty"`
+	ExpectedCost                           int    `json:"ExpectedCost,omitempty"`
+	Operation                              int    `json:"Operation,omitempty"`
 	Pilot                                  bool
 	Tactic, ExpectedOwner, ExpectedArrival int
 	Request                                string
@@ -346,8 +349,10 @@ func (w *World) command(p *Player, a Action) (string, error) {
 		return w.navigate(p, a)
 	case "salvage":
 		return w.salvage(p, a.ID, a.Confirm)
+	case "layout":
+		return w.saveLayout(p, a)
 	case "rebuild":
-		return w.rebuild(p, a.ID)
+		return w.rebuild(p, a, nil)
 	case "truce":
 		if p.TruceAt > w.War || max(p.Shield, p.LastRaid) > w.War {
 			return "", errors.New("停战保护尚在生效或冷却中")
@@ -400,48 +405,4 @@ func (w *World) command(p *Player, a Action) (string, error) {
 		return "部队已撤回", nil
 	}
 	return "", errors.New("无效命令，请刷新重试")
-}
-
-// A captured base leaves a relative layout. Restoring it validates and charges
-// the entire layout as a single edit, even if the last tile is obstructed.
-func (w *World) rebuild(p *Player, id int) (string, error) {
-	base := p.building(id)
-	if base == nil || base.Kind != "outpost" || len(p.Blueprint) == 0 {
-		return "", errors.New("请选择前哨站和可用的蓝图")
-	}
-	original, next := p.Buildings, w.Next
-	p.Buildings = append([]Building(nil), original...)
-	rollback := func(err error) (string, error) { p.Buildings = original; w.Next = next; return "", err }
-	cost := 0
-	for _, b := range p.Blueprint {
-		b.Point = base.Point.add(b.X, b.Y)
-		b.ID = 0
-		zone, err := w.checkPlacement(p, b)
-		if err != nil {
-			return rollback(err)
-		}
-		if zone != id {
-			return rollback(errors.New("蓝图已超出领地"))
-		}
-		b.Paid = catalog[b.Kind].Price
-		cost += b.Paid
-		if cost > p.Metal {
-			return rollback(errors.New("金属不足，无法完整复建"))
-		}
-		w.Next++
-		b.ID = w.Next
-		b.Zone = zone
-		p.Buildings = append(p.Buildings, b)
-	}
-	if err := w.checkAccess(p.ID); err != nil {
-		return rollback(err)
-	}
-	for _, b := range p.Buildings {
-		if b.Zone == id && b.Kind == "radar" {
-			p.reveal(b.Point, 11)
-		}
-	}
-	p.spend(cost, &p.Totals.Built)
-	p.log(w.Time, "复建 %d 处工事，消耗 %d 金属", len(p.Blueprint), cost)
-	return "工事复建完成", nil
 }

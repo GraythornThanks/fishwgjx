@@ -11,6 +11,7 @@ type blockedTile struct {
 }
 
 type Preview struct {
+	Layout              []LayoutPiece `json:"Layout,omitempty"`
 	Forecast            *Forecast
 	March               *March
 	OK                  bool
@@ -56,11 +57,8 @@ func (w *World) preview(id int, a Action) Preview {
 		}
 		_, err = sim.edit(p, a)
 	case "rebuild":
-		v.Count = len(p.Blueprint)
-		for _, b := range p.Blueprint {
-			v.Cost += catalog[b.Kind].Price
-		}
-		_, err = sim.rebuild(p, a.ID)
+		v.Count = 0
+		_, err = sim.rebuild(p, a, &v)
 	default:
 		return Preview{Reason: "该操作不支持预览"}
 	}

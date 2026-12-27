@@ -206,6 +206,18 @@ func decodeWorld(data []byte) (*World, int, error) {
 		// No retroactive participation or raid protection.
 		w.Version = 9
 	}
+	if w.Version == 9 {
+		for i := range w.Players {
+			p := &w.Players[i]
+			for j, b := range p.Blueprint {
+				p.Blueprint[j] = shape(b, Point{})
+			}
+			if len(p.Blueprint) > 0 {
+				p.LayoutRev[0] = 1
+			}
+		}
+		w.Version = 10
+	}
 	if w.Version != saveVersion {
 		return nil, original, fmt.Errorf("无法识别存档版本 %d，原文件未改动", original)
 	}
@@ -236,6 +248,9 @@ func (w *World) validate() error {
 		p := &w.Players[i]
 		if p.ID != i || !p.Home.valid() || !p.Mech.valid() || !w.areaOpen(p.Mech) || len(p.Seen) != N*N || w.Keys[i] == "" || !between(p.Metal, 0, Capacity) || !between(p.Focus, 0, 2) || !between(p.Special, 0, 3) {
 			return fmt.Errorf("席位 %d 状态异常", i+1)
+		}
+		if err := p.checkLayouts(); err != nil {
+			return err
 		}
 		if !p.Formation.valid() || !validSquad(p.TrainGoal, p.capacity()) {
 			return fmt.Errorf("席位 %d 训练或编队计划异常", i+1)

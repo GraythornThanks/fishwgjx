@@ -20,6 +20,8 @@ func TestBrowserFixture(t *testing.T) {
 		w.Keys[id] = randomCode(5)
 	}
 	switch os.Getenv("WGJX_FIXTURE_KIND") {
+	case "layout":
+		outposts(t, w)
 	case "barracks":
 		p := &w.Players[0]
 		p.Auto = [3]bool{}

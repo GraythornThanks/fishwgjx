@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	saveVersion = 9
+	saveVersion = 10
 	N           = 128
 	Hour        = 3600
 	Day         = 24 * Hour
@@ -122,6 +122,8 @@ type March struct {
 }
 type Recovery struct{ Index, Count, End int }
 type Player struct {
+	Layouts                                                   [2][]Building
+	LayoutRev                                                 [3]int
 	Formation                                                 Formation
 	AutoRefit                                                 bool
 	Scan                                                      Point
@@ -275,7 +277,7 @@ func (p *Player) zone(at Point) int {
 		return 0
 	}
 	for _, b := range p.Buildings {
-		if b.Kind == "outpost" && b.Point.area() == at.area() && dist(b.Point, at) <= 6 {
+		if b.Kind == "outpost" && b.Point.area() == at.area() && dist(b.Point, at) <= outpostRadius {
 			return b.ID
 		}
 	}

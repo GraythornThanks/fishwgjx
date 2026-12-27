@@ -228,6 +228,8 @@ interface Player {
   TruceAt: number
   Bonus: number
   Blueprint: Building[] | null
+  Layouts: (Building[] | null)[]
+  LayoutRev: number[]
   Shield: number
   LastRaid: number
   Aid: number

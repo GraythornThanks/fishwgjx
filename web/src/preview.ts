@@ -11,6 +11,16 @@ export interface Preview {
   Count: number
 }
 
+export interface LayoutPiece extends Point {
+  Kind: string
+  Dir: number
+  State: 'same' | 'build' | 'blocked' | 'omit'
+  Reason?: string
+}
+export interface LayoutQuote extends Preview {
+  Layout?: LayoutPiece[]
+}
+
 export interface Plan extends Preview {
   March: March | null
   Forecast: {

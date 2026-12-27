@@ -76,8 +76,7 @@ func (w *World) resolve(p *Player, c *Combat) {
 					p.Buildings = append(p.Buildings, b)
 				} else if b.Zone == m.Target {
 					refund += b.Paid / 2
-					b.Point = b.Point.add(-dest.X, -dest.Y)
-					blueprint = append(blueprint, b)
+					blueprint = append(blueprint, shape(b, dest))
 				} else {
 					left = append(left, b)
 				}
@@ -85,6 +84,7 @@ func (w *World) resolve(p *Player, c *Combat) {
 			other.Buildings = left
 			if len(blueprint) > 0 {
 				other.Blueprint = blueprint
+				other.LayoutRev[0]++
 			}
 			other.refund(refund)
 			other.log(w.Time, "前哨失守，回收 %d 金属，保存了 %d 座工事的布局", refund, len(blueprint))
