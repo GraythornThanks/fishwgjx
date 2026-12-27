@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	saveVersion = 10
+	saveVersion = 11
 	N           = 128
 	Hour        = 3600
 	Day         = 24 * Hour
@@ -70,6 +70,7 @@ func (b Building) has(p Point) bool {
 }
 
 type Site struct {
+	Relic     string `json:"Relic,omitempty"`
 	Area      int    `json:"Area,omitempty"`
 	Facility  string `json:"Facility,omitempty"`
 	Infested  bool   `json:"Infested,omitempty"`
@@ -122,6 +123,7 @@ type March struct {
 }
 type Recovery struct{ Index, Count, End int }
 type Player struct {
+	ResearchLead                                              int
 	Layouts                                                   [2][]Building
 	LayoutRev                                                 [3]int
 	Formation                                                 Formation

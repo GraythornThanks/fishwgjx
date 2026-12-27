@@ -261,12 +261,14 @@ func (w *World) edit(p *Player, a Action) (msg string, err error) {
 }
 func (w *World) command(p *Player, a Action) (string, error) {
 	switch a.Kind {
-	case "step", "move", "scout", "survey", "home", "stop", "explore", "salvage", "expedition":
+	case "tunnel", "step", "move", "scout", "survey", "home", "stop", "explore", "salvage", "expedition":
 		if err := w.pilotAvailable(p); err != nil {
 			return "", err
 		}
 	}
 	switch a.Kind {
+	case "tunnel":
+		return w.tunnel(p, a)
 	case "expedition":
 		return w.expedition(p, a)
 	case "scan":

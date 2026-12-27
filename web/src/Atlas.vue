@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, nextTick } from 'vue'
-import { type State, type Island, type Site, duration, dist } from './game'
+import { type State, type Island, type Site, duration, dist, siteArt } from './game'
 import Icon from './Icon.vue'
 const props = defineProps<{ v: State; busy: string }>()
 const emit = defineEmits<{
@@ -80,7 +80,7 @@ function status(i: Island) {
         <small v-if="busy">{{ busy }}</small>
         <small v-else-if="own('rift') && area.Visited">折跃与快速返航共用 1 小时冷却。</small>
         <button v-for="s in sites(area)" :key="s.ID" class="row" @click="emit('inspect', s)">
-          <Icon :name="s.Facility || s.Kind" :size="32" />
+          <Icon :name="siteArt(s, v.Me.ID)" :size="32" />
           <span
             >{{ s.Name }}<small>({{ s.X }}, {{ s.Y }})</small></span
           >

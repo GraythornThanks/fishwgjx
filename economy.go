@@ -5,6 +5,7 @@ import "fmt"
 // Lanes 0/1/2 are construction, research, and training. Costs and deadlines
 // are quoted by the same function for both manual orders and the steward.
 type Quote struct {
+	Saved          int `json:"Saved,omitempty"`
 	Name           string
 	Cost, Duration int
 	Reason         string
@@ -38,6 +39,10 @@ func (w *World) quote(p *Player, lane, i int) Quote {
 		q.Cost = 0
 		q.Duration = min(q.Duration, 60)
 	}
+	if lane == 1 {
+		q.Saved = min(p.ResearchLead, q.Duration-1)
+		q.Duration -= q.Saved
+	}
 	return q
 }
 func (w *World) start(p *Player, lane, i int, auto bool) bool {
@@ -58,6 +63,11 @@ func (w *World) start(p *Player, lane, i int, auto bool) bool {
 	if q.Cost == 0 && p.Aid > 0 {
 		p.Aid--
 		p.Totals.AidUsed++
+	}
+	if q.Saved > 0 {
+		p.ResearchLead -= q.Saved
+		p.Totals.ResearchSeconds += q.Saved
+		p.log(w.Time, "%s使用遗迹资料，科研提前 %d 秒", q.Name, q.Saved)
 	}
 	p.spend(q.Cost, &p.Totals.Spent[lane])
 	p.Jobs[lane] = &Task{Index: i, Start: w.Time, End: w.Time + q.Duration}

@@ -13,6 +13,7 @@ import {
   point,
   phase,
   emptyMine,
+  siteArt,
   occupied,
 } from './game'
 import { art, pen, ink } from './art'
@@ -271,11 +272,12 @@ function render() {
     if (!show(st)) continue
     const col =
       st.Owner === -1 ? (st.Kind === 'camp' || st.Infested ? '#ff8c61' : '#ffdd74') : colors[st.Owner]
-    c.globalAlpha = st.Ready > v.War || st.Inspected[me.ID] ? 0.55 : 1
-    draw(st.Facility || st.Kind, st, col)
+    const online = st.Relic && st.Inspected[me.ID]
+    c.globalAlpha = st.Ready > v.War ? 0.55 : 1
+    draw(siteArt(st, me.ID), st, online ? colors[me.ID] : col)
     if (st.Infested || (st.Kind === 'ruin' && !st.Inspected[me.ID]))
       badge(st.X * 16 + 8, st.Y * 16 - 10, col, false)
-    else p(st.X * 16 + 2, st.Y * 16 + 15, 12, 2, col)
+    else p(st.X * 16 + 2, st.Y * 16 + 15, 12, 2, online ? colors[me.ID] : col)
     c.globalAlpha = 1
   }
   for (const peer of v.Peers) {

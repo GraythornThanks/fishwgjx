@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { type Building, type State, type MapData, colors, dist } from './game'
+import { type Building, type State, type MapData, colors, dist, siteArt } from './game'
 import { type LayoutPiece } from './preview'
 import { surface, art, pen } from './art'
 const props = defineProps<{ v: State; map: MapData; base: Building; pieces: LayoutPiece[] }>()
@@ -55,7 +55,7 @@ const ground = computed(() => {
     if (a && dist(a, props.base) <= r) c.drawImage(art('mech'), x(a) - 2, y(a) - 14)
   }
   for (const site of props.v.Sites) {
-    if (dist(site, props.base) <= r) c.drawImage(art(site.Facility || site.Kind), x(site), y(site) - 12)
+    if (dist(site, props.base) <= r) c.drawImage(art(siteArt(site, props.v.Me.ID)), x(site), y(site) - 12)
   }
   return c.canvas.toDataURL()
 })

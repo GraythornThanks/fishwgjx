@@ -2,6 +2,7 @@
 import { computed, onMounted, onBeforeUnmount, ref, nextTick } from 'vue'
 import Icon from './Icon.vue'
 import Field from './Field.vue'
+import Relic from './Relic.vue'
 import Layouts from './Layouts.vue'
 import Operation from './Operation.vue'
 import Roster from './Roster.vue'
@@ -32,6 +33,7 @@ import {
   point,
   occupied,
   emptyMine,
+  siteArt,
   hint,
   phase,
   phases,
@@ -83,7 +85,6 @@ const mission = computed(
       >
     )[me.value.Mission] || '移动',
 )
-const salvageValue = computed(() => Math.min(120, 144 - me.value.Bonus, 24000 - me.value.Metal))
 const siege = computed(() => props.v.Frontier.Siege)
 const incoming = computed(() => props.v.Peers.find((a) => a.Incoming))
 const assistance = computed(() => props.v.Alerts?.find((a) => a.Ready) || props.v.Alerts?.[0])
@@ -804,6 +805,10 @@ scaleWindow()
                 </button>
               </div>
             </div>
+            <div class="box" v-if="lane === 1 && me.ResearchLead && me.Lv.slice(3).some((l) => l < 8)">
+              遗迹资料 · 科研可提前 {{ duration(me.ResearchLead) }}（世界时间）<br />
+              <small>下次开工自动抵扣，未用完的进度保留。下方耗时已按本项先开工计算。</small>
+            </div>
             <template v-for="i in lane === 0 ? [0, 1, 2] : lane === 1 ? [3, 4, 5] : [0, 1, 2, 3, 4]" :key="i">
               <button
                 class="row"
@@ -916,7 +921,7 @@ scaleWindow()
             <h3>已发现的地点</h3>
             <small>今日探索与讨伐回收 {{ me.Bonus }} / 144 金属</small>
             <button class="row" v-for="s in discovered" :key="s.ID" @click="visit(s)">
-              <Icon :name="s.Facility || s.Kind" :size="38" /><span
+              <Icon :name="siteArt(s, me.ID)" :size="38" /><span
                 >{{ s.Name
                 }}<small
                   >{{ s.X }}, {{ s.Y }} ·
@@ -926,7 +931,9 @@ scaleWindow()
               >
               <em>{{
                 s.Inspected[me.ID]
-                  ? '已探索'
+                  ? s.Relic === 'tunnel'
+                    ? '矿道已通'
+                    : '侦察中'
                   : s.Owner >= 0
                     ? v.Peers[s.Owner].Name
                     : s.Ready > v.War
@@ -944,7 +951,7 @@ scaleWindow()
           </template>
           <template v-else-if="tab === 'site' && site">
             <div class="row">
-              <Icon :name="site.Facility || site.Kind" :size="51" /><span
+              <Icon :name="siteArt(site, me.ID)" :size="51" /><span
                 >{{ site.Name
                 }}<small
                   >{{ site.X }}, {{ site.Y }} ·
@@ -957,43 +964,14 @@ scaleWindow()
             <div class="box" v-if="sector">
               {{ sector.Name }} · {{ site.Kind === 'ruin' ? '每席可独立搜寻一次' : sector.Effect }}
             </div>
-            <template v-if="site.Kind === 'ruin'">
-              <p>
-                {{
-                  site.Inspected[me.ID]
-                    ? '探索完成，已获得金属和周边情报。'
-                    : '机甲靠近 2 格内可探索，当前最多获得 ' +
-                      salvageValue +
-                      ' 金属、附近视野，并缩短进行中的科研。'
-                }}
-              </p>
-              <button
-                v-if="!site.Inspected[me.ID] && dist(me.Mech, site) <= 2"
-                :disabled="!!busyPilot"
-                class="primary"
-                @click="doClose({ Kind: 'salvage', ID: site.ID, Confirm: !salvageValue })"
-              >
-                {{ salvageValue ? '搜寻遗迹' : '只搜集情报，放弃本处金属' }}
-              </button>
-              <template v-else-if="!site.Inspected[me.ID]">
-                <button
-                  class="primary"
-                  :disabled="!!busyPilot || !salvageValue || me.SearchTarget === site.ID"
-                  @click="doClose({ Kind: 'explore', Enable: true, ID: site.ID })"
-                >
-                  {{ me.SearchTarget === site.ID ? '机甲已出发' : '前往并自动搜寻' }}
+            <template v-if="site.Kind === 'ruin' || site.Kind === 'beacon'">
+              <template v-if="site.Kind === 'beacon'">
+                <button class="primary" @click="show('operation')">联合行动 · 赤蚀母舰</button>
+                <button class="row" @click="show('roster')">
+                  协作修复信标 <em>{{ v.Beacon }} / 4 ›</em>
                 </button>
-                <button class="row" :disabled="!!busyPilot" @click="moveTo(site)">派遣机甲前往</button>
               </template>
-              <small v-if="!site.Inspected[me.ID] && !salvageValue"
-                >仓满或今日回收已达上限。可稍后再来。</small
-              >
-            </template>
-            <template v-else-if="site.Kind === 'beacon'">
-              <button class="primary" @click="show('operation')">联合行动 · 赤蚀母舰</button>
-              <button class="row" @click="show('roster')">
-                协作修复信标 <em>{{ v.Beacon }} / 4 ›</em>
-              </button>
+              <Relic :v="v" :site="site" :busy="busyPilot" @move="moveTo" @order="doClose" @travel="pilot" />
             </template>
             <template v-else>
               <p>

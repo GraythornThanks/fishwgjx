@@ -62,6 +62,7 @@ const number = (n: number) => n.toLocaleString('en-US')
         ><b>{{ n }}</b>
       </div>
     </div>
+    <p v-if="d.ResearchSeconds">遗迹资料令科研提前 {{ d.ResearchSeconds }} 个世界秒。</p>
     <p v-if="d.JointWins">联合行动成功 · 合作记录 +{{ d.JointWins }}</p>
     <p v-if="d.Refits">训练完成的单位中，{{ d.Refits }} 台来自改训。</p>
     <p v-if="report.FinalLevel !== report.InitialLevel">

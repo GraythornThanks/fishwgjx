@@ -313,6 +313,21 @@ export function art(kind: string, tint = cyan) {
       p(5, 6, 6, 2, gold)
       p(6, 10, 4, 5, ink)
       break
+    case 'tunnel':
+      slab(0, 1, 16, 13, dark, steel, ink)
+      slab(2, -3, 12, 7, navy, ice, ink)
+      p(4, 3, 8, 11, ink)
+      p(5, 4, 6, 1, tint)
+      for (const x of [2, 12]) {
+        p(x, 5, 2, 7, steel)
+        p(x, 6, 2, 2, gold)
+        p(x, 10, 2, 2, gold)
+      }
+      for (const x of [5, 10]) p(x, 7, 1, 9, ice)
+      p(5, 11, 6, 1, steel)
+      p(5, 14, 6, 1, steel)
+      p(6, -1, 4, 2, gold)
+      break
     case 'radar':
     case 'relay':
     case 'beacon':

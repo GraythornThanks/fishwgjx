@@ -124,6 +124,7 @@ func (s *server) view(id int) View {
 			continue
 		}
 		site.Honor = stationHonor(site, w.Time)
+		site.Relic = site.ruinFeature()
 		visited := site.Inspected[id]
 		site.Inspected = [4]bool{}
 		site.Inspected[id] = visited

@@ -11,6 +11,7 @@ export interface Building extends Point {
   Paid: number
 }
 export interface Site extends Point {
+  Relic?: 'tunnel' | 'sensor'
   Area?: number
   Facility?: string
   Infested?: boolean
@@ -142,6 +143,7 @@ interface Task {
   End: number
 }
 export interface Ledger {
+  ResearchSeconds: number
   Repelled: number
   Breached: number
   SignalParts: number
@@ -228,6 +230,7 @@ interface Player {
   TruceAt: number
   Bonus: number
   Blueprint: Building[] | null
+  ResearchLead: number
   Layouts: (Building[] | null)[]
   LayoutRev: number[]
   Shield: number
@@ -240,6 +243,7 @@ interface Player {
   Seq: number
 }
 interface Quote {
+  Saved?: number
   Name: string
   Cost: number
   Duration: number
@@ -323,6 +327,8 @@ export interface Draft {
   at: Point | null
   to: Point | null
 }
+export const siteArt = (s: Site, seat: number) =>
+  s.Relic && s.Inspected[seat] ? (s.Relic === 'sensor' ? 'radar' : 'tunnel') : s.Facility || s.Kind
 export const point = (X: number, Y: number) => ({ X, Y })
 export const dist = (a: Point, b: Point) => Math.max(Math.abs(a.X - b.X), Math.abs(a.Y - b.Y))
 export const clamp = (n: number, l: number, h: number) => Math.max(l, Math.min(h, n))
