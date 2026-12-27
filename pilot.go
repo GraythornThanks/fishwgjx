@@ -156,9 +156,10 @@ func (w *World) blocked(p *Player, at Point) bool {
 // wall cannot make the pilot turn back to a previously blocked tile.
 func (w *World) detour(p *Player, goal func(Point) bool) ([]Point, bool) {
 	g := w.knownGrid(p)
+	sight := w.sight(p)
 	var blocked [N * N]bool
 	for _, cell := range p.Avoid {
-		if !w.sees(p, atIndex(cell)) {
+		if !sight.sees(atIndex(cell)) {
 			blocked[cell] = true
 		}
 	}
@@ -167,7 +168,7 @@ func (w *World) detour(p *Player, goal func(Point) bool) ([]Point, bool) {
 			continue
 		}
 		for _, b := range w.Players[i].Buildings {
-			if !w.sees(p, b.Point) {
+			if !sight.sees(b.Point) {
 				continue
 			}
 			for y := range catalog[b.Kind].Size {

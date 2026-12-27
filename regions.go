@@ -212,26 +212,6 @@ func (w *World) claimAllowed(p *Player, s *Site) error {
 	}
 	return nil
 }
-func (w *World) sees(p *Player, at Point) bool {
-	if p.visible(at) {
-		return true
-	}
-	if p.ScanUntil > w.War && p.Scan.area() == at.area() && withinRadius(p.Scan, at, 10) {
-		return true
-	}
-	for _, s := range w.Sites {
-		if s.Area != at.area() {
-			continue
-		}
-		if s.Inspected[p.ID] && s.ruinFeature() == "sensor" && withinRadius(s.Point, at, 6) {
-			return true
-		}
-		if s.Owner == p.ID && s.Facility == "array" && withinRadius(s.Point, at, 13) {
-			return true
-		}
-	}
-	return false
-}
 
 type IslandView struct {
 	ID, Level, OpenedAt, Owned       int

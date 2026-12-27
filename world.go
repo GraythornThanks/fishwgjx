@@ -263,17 +263,6 @@ func withinRadius(a, b Point, r int) bool {
 	dx, dy := a.X-b.X, a.Y-b.Y
 	return dx*dx+dy*dy <= r*r
 }
-func (p *Player) visible(pt Point) bool {
-	if withinRadius(p.Home, pt, 13) || p.Mech.area() == pt.area() && withinRadius(p.Mech, pt, 7) {
-		return true
-	}
-	for _, b := range p.Buildings {
-		if b.Point.area() == pt.area() && (b.Kind == "outpost" && dist(pt, b.Point) <= 6 || b.Kind == "radar" && dist(pt, b.Point) <= 10) {
-			return true
-		}
-	}
-	return false
-}
 func (p *Player) zone(at Point) int {
 	if dist(at, p.Home) <= 10 {
 		return 0

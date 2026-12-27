@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -126,20 +127,81 @@ func (v state) check(id int) error {
 	return nil
 }
 
+// Each visit reconstructs the private ledger from its own WebSocket chain.
+// HTTP replies are independent and cannot fill in a missing socket message.
+type stream struct {
+	state
+	rev  int64
+	boot string
+}
+
+func (s *stream) apply(id int, data []byte, m *stats) error {
+	var head struct {
+		Base, Rev int64
+		Boot      string
+		Set       json.RawMessage
+		Fog       []json.RawMessage
+	}
+	if err := json.Unmarshal(data, &head); err != nil {
+		return err
+	}
+	if head.Rev <= 0 || head.Boot == "" {
+		return fmt.Errorf("missing world or revision on seat %d", id+1)
+	}
+	if head.Base == 0 {
+		s.state = state{}
+		s.Me.ID = -1
+		m.full.Add(1)
+	} else {
+		if head.Boot != s.boot || head.Base != s.rev || head.Rev <= s.rev {
+			return fmt.Errorf("broken stream on seat %d at revision %d", id+1, head.Rev)
+		}
+		m.delta.Add(1)
+		if len(head.Fog) > 0 {
+			m.fog.Add(1)
+		}
+	}
+	// With a delta, Me holds just the changed player fields and Set the
+	// changed parts of the public view. Omitted fields retain their values.
+	if err := json.Unmarshal(data, &s.state); err != nil {
+		return err
+	}
+	if head.Set != nil {
+		if err := json.Unmarshal(head.Set, &s.state); err != nil {
+			return err
+		}
+	}
+	s.boot, s.rev = head.Boot, head.Rev
+	return s.check(id)
+}
+
+type counter struct {
+	net.Conn
+	total *atomic.Int64
+}
+
+func (c counter) Read(b []byte) (int, error) {
+	n, err := c.Conn.Read(b)
+	c.total.Add(int64(n))
+	return n, err
+}
+
 type stats struct {
 	frames, traffic, broken       atomic.Int64
+	full, delta, fog, wire        atomic.Int64
 	delays                        []time.Duration
 	replays, connections, peakRSS int
 }
 type seat struct {
-	id     int
-	host   *host
-	client *http.Client
-	ws     *websocket.Conn
-	closed *atomic.Bool
-	last   state
-	stats  *stats
-	visits int
+	id         int
+	host       *host
+	client     *http.Client
+	ws         *websocket.Conn
+	closed     *atomic.Bool
+	readerDone chan struct{}
+	last       state
+	stats      *stats
+	visits     int
 }
 
 func newSeat(id int, h *host, m *stats) *seat {
@@ -223,6 +285,7 @@ func (p *seat) offline() {
 	p.closed.Store(true)
 	p.ws.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""), time.Now().Add(time.Second))
 	p.ws.Close()
+	<-p.readerDone
 	p.ws = nil
 }
 func (p *seat) online() error {
@@ -231,7 +294,14 @@ func (p *seat) online() error {
 	}
 	base, _ := url.Parse(p.host.url)
 	d := websocket.Dialer{HandshakeTimeout: 6 * time.Second, Jar: p.client.Jar, EnableCompression: true}
-	c, _, err := d.Dial("ws://"+base.Host+"/api/ws", http.Header{"Origin": []string{p.host.url}})
+	d.NetDialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		conn, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+		if err != nil {
+			return nil, err
+		}
+		return counter{conn, &p.stats.wire}, nil
+	}
+	c, _, err := d.Dial("ws://"+base.Host+"/api/ws?changes=1", http.Header{"Origin": []string{p.host.url}})
 	if err != nil {
 		return err
 	}
@@ -241,7 +311,10 @@ func (p *seat) online() error {
 	p.visits++
 	p.stats.connections++
 	m := p.stats
+	p.readerDone = make(chan struct{})
 	go func() {
+		defer close(p.readerDone)
+		var view stream
 		for {
 			c.SetReadDeadline(time.Now().Add(30 * time.Second))
 			_, data, err := c.ReadMessage()
@@ -249,6 +322,11 @@ func (p *seat) online() error {
 				if !closed.Load() {
 					m.broken.Add(1)
 				}
+				return
+			}
+			if err := view.apply(p.id, data, m); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				m.broken.Add(1)
 				return
 			}
 			m.frames.Add(1)

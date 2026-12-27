@@ -45,7 +45,7 @@ func (m *stats) print(tag string, players [4]*seat, h *host) {
 	v := players[0].last
 	currentRSS := h.rss()
 	m.peakRSS = max(currentRSS, m.peakRSS)
-	fmt.Printf("%s %s elapsed=%.5fd level=%d power=%v gross=%v waste=%v metal=%v wins=%v visits=%v frames=%d rawMiB=%.1f disconnects=%d commands=%d retries=%d p95=%s max=%s rssKiB=%d peakKiB=%d\n", time.Now().UTC().Format(time.RFC3339), tag, float64(v.Time)/day, v.Level, points, ore, excess, stock, wins, visits, m.frames.Load(), float64(m.traffic.Load())/(1<<20), m.broken.Load(), len(m.delays), m.replays, m.percentile(95), m.percentile(100), currentRSS, m.peakRSS)
+	fmt.Printf("%s %s elapsed=%.5fd level=%d power=%v gross=%v waste=%v metal=%v wins=%v visits=%v frames=%d rawMiB=%.1f disconnects=%d commands=%d retries=%d p95=%s max=%s rssKiB=%d peakKiB=%d full=%d delta=%d fog=%d wsKiB=%.1f\n", time.Now().UTC().Format(time.RFC3339), tag, float64(v.Time)/day, v.Level, points, ore, excess, stock, wins, visits, m.frames.Load(), float64(m.traffic.Load())/(1<<20), m.broken.Load(), len(m.delays), m.replays, m.percentile(95), m.percentile(100), currentRSS, m.peakRSS, m.full.Load(), m.delta.Load(), m.fog.Load(), float64(m.wire.Load())/1024)
 }
 
 func setup(p *seat) error {
@@ -208,7 +208,7 @@ func run(ctx context.Context, binary string, days float64, speed, reboot int) er
 	if err = check.Run(); err != nil {
 		return fmt.Errorf("final integrity check: %w", err)
 	}
-	if m.frames.Load() == 0 || m.broken.Load() != 0 || m.peakRSS >= 150*1024 || m.percentile(95) >= 250*time.Millisecond {
+	if m.frames.Load() == 0 || m.full.Load()+m.delta.Load() != m.frames.Load() || m.wire.Load() <= 0 || m.broken.Load() != 0 || m.peakRSS >= 150*1024 || m.percentile(95) >= 250*time.Millisecond {
 		return fmt.Errorf("soak thresholds failed")
 	}
 	fmt.Printf("PASS saved snapshot, clean sockets and ledger invariants · runtime=%s\n", time.Since(started).Round(time.Millisecond))

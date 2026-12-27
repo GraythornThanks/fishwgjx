@@ -1,5 +1,6 @@
 import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import type { MapData, State } from './game'
+import { readFrame } from './stream'
 
 type Command = Record<string, unknown>
 interface Acknowledgement {
@@ -118,12 +119,22 @@ export function useConnection(flash: (msg: string) => void) {
     if (disposed || !v.value || document.hidden) return
     clearTimeout(reconnect)
     const socket = new WebSocket(
-      (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/ws',
+      (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/ws?changes=1',
     )
     ws = socket
+    let base: State | undefined
     socket.onmessage = (event) => {
       if (ws !== socket) return
-      apply(JSON.parse(event.data))
+      try {
+        base = readFrame(base, event.data)
+      } catch {
+        // Discard this chain immediately. A new socket always starts in full.
+        ws = undefined
+        socket.close()
+        retry()
+        return
+      }
+      apply(base)
       if (ws !== socket) return
       attempts = 0
       live.value = true

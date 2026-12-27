@@ -97,6 +97,7 @@ type View struct {
 func (s *server) view(id int) View {
 	w := s.w
 	p := &w.Players[id]
+	sight := w.sight(p)
 	v := View{Operation: w.operationView(), Garrison: w.garrison(p), GuardLimit: w.guardLimit(p), Islands: w.charts(p), Area: p.Mech.area(), Frontier: w.Fronts[id], Boot: s.boot, Paused: s.failed, BackupWarning: s.backupWarning, Me: p, Rev: s.rev, Time: w.Time, War: w.War, Level: w.Level, Speed: s.speed, Rate: w.rate(p), Gap: w.gap(p), Land: w.lands(p), Population: p.population(), Capacity: p.capacity(), Beacon: w.Beacon, Buff: w.TeamBuff, Ally: w.ally(id), AlliedUntil: w.AlliedUntil}
 	if p.March != nil && p.March.Support != nil {
 		me, m := *p, *p.March
@@ -143,11 +144,11 @@ func (s *server) view(id int) View {
 			peer.Home = &o.Home
 		}
 		if i != id {
-			if w.sees(p, o.Mech) {
+			if sight.sees(o.Mech) {
 				peer.Mech = &o.Mech
 			}
 			for _, b := range o.Buildings {
-				if w.sees(p, b.Point) {
+				if sight.sees(b.Point) {
 					peer.Buildings = append(peer.Buildings, b)
 				}
 			}
@@ -240,6 +241,8 @@ func (s *server) socket(rw http.ResponseWriter, r *http.Request) {
 	defer ticker.Stop()
 	var last int64
 	var sent time.Time
+	incremental := r.URL.Query().Get("changes") == "1"
+	var stream streamBase
 	for {
 		select {
 		case <-done:
@@ -252,9 +255,13 @@ func (s *server) socket(rw http.ResponseWriter, r *http.Request) {
 			s.mu.Lock()
 			animate := s.w.Fronts[id].Siege != nil
 			for i := range s.w.Players {
-				m := s.w.Players[i].March
-				if len(s.w.Players[i].Route) > 0 || m != nil && (i == id || m.Enemy == id) && m.Arrive-s.w.War <= s.speed*2 {
+				p := &s.w.Players[i]
+				m := p.March
+				moving := len(p.Route) > 0 && (i == id || s.w.sees(&s.w.Players[id], p.Mech))
+				fighting := m != nil && (i == id || m.Enemy == id || m.Support != nil && m.Support.Owner == id) && m.Arrive-s.w.War <= s.speed*2
+				if moving || fighting {
 					animate = true
+					break
 				}
 			}
 			if s.rev == last || (!animate && time.Since(sent) < 750*time.Millisecond) {
@@ -263,7 +270,11 @@ func (s *server) socket(rw http.ResponseWriter, r *http.Request) {
 			}
 			data, err := json.Marshal(s.view(id))
 			last = s.rev
+			boot := s.boot
 			s.mu.Unlock()
+			if err == nil && incremental {
+				data, err = stream.encode(boot, last, data)
+			}
 			if err != nil {
 				return
 			}

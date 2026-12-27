@@ -21,9 +21,13 @@ func (w *World) knownGrid(observer *Player) (g lanes) {
 			}
 		}
 	}
+	var sight coverage
+	if observer != nil {
+		sight = w.sight(observer)
+	}
 	for id := range w.Players {
 		for _, b := range w.Players[id].Buildings {
-			if observer != nil && observer.ID != id && !w.sees(observer, b.Point) {
+			if observer != nil && observer.ID != id && !sight.sees(b.Point) {
 				continue
 			}
 			var mask uint8
