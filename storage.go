@@ -232,6 +232,10 @@ func decodeWorld(data []byte) (*World, int, error) {
 		}
 		w.Version = 12
 	}
+	if w.Version == 12 {
+		// Existing sorties keep their original departure and direction.
+		w.Version = 13
+	}
 	if w.Version != saveVersion {
 		return nil, original, fmt.Errorf("无法识别存档版本 %d，原文件未改动", original)
 	}
@@ -359,6 +363,9 @@ func (w *World) validate() error {
 				valid = valid && m.Enemy == -1
 			} else {
 				valid = valid && w.site(m.Target) != nil && (m.Kind == "camp" || m.Kind == "relay") && w.site(m.Target).Kind == m.Kind && w.site(m.Target).Owner == m.Enemy
+			}
+			if m.Flank {
+				valid = valid && m.Enemy >= 0 && !m.Pilot && flankRange(m.Route[0], m.TargetAt) && m.Arrive-m.Start >= 600
 			}
 			if !valid {
 				return fmt.Errorf("席位 %d 出征记录异常", i+1)

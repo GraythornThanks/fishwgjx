@@ -72,6 +72,7 @@ export interface Combat {
   Round: number
 }
 export interface BattleRecord {
+  Flank?: boolean
   Pilot: boolean
   PilotDown: boolean
   Time: number
@@ -113,6 +114,7 @@ export interface AidAlert {
   Plan: Support | null
 }
 export interface March {
+  Flank?: boolean
   Operation?: number
   Threat?: number
   Infested?: boolean
@@ -270,6 +272,7 @@ export interface Siege {
   Fight: Combat | null
 }
 export interface State {
+  Leader: number
   Operation: {
     Number: number
     Ends: number

@@ -20,6 +20,8 @@ func TestBrowserFixture(t *testing.T) {
 		w.Keys[id] = randomCode(5)
 	}
 	switch os.Getenv("WGJX_FIXTURE_KIND") {
+	case "flank":
+		extendFront(t, w)
 	case "honor":
 		outposts(t, w)
 		p := &w.Players[0]

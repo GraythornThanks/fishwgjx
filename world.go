@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	saveVersion = 12
+	saveVersion = 13
 	N           = 128
 	Hour        = 3600
 	Day         = 24 * Hour
@@ -103,6 +103,7 @@ func (s Squad) count() int {
 }
 
 type March struct {
+	Flank                     bool `json:",omitempty"`
 	Operation                 int  `json:"Operation,omitempty"`
 	Threat                    int  `json:"Threat,omitempty"`
 	Infested                  bool `json:"Infested,omitempty"`

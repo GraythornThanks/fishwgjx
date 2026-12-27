@@ -201,7 +201,7 @@ func (w *World) returnAid(m *March) {
 // across unseen territory, or an ally's private route from its barracks.
 func (w *World) warning(p *Player, m *March) *March {
 	war := w.War
-	alert := &March{Kind: m.Kind, Enemy: m.Enemy, Target: m.Target, TargetAt: m.TargetAt, Start: m.Start, Arrive: m.Arrive, End: m.End}
+	alert := &March{Flank: m.Flank, Kind: m.Kind, Enemy: m.Enemy, Target: m.Target, TargetAt: m.TargetAt, Start: m.Start, Arrive: m.Arrive, End: m.End}
 	if m.Support != nil {
 		a := *m.Support
 		a.Route = nil

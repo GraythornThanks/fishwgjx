@@ -1153,6 +1153,13 @@ scaleWindow()
               <Icon name="roster" />周榜、赛季与成就<em>›</em>
             </button>
             <Honor :v="v" @inspect="visit" />
+            <div v-if="v.Leader >= 0" class="box">
+              {{ v.Leader === me.ID ? '我方领地领先' : v.Peers[v.Leader].Name + '领地领先' }}<br />
+              <small
+                >控制至少 4 处并领先第二名至少 2
+                处时，对手可用机甲引导部队从侧翼出发。行动点和预警不变。</small
+              >
+            </div>
             <p>点击其他阵营可循信号侦察，机甲不会主动开战。</p>
             <button
               class="row"

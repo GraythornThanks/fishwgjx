@@ -3,6 +3,7 @@ package main
 import "errors"
 
 type BattleRecord struct {
+	Flank                                                      bool `json:",omitempty"`
 	Pilot, PilotDown                                           bool
 	Time, Enemy                                                int
 	Defense, Won, Assisted                                     bool
@@ -147,6 +148,7 @@ func (w *World) recordBattle(p *Player, m *March, c *Combat, won bool, loot int)
 		r := &report[i]
 		r.Time = w.Time
 		r.At = m.TargetAt
+		r.Flank = m.Flank
 		r.Enemy = m.Enemy
 		r.Kind = m.Kind
 		r.Won = won

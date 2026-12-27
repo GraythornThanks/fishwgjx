@@ -9,6 +9,7 @@ import (
 )
 
 type Action struct {
+	Flank                                  bool   `json:",omitempty"`
 	Omit                                   string `json:"Omit,omitempty"`
 	LayoutRev                              int    `json:"LayoutRev,omitempty"`
 	ExpectedCost                           int    `json:"ExpectedCost,omitempty"`

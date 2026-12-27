@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { type State, type Site, type March, duration, sum, dist } from './game'
+import { type State, type Site, type March, type Point, duration, sum, dist } from './game'
 import { usePreview, type Plan } from './preview'
 import { abilities, doctrine, tactics, roles } from './units'
 import Icon from './Icon.vue'
@@ -24,6 +24,22 @@ const changed = computed(
 )
 const tactic = ref(0)
 const pilot = ref(false)
+// Freeze the selected tile. A movement in another tab must never silently
+// change the departure point or switch to a normal attack.
+const flank = ref<Point>()
+const canFlank = computed(() => enemy.value >= 0 && props.v.Leader === enemy.value && !changed.value)
+const flankReason = computed(() => {
+  if (!canFlank.value) return '对手已不再明显领先'
+  if (me.value.PilotRepair > props.v.Time) return '机甲正在维修'
+  if (me.value.Route?.length || (flank.value && dist(me.value.Mech, flank.value)))
+    return '机甲已移动，请重新选点'
+  const dest = props.site || props.v.Peers[enemy.value].Buildings?.find((b) => b.ID === props.base)
+  if (!dest) return '前哨已离开视野'
+  const n = dist(dest, me.value.Mech)
+  if (n < 4 || n > 12 || (props.site && props.v.Area !== (props.site.Area || 0)))
+    return '机甲需停在同区距目标 4 至 12 格处'
+  return ''
+})
 const pilotReason = computed(() => {
   if (!props.site || props.site.Owner >= 0) return '仅限野外守军'
   if (me.value.PilotRepair > props.v.Time) return '机甲正在维修'
@@ -63,6 +79,8 @@ const order = computed(() => {
     Kind: 'dispatch',
     Operation: operation,
     Pilot: pilot.value,
+    Flank: !!flank.value,
+    At: flank.value,
     Seat: me.value.ID + 1,
     ID: target,
     Enemy: enemy.value,
@@ -77,6 +95,8 @@ const condition = computed(() =>
   [
     me.value.Troops.join('/'),
     pilotReason.value,
+    props.v.Leader,
+    flank.value ? flankReason.value : '',
     me.value.Seq,
     me.value.AP,
     me.value.Special,
@@ -109,6 +129,7 @@ async function dispatch() {
     return
   }
   if (changed.value && props.site) {
+    flank.value = undefined
     enemy.value = props.site.Owner
     infested.value = !!props.site.Infested
     refresh()
@@ -142,7 +163,8 @@ async function dispatch() {
       }}</span>
       <template v-else-if="march">
         <div>
-          <b>{{ march.Route.length - 1 }} 格</b> · 行军 {{ rest(march.Arrive - march.Start) }} · 交火
+          <b v-if="march.Flank">侧翼 · </b><b>{{ march.Route.length - 1 }} 格</b> · 行军
+          {{ rest(march.Arrive - march.Start) }} · 交火
           {{ rest(march.End - march.Arrive) }}
         </div>
         <small
@@ -170,6 +192,21 @@ async function dispatch() {
       }}</span>
       <span v-else>正在规划行军路线…</span>
     </div>
+    <button
+      class="row"
+      v-if="canFlank || flank"
+      :aria-pressed="!!flank"
+      :disabled="!flank && !!flankReason"
+      @click="flank = flank ? undefined : { ...me.Mech }"
+    >
+      <Icon name="mech" :size="30" />
+      <span
+        >机甲引导侧击<small>{{
+          flankReason || '从机甲所在的 ' + me.Mech.X + ', ' + me.Mech.Y + ' 出发，预警至少 10 个世界分钟'
+        }}</small></span
+      >
+      <em>{{ flank ? '取消侧击' : flankReason ? '未就绪' : '试算侧击' }}</em>
+    </button>
     <div class="segments">
       <button v-for="(name, i) in tactics" :key="i" :class="{ on: tactic === i }" @click="tactic = i">
         {{ name }}

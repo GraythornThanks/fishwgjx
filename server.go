@@ -70,6 +70,7 @@ type Peer struct {
 	Incoming                   *March
 }
 type View struct {
+	Leader                                                                                          int
 	Operation                                                                                       OperationView
 	Garrison                                                                                        Squad
 	GuardLimit                                                                                      int
@@ -98,7 +99,7 @@ func (s *server) view(id int) View {
 	w := s.w
 	p := &w.Players[id]
 	sight := w.sight(p)
-	v := View{Operation: w.operationView(), Garrison: w.garrison(p), GuardLimit: w.guardLimit(p), Islands: w.charts(p), Area: p.Mech.area(), Frontier: w.Fronts[id], Boot: s.boot, Paused: s.failed, BackupWarning: s.backupWarning, Me: p, Rev: s.rev, Time: w.Time, War: w.War, Level: w.Level, Speed: s.speed, Rate: w.rate(p), Gap: w.gap(p), Land: w.lands(p), Population: p.population(), Capacity: p.capacity(), Beacon: w.Beacon, Buff: w.TeamBuff, Ally: w.ally(id), AlliedUntil: w.AlliedUntil}
+	v := View{Leader: w.territorialLeader(), Operation: w.operationView(), Garrison: w.garrison(p), GuardLimit: w.guardLimit(p), Islands: w.charts(p), Area: p.Mech.area(), Frontier: w.Fronts[id], Boot: s.boot, Paused: s.failed, BackupWarning: s.backupWarning, Me: p, Rev: s.rev, Time: w.Time, War: w.War, Level: w.Level, Speed: s.speed, Rate: w.rate(p), Gap: w.gap(p), Land: w.lands(p), Population: p.population(), Capacity: p.capacity(), Beacon: w.Beacon, Buff: w.TeamBuff, Ally: w.ally(id), AlliedUntil: w.AlliedUntil}
 	if p.March != nil && p.March.Support != nil {
 		me, m := *p, *p.March
 		m.Support = nil

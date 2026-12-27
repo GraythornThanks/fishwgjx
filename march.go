@@ -318,7 +318,11 @@ func (w *World) marchPlan(p *Player, a Action, preview bool) (*March, error) {
 			return nil, errors.New("对该玩家的进攻仍在冷却")
 		}
 	}
-	if err := w.marchPath(p, m); err != nil {
+	if a.Flank {
+		if err := w.flankPlan(p, a.At, m); err != nil {
+			return nil, err
+		}
+	} else if err := w.marchPath(p, m); err != nil {
 		return nil, err
 	}
 	if m.Operation != 0 && m.End > m.Operation*Week {

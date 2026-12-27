@@ -123,6 +123,7 @@ const title = (m: March) =>
       </button>
     </div>
     <small>{{ doctrine[setting(m, defending)] }}离线后按当前战术继续交战。</small>
+    <p v-if="m.Flank"><em>机甲引导侧击</em> · 机甲仅标记部署点，不参加交火</p>
     <p v-if="m.Pilot"><em>机甲协同参战</em> · 战败或被击毁时自动返航</p>
     <p v-if="m.Support">
       <em>{{ v.Peers[m.Support.Owner].Name }}派出 {{ sum(m.Support.Force) }} 台援军</em> ·
@@ -200,6 +201,7 @@ const title = (m: March) =>
         参战 {{ sum(r.Troops) }} 台 · 交火 {{ r.Rounds.length - 1 }} 轮
         <em v-if="r.Loot">· +{{ r.Loot }} 金属</em><br />{{ units(r.Troops) }}
       </p>
+      <p v-if="r.Flank">机甲引导侧击 · 侧翼部署</p>
       <p v-if="r.Pilot">机甲协同参战 · {{ r.PilotDown ? '已返航维修' : '原地待命' }}</p>
       <p v-if="sum(r.Damaged)">送修 · {{ units(r.Damaged) }}</p>
       <p>
