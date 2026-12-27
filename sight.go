@@ -63,6 +63,7 @@ func (w *World) sees(p *Player, at Point) bool { return w.sight(p).sees(at) }
 func (m *March) scoutingReport(sight coverage) *March {
 	report := *m
 	report.Support = nil
+	report.LaunchOrder = 0
 	report.Resist = 0
 	report.Batteries, report.Hits = nil, nil
 	var fired [2]bool

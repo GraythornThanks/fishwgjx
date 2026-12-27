@@ -320,6 +320,20 @@ export interface State {
   Peers: Peer[]
   Sites: Site[]
 }
+export function incomingAttacks(v: State) {
+  return v.Peers.flatMap((peer) =>
+    peer.Incoming
+      ? [
+          {
+            m: peer.Incoming,
+            seat: peer.ID,
+            defending: true,
+            fight: v.Fights[peer.ID],
+          },
+        ]
+      : [],
+  ).sort((a, b) => a.m.Arrive - b.m.Arrive)
+}
 export interface CameraState {
   center: Point
   zoom: number

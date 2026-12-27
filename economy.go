@@ -302,13 +302,8 @@ func (w *World) advance(nowMS int64, speed int, running bool) {
 		if moving && w.War%mechStep == 0 {
 			w.walk()
 		}
-		for i := range w.Players {
-			p := &w.Players[i]
-			if running && p.March != nil {
-				w.fightStep(p)
-			}
-		}
 		if running {
+			w.advanceBattles()
 			for i := range w.Fronts {
 				if w.Fronts[i].Siege != nil {
 					w.siegeStep(&w.Players[i])

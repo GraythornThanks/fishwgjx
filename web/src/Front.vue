@@ -1,21 +1,35 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { type State, type Point, type March, type Round, clock, duration, sum } from './game'
+import { computed, ref } from 'vue'
+import {
+  type State,
+  type Point,
+  type March,
+  type Round,
+  clock,
+  duration,
+  sum,
+  incomingAttacks,
+  colors,
+} from './game'
 import Encounter from './Encounter.vue'
 import { roles, tactics, doctrine } from './units'
 const props = defineProps<{ v: State; send: (cmd: Record<string, unknown>) => Promise<boolean> }>()
 const emit = defineEmits<{ formation: []; locate: [pt: Point] }>()
 const me = computed(() => props.v.Me)
+const threats = computed(() => incomingAttacks(props.v))
+const selected = ref<{ seat: number; start: number }>()
+const watching = computed(
+  () =>
+    threats.value.find((x) => x.seat === selected.value?.seat && x.m.Start === selected.value.start) ??
+    threats.value[0],
+)
 const active = computed(() => {
   const siege = props.v.Frontier.Siege
+  const own = me.value.March
   return [
     ...(siege ? [{ m: siege.March, seat: -1, defending: true, fight: siege.Fight }] : []),
-    ...props.v.Peers.flatMap((peer) => {
-      const m = peer.ID === me.value.ID ? me.value.March : peer.Incoming
-      return m
-        ? [{ m, seat: peer.ID, defending: peer.ID !== me.value.ID, fight: props.v.Fights[peer.ID] }]
-        : []
-    }),
+    ...(watching.value ? [watching.value] : []),
+    ...(own ? [{ m: own, seat: me.value.ID, defending: false, fight: props.v.Fights[me.value.ID] }] : []),
   ]
 })
 const rest = (seconds: number) => duration(seconds / props.v.Speed)
@@ -86,6 +100,38 @@ const title = (m: March) =>
     </template>
     <p v-else>{{ a.Reason }}</p>
   </section>
+  <section v-if="threats.length > 1" class="multiFront">
+    <div class="line">
+      <b class="danger">{{ threats.length }} 路来袭</b><small>各阵地共用驻防战术</small>
+    </div>
+    <div class="segments" role="group" aria-label="切换受袭阵地">
+      <button
+        v-for="x in threats"
+        :key="x.seat"
+        :aria-pressed="watching?.seat === x.seat"
+        :class="{ on: watching?.seat === x.seat }"
+        @click="selected = { seat: x.seat, start: x.m.Start }"
+      >
+        <span :style="{ color: colors[x.seat] }">{{ v.Peers[x.seat].Name }}</span>
+        <small>{{
+          x.fight
+            ? '驻军 ' + x.fight.Units.filter((u) => u.Owner === me.ID).length + ' 台'
+            : rest(x.m.Arrive - v.War) + ' 接敌'
+        }}</small>
+      </button>
+    </div>
+    <div class="segments" aria-label="统一驻防战术" role="group">
+      <button
+        v-for="(t, i) in tactics"
+        :key="t"
+        :class="{ on: me.DefenseOrder === i }"
+        @click="send({ Kind: 'tactic', Lane: 1, Tactic: i })"
+      >
+        {{ t }}
+      </button>
+    </div>
+    <small>{{ sum(me.Troops) }} 台在营 · 同时接敌会根据来袭规模分兵</small>
+  </section>
   <section v-for="{ m, seat, defending, fight } in active" :key="seat" :class="{ engaged: !!fight }">
     <button class="row" @click="emit('locate', m.TargetAt)">
       <span :class="{ danger: defending }"
@@ -111,18 +157,21 @@ const title = (m: March) =>
       {{ m.Breaches }} 格 · 已遭拦截 {{ m.Hits?.length || 0 }} 次<br />{{ units(m.Force) }}
     </p>
     <p v-else>尚未进入侦察视野，来袭兵力未知。驻防部队将在接敌时自动出动。</p>
-    <h3>{{ defending ? '驻防战术' : '出征战术' }}</h3>
-    <div class="segments" :aria-label="defending ? '驻防战术' : '出征战术'" role="group">
-      <button
-        v-for="(t, i) in tactics"
-        :key="t"
-        :class="{ on: setting(m, defending) === i }"
-        @click="send({ Kind: 'tactic', ID: m.Target, Lane: Number(defending), Tactic: i })"
-      >
-        {{ t }}
-      </button>
-    </div>
-    <small>{{ doctrine[setting(m, defending)] }}离线后按当前战术继续交战。</small>
+    <template v-if="!defending || threats.length < 2">
+      <h3>{{ defending ? '驻防战术' : '出征战术' }}</h3>
+      <div class="segments" :aria-label="defending ? '驻防战术' : '出征战术'" role="group">
+        <button
+          v-for="(t, i) in tactics"
+          :key="t"
+          :class="{ on: setting(m, defending) === i }"
+          @click="send({ Kind: 'tactic', ID: m.Target, Lane: Number(defending), Tactic: i })"
+        >
+          {{ t }}
+        </button>
+      </div>
+      <small>{{ doctrine[setting(m, defending)] }}离线后按当前战术继续交战。</small>
+    </template>
+    <small v-else>{{ doctrine[me.DefenseOrder] }}只会失去首个被突破的阵地，其余进攻自动撤回。</small>
     <p v-if="m.Flank"><em>机甲引导侧击</em> · 机甲仅标记部署点，不参加交火</p>
     <p v-if="m.Pilot"><em>机甲协同参战</em> · 战败或被击毁时自动返航</p>
     <p v-if="m.Support">
@@ -222,6 +271,34 @@ const title = (m: March) =>
   </details>
 </template>
 <style scoped>
+.multiFront {
+  border-bottom: 1px solid var(--edge);
+  padding: 4px 0 8px;
+}
+.multiFront .line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.multiFront .segments {
+  margin: 6px 0;
+}
+.multiFront [aria-pressed] {
+  flex-direction: column;
+  min-width: 0;
+  padding: 3px;
+  gap: 2px;
+}
+.multiFront [aria-pressed] span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.multiFront small {
+  font-size: 12px;
+}
+
 .aid {
   border: 1px solid #4a8c84;
   background: #112e35;

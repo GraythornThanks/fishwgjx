@@ -368,6 +368,14 @@ func (w *World) deploy(p *Player, a Action) error {
 		return err
 	}
 	if m.Enemy >= 0 {
+		// Preserve acceptance order between the (at most three) sorties
+		// launched against this defender in this exact world second.
+		for i := range w.Players {
+			other := w.Players[i].March
+			if other != nil && other.Enemy == m.Enemy && other.Start == m.Start {
+				m.LaunchOrder = max(m.LaunchOrder, other.LaunchOrder+1)
+			}
+		}
 		p.Cooldown[m.Enemy] = w.War + 6*Hour
 		if a.WaiveUntil > 0 {
 			p.log(w.Time, "主动进攻%s，已解除自身保护", w.Players[m.Enemy].Name)

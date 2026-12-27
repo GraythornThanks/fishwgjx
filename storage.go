@@ -236,6 +236,11 @@ func decodeWorld(data []byte) (*World, int, error) {
 		// Existing sorties keep their original departure and direction.
 		w.Version = 13
 	}
+	if w.Version == 13 {
+		// Orders accepted before launch order was recorded use their original
+		// start time and target to break simultaneous combat ties.
+		w.Version = 14
+	}
 	if w.Version != saveVersion {
 		return nil, original, fmt.Errorf("无法识别存档版本 %d，原文件未改动", original)
 	}

@@ -29,7 +29,7 @@ func (w *World) migrateMarch() {
 }
 
 func validApproach(m *March, war, limit int) bool {
-	if !between(m.Enemy, -1, 3) || !m.TargetAt.valid() || !between(m.Tactic, 0, 2) || !between(m.Force.count(), 1, limit) ||
+	if !between(m.LaunchOrder, 0, 2) || !between(m.Enemy, -1, 3) || !m.TargetAt.valid() || !between(m.Tactic, 0, 2) || !between(m.Force.count(), 1, limit) ||
 		!between(len(m.Route), 1, N*N) || len(m.Route) != len(m.Times) || m.Start < 0 || m.Start > war || m.Start > m.Arrive || m.Arrive >= m.End || m.End <= war || len(m.Batteries) > 2 ||
 		m.Enemy < 0 && len(m.Batteries) > 0 || len(m.Hits) > 6 {
 		return false

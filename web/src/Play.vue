@@ -35,6 +35,7 @@ import {
   point,
   occupied,
   emptyMine,
+  incomingAttacks,
   siteArt,
   hint,
   phase,
@@ -89,7 +90,21 @@ const mission = computed(
     )[me.value.Mission] || '移动',
 )
 const siege = computed(() => props.v.Frontier.Siege)
-const incoming = computed(() => props.v.Peers.find((a) => a.Incoming))
+const attacks = computed(() => incomingAttacks(props.v))
+const incoming = computed(() => attacks.value[0])
+const warning = computed(() => {
+  const first = incoming.value
+  if (!first) return ''
+  const name =
+    attacks.value.length > 1 ? attacks.value.length + ' 路来袭' : props.v.Peers[first.seat].Name + ' 来袭'
+  return (
+    name +
+    ' · ' +
+    (first.m.Arrive > props.v.War
+      ? rest(first.m.Arrive - props.v.War) + ' 后接敌'
+      : '交战中 ' + rest(first.m.End - props.v.War))
+  )
+})
 const assistance = computed(() => props.v.Alerts?.find((a) => a.Ready) || props.v.Alerts?.[0])
 const aidText = computed(() => {
   const a = assistance.value
@@ -565,7 +580,7 @@ scaleWindow()
             赤蚀来袭 · {{ rest(siege.March.End - v.War) }}
           </button>
           <button v-if="incoming" class="danger" @click="show('front')">
-            {{ incoming.Name }} 来袭 · {{ rest(incoming.Incoming!.End - v.War) }}
+            {{ warning }}
           </button>
           <button v-if="assistance" @click="show('front')">{{ aidText }}</button>
           <button
@@ -659,7 +674,7 @@ scaleWindow()
           siege
             ? '赤蚀来袭 · ' + rest(siege.March.End - v.War)
             : incoming
-              ? '⚠ ' + incoming.Name + ' 正在进攻'
+              ? '⚠ ' + warning
               : assistance
                 ? aidText
                 : unread

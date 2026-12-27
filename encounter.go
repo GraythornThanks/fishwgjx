@@ -39,36 +39,6 @@ func (w *World) nextVolley(m *March, c *Combat) int {
 	return m.End
 }
 
-func (w *World) fightStep(p *Player) {
-	m := p.March
-	if m.Enemy >= 0 && (w.protected(&w.Players[m.Enemy]) || w.ally(p.ID) == m.Enemy) {
-		w.cancelAttack(p)
-		return
-	}
-	if len(m.Batteries) > 0 {
-		w.intercept(p)
-	}
-	if w.War < m.Arrive {
-		return
-	}
-	c := w.Fights[p.ID]
-	if c == nil {
-		var guard Squad
-		if m.Enemy >= 0 {
-			other := &w.Players[m.Enemy]
-			guard = w.callGuards(other)
-		}
-		c = w.prepareCombat(p, m, guard)
-		w.Fights[p.ID] = c
-	}
-	for !c.over() && w.War >= m.Arrive+(c.Round+1)*volleySeconds {
-		c.volley()
-	}
-	if w.War >= m.End {
-		w.resolve(p, c)
-	}
-}
-
 func (w *World) callGuards(p *Player) Squad {
 	guard := w.garrison(p)
 	for i, n := range guard {
