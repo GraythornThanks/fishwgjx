@@ -18,6 +18,7 @@ import {
 } from './game'
 import { art, pen, ink } from './art'
 import { landscape } from './terrain'
+import { drawOverlay, type Overlay } from './layers'
 import { createFog } from './fog'
 import { drawMarch, drawSupport } from './march'
 import type { Preview } from './preview'
@@ -29,6 +30,7 @@ const props = defineProps<{
   focus: Point | null
   scanning: boolean
   covered: boolean
+  overlay?: Overlay
   planned?: March
   camera?: CameraState
   preview?: Preview
@@ -38,6 +40,7 @@ const emit = defineEmits<{
   place: [a: Point, b: Point]
   cancel: []
   chart: []
+  layers: []
   remember: [state: CameraState]
 }>()
 const host = ref<HTMLElement>(),
@@ -134,6 +137,7 @@ watch(
   requestDraw,
   { deep: true },
 )
+watch(() => props.overlay, requestDraw)
 function miniClick(e: MouseEvent) {
   const el = mini.value!,
     r = el.getBoundingClientRect()
@@ -272,6 +276,7 @@ function render() {
       }
     }
   c.drawImage(fog.clouds, 0, 0, side * 16, side * 16)
+  if (props.overlay) drawOverlay(c, props.overlay, left, top, right, bottom)
   for (const island of v.Islands) {
     if (!island.Visited || !show(island.Landing)) continue
     draw('landing', island.Landing, colors[me.ID])
@@ -384,9 +389,6 @@ function render() {
       for (let x = left; x <= right; x++) {
         const a = point(x, y)
         if (!seen.charCodeAt(y * side + x)) continue
-        const within =
-          dist(a, me.Home) <= 10 || me.Buildings.some((b) => b.Kind === 'outpost' && dist(a, b) <= 6)
-        if (!within && d.kind !== 'outpost') p(x * 16, y * 16, 16, 16, '#07212e66')
         p(x * 16, y * 16, 16, 1, '#e2f9f13e')
         p(x * 16, y * 16, 1, 16, '#e2f9f13e')
       }
@@ -443,11 +445,11 @@ function render() {
         ][d.dir]
         brackets(point(pt.X + dx, pt.Y + dy), 1, col)
       }
-      if (['radar', 'tower', 'outpost'].includes(d.kind)) {
+      if (d.kind === 'radar' || d.kind === 'tower' || d.kind === 'outpost') {
         c.strokeStyle = '#bcffdc'
         c.setLineDash([3, 3])
         c.lineWidth = 1
-        const r = d.kind === 'radar' ? 10 : d.kind === 'tower' ? 5 : 6
+        const r = props.map.Ranges[d.kind]
         c.strokeRect((pt.X - r) * 16, (pt.Y - r) * 16, (r * 2 + 1) * 16, (r * 2 + 1) * 16)
       }
     }
@@ -622,6 +624,7 @@ onBeforeUnmount(() => {
     ref="host"
     class="field"
     :data-ready="isReady"
+    :data-layer="overlay?.layer"
     :data-center="center.X.toFixed(2) + ',' + center.Y.toFixed(2)"
     aria-label="战区地图"
     @pointerdown="down"
@@ -656,6 +659,27 @@ onBeforeUnmount(() => {
     <div v-else><span>地图</span>{{ Math.round(center.X) }},{{ Math.round(center.Y) }}</div>
   </div>
   <div class="viewtools">
+    <button
+      v-if="!draft && !scanning"
+      title="地图图层 (L)"
+      aria-label="地图图层"
+      :aria-pressed="!!overlay"
+      @click="emit('layers')"
+    >
+      <svg
+        width="22"
+        height="22"
+        viewBox="0 0 22 22"
+        aria-hidden="true"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linejoin="round"
+      >
+        <path d="M2 7L11 2L20 7L11 12Z" fill="currentColor" fill-opacity=".2" />
+        <path d="M2 11L11 16L20 11M2 15L11 20L20 15" />
+      </svg>
+    </button>
     <button title="返回基地 (H)" aria-label="返回基地" @click="home"><Icon name="home" :size="21" /></button>
     <button title="定位机甲 (空格)" aria-label="定位机甲" @click="locate">
       <Icon name="locate" :size="21" />

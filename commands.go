@@ -266,7 +266,9 @@ func (w *World) edit(p *Player, a Action) (msg string, err error) {
 			return "", e
 		}
 	}
-	if a.Kind != "remove" && (kind == "radar" || kind == "outpost") {
+	if a.Kind != "remove" && kind == "radar" {
+		p.revealRadar(a.At)
+	} else if a.Kind != "remove" && kind == "outpost" {
 		p.reveal(a.At, 11)
 	}
 	p.spend(cost, &p.Totals.Built)

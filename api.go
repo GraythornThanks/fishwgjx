@@ -88,7 +88,10 @@ func (s *server) handle(r *http.Request, req apiRequest) reply {
 	case "/api/records":
 		return answer(200, s.w.records(id))
 	case "/api/map":
-		return answer(200, map[string]any{"Regions": atlas(), "Ground": ground, "Catalog": catalog, "Strength": strength})
+		return answer(200, map[string]any{
+			"Regions": atlas(), "Ground": ground, "Catalog": catalog, "Strength": strength,
+			"Ranges": map[string]int{"home": homeRadius, "outpost": outpostRadius, "radar": radarRadius, "tower": towerRadius},
+		})
 	case "/api/state":
 		return answer(200, s.view(id))
 	case "/api/preview":

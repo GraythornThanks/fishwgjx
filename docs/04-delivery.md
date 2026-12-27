@@ -24,7 +24,7 @@ go test -race -count=1 ./...
 | --- | --- | --- |
 | 初次联机和界面 | demo、sizes、render | 四席并发、入场、极小速览、窗口缩放、满仓、背景停绘与下载量 |
 | 短时间决策 | brief、outlook、chart | 今日安排、速览建矿、托管草案、冲突提示、战区定位和迷雾 |
-| 自由建设 | placement、layout | 触屏连墙、冲突、搬迁、镜头恢复、前哨蓝图复建 |
+| 自由建设 | layers、placement、layout | 领地与射程、侦察隔离、触屏连墙、冲突、搬迁、镜头恢复、前哨蓝图复建 |
 | 发展 | roster、steward、special、queue | 留守与改训、自动任务、专精预约、等待顺序和任务取消 |
 | 探索 | pilot、recon、mech、relics、islands | 协同参战、三站巡察、机甲导航、矿道与科研、岛屿限制 |
 | 领地 | claims、exchange、flank、protection | 易主、换防、侧击、失守后解保确认与冷却 |

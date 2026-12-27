@@ -4,6 +4,7 @@ import Icon from './Icon.vue'
 import Briefing from './Briefing.vue'
 import { agenda, type Suggestion } from './agenda'
 import Field from './Field.vue'
+import { layers, overlay, inspectTile, type Layer } from './layers'
 import Relic from './Relic.vue'
 import Layouts from './Layouts.vue'
 import Operation from './Operation.vue'
@@ -214,6 +215,66 @@ const unavailable = computed(() => {
   return block
 })
 const scanning = ref(false)
+const inspecting = ref(false)
+const layer = ref<Layer>('land')
+const buildAt = ref<Point | null>(null)
+const mapOverlay = computed(() => {
+  const d = draft.value
+  if (!inspecting.value && !d) return
+  const mode = !d ? layer.value : d.kind === 'tower' ? 'fire' : d.kind === 'radar' ? 'sight' : 'land'
+  return overlay(props.v, props.map, mode, d?.id)
+})
+const tileNote = computed(() => {
+  if (!inspecting.value || !mapOverlay.value) return ''
+  const at = marker.value
+  return at
+    ? at.X + ', ' + at.Y + ' · ' + inspectTile(mapOverlay.value, props.map, at)
+    : layers[layer.value].guide
+})
+function toggleLayers() {
+  const open = !inspecting.value
+  close()
+  if (open) {
+    focusMode.value = false
+    props.flash('')
+    inspecting.value = true
+  }
+}
+function buildingAt(at: Point) {
+  for (const peer of props.v.Peers) {
+    const buildings = peer.ID === me.value.ID ? me.value.Buildings : peer.Buildings
+    const b = buildings?.find((b) => occupied(at, b, props.map.Catalog[b.Kind].Size))
+    if (b) return { b, owner: peer.ID }
+  }
+}
+const tileAction = computed(() => {
+  const at = marker.value
+  if (!at) return { name: '建造', run: () => show('build') }
+  if (!mapOverlay.value || mapOverlay.value.cells[at.Y * mapOverlay.value.side + at.X] < 0)
+    return { name: '未探索' }
+  const target = buildingAt(at)
+  if (target) return { name: '查看建筑', run: () => details(target.b, target.owner) }
+  const landmark = props.v.Sites.find((s) => !dist(s, at))
+  if (landmark) return { name: '查看地点', run: () => inspect(landmark) }
+  if (openMine.value && occupied(at, openMine.value, 2))
+    return { name: '建采矿站', run: () => startBuild('mine') }
+  if (
+    props.map.Ground[at.Y][at.X] !== '.' ||
+    !dist(at, me.value.Mech) ||
+    props.v.Peers.some((p) => p.Mech && !dist(at, p.Mech))
+  )
+    return { name: '不可建造' }
+  return {
+    name: '在此建造',
+    run: () => {
+      show('build')
+      buildAt.value = at
+    },
+  }
+})
+function chooseTile() {
+  tileAction.value.run?.()
+}
 function mark() {
   if (tiny.value) return props.flash('放大窗口即可选取扫描位置')
   close()
@@ -333,6 +394,8 @@ const previewNote = computed(() => {
   return '朝' + direction[d.dir] + '  ' + d.at.X + ', ' + d.at.Y
 })
 function close() {
+  inspecting.value = false
+  buildAt.value = null
   picking.value = false
   scanning.value = false
   tab.value = ''
@@ -368,13 +431,13 @@ function show(page: string) {
   })
 }
 function startBuild(kind: string, b?: Building) {
+  const at = b ? point(b.X, b.Y) : kind === 'mine' ? openMine.value : buildAt.value
   close()
-  const at = b ? point(b.X, b.Y) : kind === 'mine' ? openMine.value : null
   if (kind === 'mine' && !at) {
     props.flash('两片矿脉均已开采')
     return
   }
-  if (at && !b) field.value?.focusAt(me.value.Home)
+  if (at && !b) field.value?.focusAt(kind === 'mine' ? me.value.Home : at)
   draft.value = { kind, id: b?.ID || 0, dir: b?.Dir || 0, at: at || null, to: at || null }
 }
 function place(a: Point, b: Point) {
@@ -418,19 +481,14 @@ function inspect(s: Site) {
   marker.value = point(s.X, s.Y)
 }
 function tap(a: Point) {
-  if (scanning.value) {
+  if (scanning.value || inspecting.value) {
     marker.value = a
     return
   }
   close()
   const self = me.value
-  const here = (b: Building) => occupied(a, b, props.map.Catalog[b.Kind].Size)
-  const b = self.Buildings.find(here)
-  if (b) return details(b)
-  for (const peer of props.v.Peers) {
-    const other = peer.Buildings?.find(here)
-    if (other) return details(other, peer.ID)
-  }
+  const targetBuilding = buildingAt(a)
+  if (targetBuilding) return details(targetBuilding.b, targetBuilding.owner)
   if (openMine.value && occupied(a, openMine.value, 2)) return startBuild('mine')
   const target = props.v.Sites.find((s) => !dist(s, a) || (s.X === a.X && s.Y === a.Y + 1))
   if (target) return inspect(target)
@@ -531,12 +589,14 @@ function key(e: KeyboardEvent) {
   }
   if (tab.value || scanning.value) return
   if (key === 'h') field.value?.home()
-  if (key === 'b') show('build')
+  if (key === 'l' && !e.repeat) return toggleLayers()
+  if (key === 'b') return inspecting.value ? chooseTile() : show('build')
   if (key === 'm' && !e.repeat) show('chart')
   if (key === ' ') {
     e.preventDefault()
     field.value?.locate()
   }
+  if (inspecting.value) return
   const i = ['s', 'a', 'd', 'w', 'arrowdown', 'arrowleft', 'arrowright', 'arrowup'].indexOf(key)
   if (i >= 0) {
     e.preventDefault()
@@ -623,6 +683,8 @@ scaleWindow()
           :map="map"
           :covered="fullDrawer && !!tab"
           :draft="draft"
+          :overlay="mapOverlay"
+          @layers="toggleLayers"
           :preview="preview"
           :planned="plannedMarch"
           :camera="camera"
@@ -634,7 +696,7 @@ scaleWindow()
           @place="place"
           @cancel="close"
         />
-        <div class="hud" v-if="!draft && !scanning">
+        <div class="hud" v-if="!draft && !scanning && !inspecting">
           <button class="time" @click="show('info')">
             <Icon :name="phase(v.Time) === 3 ? 'moon' : 'sun'" :size="22" />{{ phases[phase(v.Time)] }}
             <span>第 {{ 1 + Math.floor(v.Time / 86400) }} 天</span><b>世界 Lv.{{ v.Level }}</b>
@@ -687,12 +749,33 @@ scaleWindow()
           {{ previewNote }}
           <span v-if="!preview || preview.OK">{{ cost ? cost + ' 金属' : '免费' }}</span>
         </div>
+        <div
+          class="placementHint layerHint"
+          v-else-if="inspecting"
+          role="status"
+          :style="{ color: layers[layer].key }"
+        >
+          {{ tileNote }}
+        </div>
         <div class="placementHint" v-else-if="scanning">
           {{ marker ? '扫描 (' + marker.X + ', ' + marker.Y + ') · 半径 10 格' : '点击地图选择扫描中心' }}
         </div>
         <div class="hints" v-else><span>点击移动</span><span>拖动地图</span><span>滚轮缩放</span></div>
       </section>
-      <nav :inert="modal" v-if="scanning" class="placement">
+      <nav :inert="modal" v-if="inspecting" class="layerTools" aria-label="地图图层">
+        <button
+          v-for="(item, id) in layers"
+          :key="id"
+          :aria-pressed="layer === id"
+          @click="layer = id"
+          :style="{ '--tone': item.key }"
+        >
+          {{ item.label }}
+        </button>
+        <button @click="chooseTile" class="primary" :disabled="!tileAction.run">{{ tileAction.name }}</button>
+        <button @click="close">退出</button>
+      </nav>
+      <nav :inert="modal" v-else-if="scanning" class="placement">
         <button @click="close">取消</button>
         <button class="primary" :disabled="!marker || submitting" @click="scan">确认扫描</button>
       </nav>
@@ -808,11 +891,18 @@ scaleWindow()
               ><em>›</em>
             </button>
             <button class="row" @click="show('chart')"><Icon name="locate" />战区图<em>›</em></button>
+            <button v-if="!tiny" class="row" @click="toggleLayers" aria-label="地图图层">
+              <Icon name="radar" />地图图层<em>领地、火力与视野 ›</em>
+            </button>
             <button v-if="!tiny" class="row" @click="centerOn('home')">返回基地</button
             ><button v-if="!tiny" class="row" @click="centerOn('locate')">定位机甲</button>
           </template>
           <template v-if="tab === 'build'">
-            <p>选择建筑后在地图上选址。拖动可以连续建墙。</p>
+            <p v-if="buildAt">预选位置 {{ buildAt.X }}, {{ buildAt.Y }} · 确认前可以改选。</p>
+            <p v-else>选择建筑后在地图上选址。拖动可以连续建墙。</p>
+            <button class="row" @click="toggleLayers" aria-label="地图图层">
+              <Icon name="radar" />地图图层<em>领地、火力与视野 ›</em>
+            </button>
             <button class="row" v-if="me.Buildings.some((b) => b.Kind === 'outpost')" @click="openPlans()">
               <Icon name="outpost" :size="34" />前哨蓝图 <em>保存与复建 ›</em>
             </button>
@@ -1405,7 +1495,7 @@ scaleWindow()
             <h3>操作指南</h3>
             <p>
               点击地面自动寻路，WASD 逐格移动。按住拖动地图，滚轮缩放。H 返回基地，空格定位机甲，M
-              打开战区图。
+              打开战区图。L 查看地图图层，点格子查看覆盖，Esc 退出。
             </p>
             <p>点击带加号的矿脉免费建矿。点建筑可升级、搬迁或拆除。B 建造，R 旋转，右键或 Esc 取消。</p>
             <p>

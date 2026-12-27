@@ -1131,3 +1131,40 @@ label {
 .content:has(> .formation) {
   padding-bottom: 0;
 }
+.viewtools button[aria-pressed='true'] {
+  color: var(--mint);
+  background: #274754;
+}
+.layerTools {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr) 1.5fr 1fr;
+  padding: 0 max(0px, 50% - 300px);
+}
+.layerTools button {
+  font-weight: 600;
+  padding: 0 3px;
+}
+.layerTools button[aria-pressed='true'] {
+  color: var(--tone);
+  background: #284251;
+  box-shadow: inset 0 3px var(--tone);
+}
+.layerTools .primary {
+  padding: 0;
+}
+.placementHint.layerHint {
+  left: 12px;
+  top: 12px;
+  transform: none;
+  max-width: min(88%, 100% - 22px);
+}
+@media (max-width: 740px), (max-height: 440px) {
+  .layerTools button {
+    font-size: 13px;
+  }
+  .placementHint.layerHint {
+    top: 7px;
+    left: 8px;
+    font-size: 12px;
+  }
+}

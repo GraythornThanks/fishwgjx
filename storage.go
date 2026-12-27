@@ -277,6 +277,22 @@ func decodeWorld(data []byte) (*World, int, error) {
 		// draw additional units. Do not touch fighters already in a battle.
 		w.Version = 20
 	}
+	if w.Version == 20 {
+		// Only active radars can supply the formerly missing corners. Don't
+		// infer anything about old positions or another player's instruments.
+		for i := range w.Players {
+			p := &w.Players[i]
+			if len(p.Seen) != N*N {
+				return nil, original, fmt.Errorf("席位 %d 的探索记录长度无效", i+1)
+			}
+			for _, b := range p.Buildings {
+				if b.Kind == "radar" && b.Point.valid() {
+					p.revealRadar(b.Point)
+				}
+			}
+		}
+		w.Version = 21
+	}
 	if w.Version != saveVersion {
 		return nil, original, fmt.Errorf("无法识别存档版本 %d，原文件未改动", original)
 	}

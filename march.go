@@ -200,7 +200,7 @@ func (w *World) batteries(m *March, sight coverage) []Battery {
 		var times [3]int
 		first, count := 0, 0
 		for k, pt := range m.Route {
-			if dist(pt, b.Point) > 5 {
+			if dist(pt, b.Point) > towerRadius {
 				continue
 			}
 			if count == 0 {

@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"bytes"
+	"encoding/json"
+	"testing"
+)
 
 // Independent tile-by-tile reference for the original visibility rules.
 func seesTile(w *World, p *Player, at Point) bool {
@@ -49,7 +53,16 @@ func TestPrivateSightAcrossCharts(t *testing.T) {
 	for phase := range 2 {
 		for i := range w.Players {
 			p := &w.Players[i]
-			zones := w.sight(p)
+			s := server{w: w, speed: 1}
+			wire, err := json.Marshal(s.view(i))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var view struct{ Sight coverage }
+			if err := json.Unmarshal(wire, &view); err != nil {
+				t.Fatal(err)
+			}
+			zones := view.Sight
 			for k := range N * N {
 				pt := atIndex(k)
 				if zones.sees(pt) != seesTile(w, p, pt) {
@@ -65,5 +78,53 @@ func TestPrivateSightAcrossCharts(t *testing.T) {
 			w.site(26 + i).Owner = -1
 			w.Players[i].Mech = w.Players[i].Home
 		}
+	}
+}
+
+func TestRadarCoverageOnBuildMoveAndMigration(t *testing.T) {
+	w := frontierWorld()
+	p := &w.Players[0]
+	origin := p.Home.add(-3, -3)
+	corner := origin.add(-radarRadius, -radarRadius)
+	other := bytes.Clone(w.Players[1].Seen)
+	a := Action{Kind: "build", Item: "radar", At: origin}
+	if !w.preview(0, a).OK || p.Seen[corner.idx()] != 0 || w.sees(p, corner) {
+		t.Fatal("preview changed exploration")
+	}
+	run(t, w, p, a)
+	if p.Seen[corner.idx()] == 0 || !w.sees(p, corner) || p.Seen[origin.add(-11, -10).idx()] != 0 {
+		t.Fatal("square radar was not surveyed exactly")
+	}
+	if !bytes.Equal(other, w.Players[1].Seen) {
+		t.Fatal("shared a private survey")
+	}
+	// Old versions only painted the circular portion.
+	p.Seen[corner.idx()] = 0
+	w.Version = 20
+	raw, _ := json.Marshal(w)
+	loaded, version, err := decodeWorld(raw)
+	if err != nil || version != 20 || loaded.Version != saveVersion || loaded.Players[0].Seen[corner.idx()] == 0 || !bytes.Equal(other, loaded.Players[1].Seen) {
+		t.Fatalf("radar migration: %v", err)
+	}
+	w = loaded
+	p = &w.Players[0]
+	end := p.Home.add(3, -3)
+	id := w.Next
+	next := end.add(10, -10)
+	if p.Seen[next.idx()] != 0 {
+		t.Fatal("fixture already known")
+	}
+	run(t, w, p, Action{Kind: "relocate", ID: id, At: end})
+	if p.Seen[next.idx()] == 0 || !w.sees(p, next) || p.Seen[corner.idx()] == 0 || w.sees(p, corner) {
+		t.Fatal("moving a radar must change current sight, preserve memory and map new corners")
+	}
+	run(t, w, p, Action{Kind: "remove", ID: id})
+	if w.sees(p, next) || p.Seen[next.idx()] == 0 {
+		t.Fatal("removed radar continued observing or forgot survey")
+	}
+	coast := islands[2].Origin.add(29, 7)
+	p.revealRadar(coast)
+	if p.Seen[coast.add(3, 0).idx()] != 0 || p.Seen[coast.add(-10, 10).idx()] == 0 {
+		t.Fatal("survey clipped to wrong island")
 	}
 }

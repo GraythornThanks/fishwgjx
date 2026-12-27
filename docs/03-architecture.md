@@ -44,7 +44,7 @@
 | --- | --- |
 | POST `/api/join` | 凭原会话或席位码加入。默认允许无会话的本机回环连接认领空席。返回席位视图或需要代码的提示 |
 | GET `/api/map` | 地形、区域边界、建筑目录和基础兵力数据。游戏显示另受个人迷雾约束 |
-| GET `/api/state`、`/api/records` | 当前席位快照、榜单与成就 |
+| GET `/api/state`、`/api/records` | 当前席位快照、榜单与成就。快照中的 Sight 仅列本人当前侦察源范围 |
 | POST `/api/preview`、`/api/outlook` | 位置与出征预检、个人经济试算。不会提交命令 |
 | POST `/api/command` | 发送一条操作，返回结果文字与当前席位视图 |
 | GET `/api/ws?changes=1` | WebSocket 推送，首帧完整，以后可以是增量。无查询参数时始终使用完整帧 |

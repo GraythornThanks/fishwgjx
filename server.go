@@ -71,6 +71,7 @@ type Peer struct {
 	Incoming                   *March
 }
 type View struct {
+	Sight                                                                                           coverage
 	HomeGuardLimit, GuardSlots                                                                      int
 	Blocker                                                                                         *Blocker
 	NextSpotlight                                                                                   Spotlight
@@ -106,7 +107,7 @@ func (s *server) view(id int) View {
 	p := &w.Players[id]
 	sight := w.sight(p)
 	v := View{
-		Boot: s.boot, Paused: s.failed, BackupWarning: s.backupWarning, Rev: s.rev,
+		Sight: sight, Boot: s.boot, Paused: s.failed, BackupWarning: s.backupWarning, Rev: s.rev,
 		Time: w.Time, War: w.War, Level: w.Level, Speed: s.speed,
 		Me: p, Rate: w.rate(p), Gap: w.gap(p), Land: w.lands(p),
 		Population: p.population(), Capacity: p.capacity(), Blocker: w.blocker(p),

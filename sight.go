@@ -4,9 +4,9 @@ package main
 // Keep no cache between commands: outposts change hands, scans expire and
 // mechs cross a portal without necessarily advancing the world clock.
 type visionZone struct {
-	center       Point
-	area, radius int
-	square       bool
+	Point
+	Area, Radius int
+	Square       bool `json:",omitempty"`
 }
 type coverage []visionZone
 
@@ -23,9 +23,9 @@ func (w *World) sight(p *Player) coverage {
 	for _, b := range p.Buildings {
 		switch b.Kind {
 		case "outpost":
-			add(b.Point, 6, true)
+			add(b.Point, outpostRadius, true)
 		case "radar":
-			add(b.Point, 10, true)
+			add(b.Point, radarRadius, true)
 		}
 	}
 	for i := range w.Sites {
@@ -42,14 +42,14 @@ func (w *World) sight(p *Player) coverage {
 func (zones coverage) sees(at Point) bool {
 	area := at.area()
 	for _, z := range zones {
-		if area != z.area {
+		if area != z.Area {
 			continue
 		}
-		if z.square {
-			if dist(z.center, at) <= z.radius {
+		if z.Square {
+			if dist(z.Point, at) <= z.Radius {
 				return true
 			}
-		} else if withinRadius(z.center, at, z.radius) {
+		} else if withinRadius(z.Point, at, z.Radius) {
 			return true
 		}
 	}

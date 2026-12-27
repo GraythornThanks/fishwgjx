@@ -7,12 +7,15 @@ import (
 )
 
 const (
-	saveVersion = 20
+	saveVersion = 21
 	N           = 128
 	Hour        = 3600
 	Day         = 24 * Hour
 	Week        = 7 * Day
 	Capacity    = 24000
+	homeRadius  = 10
+	towerRadius = 5
+	radarRadius = 10
 )
 
 type Point struct{ X, Y int }
@@ -257,11 +260,18 @@ func (w *World) build(p *Player, kind string, pt Point, dir, zone int) {
 	}
 	p.Buildings = append(p.Buildings, b)
 }
-func (p *Player) reveal(at Point, r int) {
-	for y := max(0, at.Y-r); y <= min(N-1, at.Y+r); y++ {
-		for x := max(0, at.X-r); x <= min(N-1, at.X+r); x++ {
+func (p *Player) reveal(at Point, r int) { p.survey(at, r, 0) }
+
+// Radar remembers its original 11-tile survey disk plus each corner of
+// the square that can actually see moving units. Both stay on this chart.
+func (p *Player) revealRadar(at Point) { p.survey(at, 11, radarRadius) }
+
+func (p *Player) survey(at Point, r, square int) {
+	extent := max(r, square)
+	for y := max(0, at.Y-extent); y <= min(N-1, at.Y+extent); y++ {
+		for x := max(0, at.X-extent); x <= min(N-1, at.X+extent); x++ {
 			dx, dy := x-at.X, y-at.Y
-			if dx*dx+dy*dy <= r*r && at.area() == (Point{x, y}).area() {
+			if (dx*dx+dy*dy <= r*r || (abs(dx) <= square && abs(dy) <= square)) && at.area() == (Point{x, y}).area() {
 				p.Seen[y*N+x] = 1
 			}
 		}
@@ -272,7 +282,7 @@ func withinRadius(a, b Point, r int) bool {
 	return dx*dx+dy*dy <= r*r
 }
 func (p *Player) zone(at Point) int {
-	if dist(at, p.Home) <= 10 {
+	if dist(at, p.Home) <= homeRadius {
 		return 0
 	}
 	for _, b := range p.Buildings {

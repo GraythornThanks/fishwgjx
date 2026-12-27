@@ -212,7 +212,7 @@ func (w *World) rebuild(p *Player, a Action, v *Preview) (msg string, err error)
 	}
 	for _, b := range pending {
 		if b.Kind == "radar" {
-			p.reveal(b.Point, 11)
+			p.revealRadar(b.Point)
 		}
 	}
 	p.spend(cost, &p.Totals.Built)

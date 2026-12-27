@@ -43,7 +43,13 @@ export interface Island {
 export interface Bounds extends Point {
   Width: number
 }
+export interface VisionZone extends Point {
+  Area: number
+  Radius: number
+  Square?: boolean
+}
 export interface MapData {
+  Ranges: { home: number; outpost: number; radar: number; tower: number }
   Regions: Bounds[]
   Ground: string[]
   Catalog: Record<string, { Name: string; Size: number; Price: number }>
@@ -287,6 +293,7 @@ export interface Siege {
   Fight: Combat | null
 }
 export interface State {
+  Sight: VisionZone[]
   Blocker: {
     Kind: 'hq' | 'reserve' | 'capacity' | 'guard'
     Lane: number
