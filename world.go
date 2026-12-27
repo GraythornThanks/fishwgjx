@@ -125,6 +125,7 @@ type Player struct {
 	Seq                                                       int
 }
 type World struct {
+	Receipts                                          [4][]Receipt
 	RequireCode                                       bool
 	Version                                           int
 	LastMS                                            int64

@@ -29,7 +29,12 @@ func main() {
 	speed := flag.Int("speed", 30, "时间倍率（1 至 120）")
 	check := flag.Bool("check", false, "检查 -db 指定的存档并退出")
 	restore := flag.String("restore-from", "", "从备份恢复到 -db 指定的新文件并打开")
+	requireCode := flag.Bool("require-code", false, "本机首次登录也需席位码")
+	renew := flag.Int("renew-seat", 0, "开服时重发指定席位的代码（1 至 4），原会话失效")
 	flag.Parse()
+	if !between(*renew, 0, 4) {
+		log.Fatal("请指定 1 至 4 号席位")
+	}
 	if *check {
 		if *restore != "" {
 			log.Fatal("检查与恢复请分开执行")
@@ -69,6 +74,13 @@ func main() {
 		log.Fatal(err)
 	}
 	defer s.db.Close()
+	s.requireCode = *requireCode
+	if *renew != 0 {
+		if err := s.renewSeat(*renew - 1); err != nil {
+			log.Fatal(err)
+		}
+		log.Printf("已重新生成 %d 号席位码，原码与会话已失效", *renew)
+	}
 	s.show(ln.Addr().String(), *path)
 	h := &http.Server{Handler: s.routes(http.FileServer(http.FS(site))), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

@@ -9,6 +9,8 @@ import (
 )
 
 type Action struct {
+	Request                          string
+	Seat                             int
 	Kind, Item, Name                 string
 	At, To                           Point
 	ID, Enemy, Index, Lane, Dir, Seq int

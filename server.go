@@ -16,7 +16,9 @@ import (
 )
 
 type server struct {
-	mu sync.Mutex
+	boot        string
+	requireCode bool
+	mu          sync.Mutex
 	storage
 	w      *World
 	speed  int
@@ -67,6 +69,7 @@ type Peer struct {
 	Incoming                 *March
 }
 type View struct {
+	Boot                                                                                            string
 	Paused, BackupWarning                                                                           bool
 	Me                                                                                              *Player
 	Rev                                                                                             int64
@@ -80,7 +83,7 @@ type View struct {
 func (s *server) view(id int) View {
 	w := s.w
 	p := &w.Players[id]
-	v := View{Paused: s.failed, BackupWarning: s.backupWarning, Me: p, Rev: s.rev, Time: w.Time, War: w.War, Level: w.Level, Speed: s.speed, Rate: w.rate(p), Gap: w.gap(p), Land: w.lands(p), Population: p.population(), Capacity: p.capacity(), Beacon: w.Beacon, Buff: w.TeamBuff, Ally: w.ally(id), AlliedUntil: w.AlliedUntil}
+	v := View{Boot: s.boot, Paused: s.failed, BackupWarning: s.backupWarning, Me: p, Rev: s.rev, Time: w.Time, War: w.War, Level: w.Level, Speed: s.speed, Rate: w.rate(p), Gap: w.gap(p), Land: w.lands(p), Population: p.population(), Capacity: p.capacity(), Beacon: w.Beacon, Buff: w.TeamBuff, Ally: w.ally(id), AlliedUntil: w.AlliedUntil}
 	for i := range v.Quotes {
 		v.Quotes[i] = w.quote(p, i/3, i)
 	}
@@ -144,124 +147,6 @@ func jsonResponse(rw http.ResponseWriter, status int, v any) {
 func reject(rw http.ResponseWriter, status int, msg string) {
 	jsonResponse(rw, status, map[string]string{"error": msg})
 }
-func (s *server) join(rw http.ResponseWriter, r *http.Request) {
-	var req struct{ Code string }
-	if json.NewDecoder(r.Body).Decode(&req) != nil {
-		reject(rw, 400, "请提供席位码")
-		return
-	}
-	code := strings.ToUpper(strings.TrimSpace(req.Code))
-	host, _, _ := net.SplitHostPort(r.RemoteAddr)
-	if code == "" {
-		if id := s.seat(r); id >= 0 {
-			jsonResponse(rw, 200, s.view(id))
-			return
-		}
-		// A restored world invalidates earlier cookies. Never silently assign the
-		// returning player a different seat on the same computer.
-		if _, err := r.Cookie("wgjx"); err == nil || s.w.RequireCode {
-			jsonResponse(rw, 200, map[string]bool{"needCode": true})
-			return
-		}
-	}
-	id := -1
-	for i, key := range s.w.Keys {
-		if code == key || code == "" && net.ParseIP(host).IsLoopback() && s.w.Sessions[i] == "" {
-			id = i
-			break
-		}
-	}
-	if id < 0 {
-		if code == "" {
-			jsonResponse(rw, 200, map[string]bool{"needCode": true})
-			return
-		}
-		reject(rw, 401, "请输入主机窗口显示的 8 位席位码")
-		return
-	}
-	p := &s.w.Players[id]
-	if s.w.Sessions[id] == "" {
-		if s.w.LastMS == 0 {
-			s.w.LastMS = time.Now().UnixMilli()
-			for i := range s.w.Players {
-				s.w.Players[i].AutoAt = max(300, 120*s.speed)
-			}
-		}
-		p.Joined = s.w.Time
-		p.AutoAt = p.Joined + max(300, 120*s.speed)
-		s.w.Sessions[id] = randomCode(24)
-		if !s.commit(rw) {
-			return
-		}
-	}
-	http.SetCookie(rw, &http.Cookie{Name: "wgjx", Value: s.w.Sessions[id], HttpOnly: true, Path: "/", SameSite: http.SameSiteStrictMode, MaxAge: 365 * 86400})
-	jsonResponse(rw, 200, s.view(id))
-}
-func (s *server) commit(rw http.ResponseWriter) bool {
-	if err := s.save(); err != nil {
-		s.pauseWrites(err)
-		reject(rw, 500, "本次操作未保存，请检查主机磁盘")
-		return false
-	}
-	s.rev++
-	return true
-}
-
-func (s *server) api(rw http.ResponseWriter, r *http.Request) {
-	if !sameOrigin(r) {
-		reject(rw, 403, "请求来源不匹配")
-		return
-	}
-	r.Body = http.MaxBytesReader(rw, r.Body, 4096)
-	if r.Method == "POST" && !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
-		reject(rw, 400, "需要 JSON 请求")
-		return
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.tick()
-	if s.failed && r.Method == "POST" {
-		reject(rw, 503, "主机存档暂停，请稍后重试")
-		return
-	}
-	if r.URL.Path == "/api/join" {
-		s.join(rw, r)
-		return
-	}
-	id := s.seat(r)
-	if id < 0 {
-		reject(rw, 401, "请输入席位码")
-		return
-	}
-	if r.URL.Path == "/api/map" {
-		jsonResponse(rw, 200, map[string]any{"Ground": ground, "Catalog": catalog, "Strength": strength})
-		return
-	}
-	if r.URL.Path == "/api/state" {
-		jsonResponse(rw, 200, s.view(id))
-		return
-	}
-	var action Action
-	if json.NewDecoder(r.Body).Decode(&action) != nil {
-		reject(rw, 400, "命令格式错误")
-		return
-	}
-	p := &s.w.Players[id]
-	if action.Seq != p.Seq+1 {
-		jsonResponse(rw, 409, map[string]any{"error": "进度有变化，已同步，请重新操作", "state": s.view(id)})
-		return
-	}
-	msg, err := s.w.command(p, action)
-	if err != nil {
-		reject(rw, 422, err.Error())
-		return
-	}
-	p.Seq++
-	if !s.commit(rw) {
-		return
-	}
-	jsonResponse(rw, 200, map[string]any{"message": msg, "state": s.view(id)})
-}
 
 var upgrade = websocket.Upgrader{CheckOrigin: sameOrigin, EnableCompression: true}
 
@@ -284,6 +169,10 @@ func (s *server) socket(rw http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	defer func() { s.mu.Lock(); s.online[id]--; s.rev++; s.mu.Unlock() }()
 	c.SetReadLimit(1024)
+	c.SetReadDeadline(time.Now().Add(45 * time.Second))
+	c.SetPongHandler(func(string) error { return c.SetReadDeadline(time.Now().Add(45 * time.Second)) })
+	heartbeat := time.NewTicker(15 * time.Second)
+	defer heartbeat.Stop()
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -301,6 +190,10 @@ func (s *server) socket(rw http.ResponseWriter, r *http.Request) {
 		select {
 		case <-done:
 			return
+		case <-heartbeat.C:
+			if c.WriteControl(websocket.PingMessage, nil, time.Now().Add(3*time.Second)) != nil {
+				return
+			}
 		case <-ticker.C:
 			s.mu.Lock()
 			animate := false

@@ -175,8 +175,7 @@ func TestWriteFailureAndRecovery(t *testing.T) {
 	}
 	want := s.w.Players[0].Metal
 	s.w.Players[0].Metal -= 60
-	rr := httptest.NewRecorder()
-	if s.commit(rr) || s.w.Players[0].Metal != want || !s.failed {
+	if s.commit() || s.w.Players[0].Metal != want || !s.failed {
 		t.Fatal("write not rolled back")
 	}
 	assertHealth := func(code int) {

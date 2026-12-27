@@ -74,7 +74,7 @@ func openServer(path string, speed int) (*server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &server{storage: storage{db: db, path: path}, speed: speed, rev: time.Now().UnixMilli()}
+	s := &server{boot: randomCode(9), storage: storage{db: db, path: path}, speed: speed, rev: time.Now().UnixMilli()}
 	if err := s.load(fresh); err != nil {
 		db.Close()
 		return nil, err
