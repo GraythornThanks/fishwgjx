@@ -69,6 +69,8 @@ type Peer struct {
 	Incoming                   *March
 }
 type View struct {
+	LaneStatus                                                                                      [3]string
+	PatrolStatus                                                                                    string
 	Boot                                                                                            string
 	Paused, BackupWarning                                                                           bool
 	Me                                                                                              *Player
@@ -84,6 +86,10 @@ func (s *server) view(id int) View {
 	w := s.w
 	p := &w.Players[id]
 	v := View{Boot: s.boot, Paused: s.failed, BackupWarning: s.backupWarning, Me: p, Rev: s.rev, Time: w.Time, War: w.War, Level: w.Level, Speed: s.speed, Rate: w.rate(p), Gap: w.gap(p), Land: w.lands(p), Population: p.population(), Capacity: p.capacity(), Beacon: w.Beacon, Buff: w.TeamBuff, Ally: w.ally(id), AlliedUntil: w.AlliedUntil}
+	v.PatrolStatus = p.patrolStatus()
+	for i := range v.LaneStatus {
+		v.LaneStatus[i] = w.laneStatus(p, i)
+	}
 	for i := range v.Quotes {
 		v.Quotes[i] = w.quote(p, i/3, i)
 	}

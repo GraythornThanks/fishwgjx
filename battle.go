@@ -108,10 +108,7 @@ func (w *World) dispatch(p *Player, id, enemy, index int, force Squad, confirm b
 		m.Kind = s.Kind
 		m.Enemy = s.Owner
 		if s.Kind == "camp" {
-			m.Resist = 95
-			if s.Name == "赤蚀前锋" {
-				m.Resist = 140
-			}
+			m.Resist = campPower(s)
 		} else {
 			m.Resist = 80
 		}

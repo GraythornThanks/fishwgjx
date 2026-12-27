@@ -42,19 +42,8 @@ func (w *World) start(p *Player, lane, i int, auto bool) bool {
 	if q.Reason != "" || q.Cost > p.Metal {
 		return false
 	}
-	if auto {
-		keep := p.Reserve
-		for j, line := range p.Queues {
-			if len(line) > 0 && j != lane {
-				h := w.quote(p, j, line[0])
-				if h.Reason == "" {
-					keep += h.Cost
-				}
-			}
-		}
-		if q.Cost != 0 && p.Metal-q.Cost < keep {
-			return false
-		}
+	if auto && q.Cost != 0 && p.Metal-q.Cost < w.reserveFor(p, lane) {
+		return false
 	}
 	if q.Cost == 0 && p.Aid > 0 {
 		p.Aid--
@@ -93,33 +82,7 @@ func (w *World) processJobs(p *Player, auto bool) {
 		if p.Jobs[lane] != nil || len(p.Queues[lane]) > 0 || !p.Auto[lane] {
 			continue
 		}
-		if lane == 2 {
-			for i, n := range p.TrainGoal {
-				have := p.Troops[i] + p.Repairing[i]
-				if p.March != nil {
-					have += p.March.Force[i]
-				}
-				if have < n {
-					w.start(p, lane, i, true)
-					break
-				}
-			}
-			continue
-		}
-		order := []int{0, 1, 2, 3, 4, 5}
-		if p.Focus == 2 {
-			order = []int{0, 2, 1, 4, 5, 3}
-		}
-		pick := -1
-		for _, i := range order {
-			if i/3 != lane || w.quote(p, lane, i).Reason != "" {
-				continue
-			}
-			if pick == -1 || p.Lv[i] < p.Lv[pick] && p.Focus == 0 {
-				pick = i
-			}
-		}
-		if pick != -1 {
+		if pick := w.autoChoice(p, lane); pick != -1 {
 			w.start(p, lane, pick, true)
 		}
 	}
@@ -264,7 +227,7 @@ func (w *World) advance(nowMS int64, speed int, running bool) {
 		}
 		// Check auto-spending on minute boundaries. Once all lanes are capped or
 		// stocked the hourly clock is enough, including after extended downtime.
-		if w.needsBudgetCheck() {
+		if w.needsBudgetCheck(running) {
 			step = min(step, 60-w.Time%60)
 		}
 		if step <= 0 {
@@ -299,18 +262,13 @@ func (w *World) advance(nowMS int64, speed int, running bool) {
 			if completed[i] || w.Time%60 == 0 {
 				w.processJobs(p, w.Time%60 == 0)
 			}
-			if running && p.AutoPatrol && p.Bonus < 144 && p.March == nil && p.Runs < 2 && p.AP > 0 && w.Time%300 == 0 {
-				for _, s := range w.Sites {
-					if s.Kind == "camp" && p.Seen[s.idx()] > 0 && s.Ready <= w.War && w.dispatch(p, s.ID, 0, 0, defaultSquad(p.Troops), false) == nil {
-						p.Runs++
-						break
-					}
-				}
+			if running && p.AutoPatrol && w.Time%300 == 0 {
+				w.patrol(p)
 			}
 		}
 	}
 }
-func (w *World) needsBudgetCheck() bool {
+func (w *World) needsBudgetCheck(running bool) bool {
 	for i := range w.Players {
 		p := &w.Players[i]
 		for lane, job := range p.Jobs {
@@ -331,13 +289,13 @@ func (w *World) needsBudgetCheck() bool {
 				}
 			} else if p.population() < p.capacity() {
 				for j, n := range p.TrainGoal {
-					if p.Troops[j] < n {
+					if p.owned(j) < n {
 						return true
 					}
 				}
 			}
 		}
-		if p.AutoPatrol && p.Runs < 2 {
+		if running && p.patrolWait() == "" {
 			return true
 		}
 	}

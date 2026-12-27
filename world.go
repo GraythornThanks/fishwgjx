@@ -97,6 +97,8 @@ type March struct {
 }
 type Recovery struct{ Index, Count, End int }
 type Player struct {
+	PatrolNote                                                string
+	SearchTarget                                              int
 	Totals                                                    Ledger
 	Report                                                    *Bulletin
 	Waste, PendingRefund                                      int

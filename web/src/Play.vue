@@ -3,6 +3,7 @@ import { computed, onMounted, onBeforeUnmount, ref, nextTick } from 'vue'
 import Icon from './Icon.vue'
 import Field from './Field.vue'
 import Report from './Report.vue'
+import Steward from './Steward.vue'
 import {
   type MapData,
   type State,
@@ -22,6 +23,7 @@ import {
   hint,
   phase,
   phases,
+  policies,
   direction,
 } from './game'
 const props = defineProps<{
@@ -37,7 +39,9 @@ const reportKey = 'wgjx:report:' + props.v.Me.ID
 const readUntil = ref(0)
 try {
   readUntil.value = Number(localStorage.getItem(reportKey)) || 0
-} catch { /* Browser storage is optional. */ }
+} catch {
+  /* Browser storage is optional. */
+}
 const unread = computed(() => me.value.Report && me.value.Report.Until !== readUntil.value)
 const headline = computed(() => {
   const r = me.value.Report
@@ -45,6 +49,8 @@ const headline = computed(() => {
   const delta = r.After - r.Before
   return '离线简报 · 金属 ' + (delta > 0 ? '+' : '') + delta.toLocaleString('en-US')
 })
+const managed = computed(() => me.value.Auto.some(Boolean) || me.value.AutoPatrol)
+const salvageValue = computed(() => Math.min(120, 144 - me.value.Bonus, 24000 - me.value.Metal))
 const incoming = computed(() => props.v.Peers.find((a) => a.Incoming))
 const rest = (s: number) => duration(s / props.v.Speed)
 const field = ref<InstanceType<typeof Field>>()
@@ -81,8 +87,7 @@ const construction: Record<string, string> = {
   outpost: '在野外扩张领地',
 }
 const lanes = ['升级', '科研', '训练'],
-  icons = ['upgrade', 'research', 'army'],
-  policies = ['均衡', '经济', '军事']
+  icons = ['upgrade', 'research', 'army']
 const slot = (lane: number, index: number) => (lane === 2 ? props.v.Train[index] : props.v.Quotes[index])
 const lane = ref(0),
   tab = ref(''),
@@ -105,9 +110,6 @@ const scaleWindow = () => {
   tiny.value = innerWidth < 320 || innerHeight < 280
 }
 const callsign = ref(''),
-  reserve = ref(300),
-  policy = ref(0),
-  goal = ref<number[]>([]),
   squad = ref<number[]>([])
 const cost = computed(() => {
   const d = draft.value
@@ -136,16 +138,13 @@ function show(page: string) {
     lane.value = Math.max(0, icons.indexOf(page))
     page = 'jobs'
   }
-  if (page === 'auto') {
-    reserve.value = me.value.Reserve
-    policy.value = me.value.Focus
-    goal.value = [...me.value.TrainGoal]
-  }
   if (page === 'report' && me.value.Report) {
     readUntil.value = me.value.Report.Until
     try {
       localStorage.setItem(reportKey, String(readUntil.value))
-    } catch { /* Still mark it as read in this tab. */ }
+    } catch {
+      /* Still mark it as read in this tab. */
+    }
   }
   if (page === 'info') callsign.value = me.value.Name
   tab.value = page
@@ -275,10 +274,8 @@ function guide() {
   else show('roster')
 }
 function adjust(i: number, delta: number) {
-  const isAuto = tab.value === 'auto',
-    a = isAuto ? goal.value : squad.value
-  if (delta > 0 && (sum(a) >= (isAuto ? props.v.Capacity : 12) || (!isAuto && a[i] >= me.value.Troops[i])))
-    return
+  const a = squad.value
+  if (delta > 0 && (sum(a) >= 12 || a[i] >= me.value.Troops[i])) return
   a[i] = Math.max(0, a[i] + delta)
 }
 let lastKey = 0
@@ -347,8 +344,7 @@ scaleWindow()
         {{ v.Paused ? '存档暂停' : '备份异常' }}
       </button>
       <button v-else class="autoTop" @click="show('auto')">
-        <i class="dot" :class="{ off: !me.Auto.some(Boolean) }"></i
-        >{{ me.Auto.some(Boolean) ? policies[me.Focus] + '托管' : '手动' }}
+        <i class="dot" :class="{ off: !managed }"></i>{{ managed ? policies[me.Focus] + '托管' : '手动' }}
       </button>
       <button class="peers" @click="show('roster')">
         <Icon name="roster" :size="24" />{{ v.Peers.filter((p) => p.Online).length }}/4
@@ -384,14 +380,18 @@ scaleWindow()
           <button v-if="incoming" class="danger" @click="show('logs')">
             {{ incoming.Name }} 来袭 · {{ rest(incoming.Incoming!.End - v.War) }}
           </button>
-          <button v-if="unread && !incoming && !me.Route?.length && !me.March" @click="show('report')" class="bulletin">
+          <button
+            v-if="unread && !incoming && !me.Route?.length && !me.March"
+            @click="show('report')"
+            class="bulletin"
+          >
             <Icon name="logs" :size="19" />{{ headline }} ›
           </button>
           <button v-if="me.March" @click="show('army')">
             部队{{ v.War < me.March.Arrive ? '行军' : '交战' }}中 · {{ rest(me.March.End - v.War) }}
           </button>
           <button v-if="me.Route?.length" @click="send({ Kind: 'stop' })">
-            停止移动 · {{ me.Route.length }} 格
+            {{ me.SearchTarget ? '取消搜寻' : '停止移动' }} · {{ me.Route.length }} 格
           </button>
         </div>
         <div v-if="draft" class="placementHint">
@@ -427,7 +427,8 @@ scaleWindow()
             :class="{ active: tab === id || (tab === 'jobs' && id === icons[lane]) }"
             @click="show(id)"
           >
-            <Icon :name="id" :size="30" />{{ title[id] }}<i v-if="id === 'logs' && (incoming || unread)" class="dot"></i>
+            <Icon :name="id" :size="30" />{{ title[id]
+            }}<i v-if="id === 'logs' && (incoming || unread)" class="dot"></i>
           </button>
         </div>
         <div class="dock narrow">
@@ -451,9 +452,11 @@ scaleWindow()
         {{
           incoming
             ? '⚠ ' + incoming.Name + ' 正在进攻'
-            : unread ? headline : me.March
-              ? '部队出征中 · ' + rest(me.March.End - v.War)
-              : me.Logs[0].Text
+            : unread
+              ? headline
+              : me.March
+                ? '部队出征中 · ' + rest(me.March.End - v.War)
+                : me.Logs[0].Text
         }}
       </button>
     </div>
@@ -474,17 +477,8 @@ scaleWindow()
                 <Icon :name="id === 'info' ? 'mech' : id" />{{ title[id] }}
               </button>
             </div>
-            <button
-              class="row"
-              @click="centerOn('home')"
-            >
-              返回基地</button
-            ><button
-              class="row"
-              @click="centerOn('locate')"
-            >
-              定位机甲
-            </button>
+            <button class="row" @click="centerOn('home')">返回基地</button
+            ><button class="row" @click="centerOn('locate')">定位机甲</button>
           </template>
           <template v-if="tab === 'build'">
             <p>选择建筑后在地图上选址。拖动可以连续建墙。</p>
@@ -529,7 +523,11 @@ scaleWindow()
                 <button v-else-if="selectedBuilding.Kind === 'mine'" class="primary" @click="show('upgrade')">
                   升级建筑
                 </button>
-                <button v-else-if="selectedBuilding.Kind === 'barracks'" class="primary" @click="show('army')">
+                <button
+                  v-else-if="selectedBuilding.Kind === 'barracks'"
+                  class="primary"
+                  @click="show('army')"
+                >
                   训练部队
                 </button>
                 <button
@@ -582,22 +580,25 @@ scaleWindow()
                 ></progress>
               </template>
               <template v-else
-                >{{
-                  me.Queues[lane]?.length
-                    ? slot(lane, me.Queues[lane]![0]).Reason || '等待金属入库'
-                    : '当前队列空闲'
-                }}
-                · {{ me.Auto[lane] ? '托管开启' : '手动安排' }}</template
+                >{{ v.LaneStatus[lane] }} · {{ me.Auto[lane] ? '托管开启' : '手动安排' }}</template
               >
             </div>
-            <button
-              v-for="(idx, j) in me.Queues[lane]"
-              :key="j"
-              class="row"
-              @click="send({ Kind: 'cancel', Lane: lane, Index: j })"
-            >
-              等待 {{ j + 1 }} · {{ slot(lane, idx).Name }}<em>取消</em>
-            </button>
+            <div class="row queueItem" v-for="(idx, j) in me.Queues[lane]" :key="j">
+              <span>等待 {{ j + 1 }} · {{ slot(lane, idx).Name }}</span>
+              <button
+                v-if="j > 0"
+                :aria-label="'置顶' + slot(lane, idx).Name"
+                @click="send({ Kind: 'prioritize', Lane: lane, Index: j, ID: idx + 1 })"
+              >
+                置顶
+              </button>
+              <button
+                :aria-label="'取消' + slot(lane, idx).Name"
+                @click="send({ Kind: 'cancel', Lane: lane, Index: j, ID: idx + 1 })"
+              >
+                取消
+              </button>
+            </div>
             <div v-if="lane === 2">
               <p>兵位 {{ v.Population }} / {{ v.Capacity }} · 每支出征队伍最多 12 台</p>
               <div class="box" v-if="me.March">
@@ -618,7 +619,8 @@ scaleWindow()
                 :disabled="
                   (lane < 2 &&
                     (me.Lv[i] >= v.Level || me.Jobs[lane]?.Index === i || me.Queues[lane]?.includes(i))) ||
-                  (lane === 2 && v.Population >= v.Capacity)
+                  (me.Queues[lane]?.length || 0) >= 3 ||
+                  (lane === 2 && v.Population + (me.Queues[lane]?.length || 0) >= v.Capacity)
                 "
               >
                 <span
@@ -666,10 +668,7 @@ scaleWindow()
               >
             </div>
             <div class="segments">
-              <button
-                @click="centerOn('locate')"
-              >
-                定位机甲</button
+              <button @click="centerOn('locate')">定位机甲</button
               ><button @click="returnHome">机甲回家</button>
             </div>
             <h3>已发现的地点</h3>
@@ -706,21 +705,31 @@ scaleWindow()
                 {{
                   site.Inspected[me.ID]
                     ? '探索完成，已获得金属和周边情报。'
-                    : '机甲靠近 2 格内可探索，最多获得 ' +
-                      Math.min(120, 144 - me.Bonus) +
+                    : '机甲靠近 2 格内可探索，当前最多获得 ' +
+                      salvageValue +
                       ' 金属、附近视野，并缩短进行中的科研。'
                 }}
               </p>
               <button
                 v-if="!site.Inspected[me.ID] && dist(me.Mech, site) <= 2"
                 class="primary"
-                @click="doClose({ Kind: 'salvage', ID: site.ID })"
+                @click="doClose({ Kind: 'salvage', ID: site.ID, Confirm: !salvageValue })"
               >
-                搜寻遗迹
+                {{ salvageValue ? '搜寻遗迹' : '只搜集情报，放弃本处金属' }}
               </button>
-              <button v-else-if="!site.Inspected[me.ID]" class="primary" @click="moveTo(site)">
-                派遣机甲前往
-              </button>
+              <template v-else-if="!site.Inspected[me.ID]">
+                <button
+                  class="primary"
+                  :disabled="!salvageValue || me.SearchTarget === site.ID"
+                  @click="doClose({ Kind: 'explore', Enable: true, ID: site.ID })"
+                >
+                  {{ me.SearchTarget === site.ID ? '机甲已出发' : '前往并自动搜寻' }}
+                </button>
+                <button class="row" @click="moveTo(site)">派遣机甲前往</button>
+              </template>
+              <small v-if="!site.Inspected[me.ID] && !salvageValue"
+                >仓满或今日回收已达上限。可稍后再来。</small
+              >
             </template>
             <button v-else-if="site.Kind === 'beacon'" class="primary" @click="show('roster')">
               协作修复信标
@@ -757,69 +766,34 @@ scaleWindow()
               <button class="row" @click="moveTo(site)">机甲前往侦察</button>
             </template>
           </template>
-          <template v-else-if="tab === 'auto' || tab === 'battle'">
-            <template v-if="tab === 'auto'">
-              <p v-if="v.Time < me.AutoAt">自动升级与补兵将在 {{ rest(me.AutoAt - v.Time) }} 后开始。</p>
-              <p>手动队列优先。离线后托管持续生效，不会主动攻击同事。</p>
-              <button
-                class="row"
-                v-for="(name, i) in ['建筑升级', '科技研究', '自动补兵', '自动讨伐敌营 · 每天最多 2 次']"
-                :key="i"
-                @click="send({ Kind: 'auto', Lane: i, Enable: !(i === 3 ? me.AutoPatrol : me.Auto[i]) })"
-              >
-                {{ name }}<em>{{ (i === 3 ? me.AutoPatrol : me.Auto[i]) ? '已开启' : '已关闭' }}</em>
-              </button>
-              <h3>发展偏好</h3>
-              <div class="segments">
-                <button
-                  v-for="(name, i) in policies"
-                  :key="i"
-                  :class="{ on: policy === i }"
-                  @click="policy = i"
-                >
-                  {{ name }}
-                </button>
-              </div>
-              <label>保留金属 <input type="number" v-model.number="reserve" min="0" max="24000" /></label>
-              <h3>补兵目标 · {{ sum(goal) }} / {{ v.Capacity }}</h3>
-            </template>
-            <template v-else
-              ><p>
-                {{ site?.Name || '敌方前哨站' }} · 预计战力 <b>{{ outgoing }}</b> · {{ sum(squad) }} / 12
-              </p></template
-            >
+          <Steward v-else-if="tab === 'auto'" :v="v" :send="send" @close="close" />
+          <template v-else-if="tab === 'battle'">
+            <p>
+              {{ site?.Name || '敌方前哨站' }} · 预计战力 <b>{{ outgoing }}</b> · {{ sum(squad) }} / 12
+            </p>
             <div class="row number" v-for="(u, i) in v.Train" :key="i">
               <span
                 >{{ u.Name }}<small>可用 {{ me.Troops[i] }} · 战力 {{ map.Strength[i] }}</small></span
-              ><button @click="adjust(i, -1)">−</button><b>{{ tab === 'auto' ? goal[i] : squad[i] }}</b
+              ><button @click="adjust(i, -1)">−</button><b>{{ squad[i] }}</b
               ><button @click="adjust(i, 1)">+</button>
             </div>
+            <p v-if="pvp" class="danger">即将攻击其他玩家。对方会收到预警，进攻将取消自身护盾。</p>
             <button
-              v-if="tab === 'auto'"
               class="primary"
-              @click="doClose({ Kind: 'plan', Index: policy, ID: reserve, Force: goal })"
+              :disabled="!sum(squad) || !me.AP || !!me.March"
+              @click="
+                doClose({
+                  Kind: 'dispatch',
+                  ID: siteID,
+                  Enemy: owner,
+                  Index: selected,
+                  Force: squad,
+                  Confirm: pvp,
+                })
+              "
             >
-              保存发展计划
+              {{ pvp ? '确认进攻' : '派出部队' }} · 1 行动点
             </button>
-            <template v-else>
-              <p v-if="pvp" class="danger">即将攻击其他玩家。对方会收到预警，进攻将取消自身护盾。</p>
-              <button
-                class="primary"
-                :disabled="!sum(squad) || !me.AP || !!me.March"
-                @click="
-                  doClose({
-                    Kind: 'dispatch',
-                    ID: siteID,
-                    Enemy: owner,
-                    Index: selected,
-                    Force: squad,
-                    Confirm: pvp,
-                  })
-                "
-              >
-                {{ pvp ? '确认进攻' : '派出部队' }} · 1 行动点
-              </button>
-            </template>
           </template>
           <template v-else-if="tab === 'report' && me.Report">
             <Report :report="me.Report" :pending="me.PendingRefund" />
@@ -869,8 +843,12 @@ scaleWindow()
             </button>
           </template>
           <template v-else-if="tab === 'info'">
-            <p class="danger" v-if="v.Paused">主机写入失败，已暂停游戏。请检查存档目录和磁盘空间，主机将自动重试。</p>
-            <p class="danger" v-else-if="v.BackupWarning">游戏正常保存，自动备份失败。请检查主机备份目录的空间和权限。</p>
+            <p class="danger" v-if="v.Paused">
+              主机写入失败，已暂停游戏。请检查存档目录和磁盘空间，主机将自动重试。
+            </p>
+            <p class="danger" v-else-if="v.BackupWarning">
+              游戏正常保存，自动备份失败。请检查主机备份目录的空间和权限。
+            </p>
             <label
               >指挥官 <input v-model="callsign" maxlength="8" /><button
                 @click="send({ Kind: 'rename', Name: callsign })"
@@ -894,7 +872,7 @@ scaleWindow()
             <p>点击地面自动寻路，WASD 逐格移动。按住拖动地图，滚轮缩放。H 返回基地，空格定位机甲。</p>
             <p>点击带加号的矿脉免费建矿。点建筑可升级、搬迁或拆除。B 建造，R 旋转，右键或 Esc 取消。</p>
             <p>
-              在「探索」中派遣机甲到遗迹，抵达后再次点击搜寻。部队可独立讨伐敌营和争夺哨塔，受损后自动维修。
+              在「探索」中指定一处遗迹，机甲可在抵达后自动搜寻。部队可独立讨伐敌营和争夺哨塔，受损后自动维修。
             </p>
             <p>
               天色每小时循环。基础产量与在线时长无关，世界上限约每周提升一级。主机关闭时，经济继续，战争暂停。

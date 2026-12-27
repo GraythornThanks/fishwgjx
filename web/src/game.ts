@@ -74,6 +74,8 @@ interface Player {
   Report: Bulletin | null
   PendingRefund: number
   PatrolLimit: number
+  Runs: number
+  SearchTarget: number
   ID: number
   Name: string
   Home: Point
@@ -132,6 +134,8 @@ export interface Peer {
   Incoming: March | null
 }
 export interface State {
+  LaneStatus: string[]
+  PatrolStatus: string
   Boot: string
   Paused: boolean
   BackupWarning: boolean
@@ -169,6 +173,7 @@ export const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
 export const occupied = (a: Point, b: Point, n: number) =>
   a.X >= b.X && a.Y >= b.Y && a.X < b.X + n && a.Y < b.Y + n
 export const colors = ['#6ce9ed', '#ff8871', '#cea0ff', '#ffcf64']
+export const policies = ['均衡', '经济', '军事']
 export const phases = ['清晨', '白昼', '黄昏', '夜晚']
 export const phase = (t: number) => (t % 3600 < 300 ? 0 : t % 3600 < 2400 ? 1 : t % 3600 < 2700 ? 2 : 3)
 export const direction = ['南', '西', '北', '东']

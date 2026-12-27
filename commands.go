@@ -271,9 +271,11 @@ func (w *World) command(p *Player, a Action) (string, error) {
 		if !ok {
 			return "", errors.New("无法通行")
 		}
+		p.SearchTarget = 0
 		p.Route = path
 		return "", nil
 	case "stop":
+		p.SearchTarget = 0
 		p.Route = nil
 		return "机甲已停下", nil
 	case "build", "relocate", "convert", "remove":
@@ -283,16 +285,19 @@ func (w *World) command(p *Player, a Action) (string, error) {
 			return "", err
 		}
 		return "已安排任务", nil
-	case "cancel":
-		if !between(a.Lane, 0, 2) {
-			break
+	case "cancel", "prioritize":
+		return w.changeQueue(p, a)
+	case "patrol":
+		if !between(a.Index, 0, maxPatrols) {
+			return "", errors.New("每日最多自动讨伐 3 次")
 		}
-		q := p.Queues[a.Lane]
-		if !between(a.Index, 0, len(q)-1) {
-			break
+		p.AutoPatrol = a.Index > 0
+		p.PatrolNote = ""
+		if p.AutoPatrol {
+			p.PatrolLimit = a.Index
+			return fmt.Sprintf("每天最多自动讨伐 %d 次", a.Index), nil
 		}
-		p.Queues[a.Lane] = append(q[:a.Index], q[a.Index+1:]...)
-		return "已移除待办任务", nil
+		return "已关闭自动讨伐", nil
 	case "auto":
 		if !between(a.Lane, 0, 3) {
 			break
@@ -326,6 +331,9 @@ func (w *World) command(p *Player, a Action) (string, error) {
 		p.Special = a.Index + 1
 		return "专精已调整", nil
 	case "explore":
+		if a.Enable {
+			return w.sendSearch(p, a.ID)
+		}
 		if !a.At.valid() {
 			break
 		}
@@ -333,30 +341,11 @@ func (w *World) command(p *Player, a Action) (string, error) {
 		if !ok {
 			return "", errors.New("无法到达")
 		}
+		p.SearchTarget = 0
 		p.Route = path
 		return "已派遣机甲", nil
 	case "salvage":
-		s := w.site(a.ID)
-		if s == nil || s.Kind != "ruin" {
-			break
-		}
-		if s.Inspected[p.ID] {
-			return "", errors.New("已探索过这处遗迹")
-		}
-		if dist(p.Mech, s.Point) > 2 {
-			return "", errors.New("请先让机甲靠近遗迹")
-		}
-		s.Inspected[p.ID] = true
-		p.Discoveries++
-		p.Totals.Discoveries++
-		p.reveal(s.Point, 11)
-		msg := fmt.Sprintf("遗迹已探索 · 回收 %d 金属，扩展视野", p.earn(120))
-		if t := p.Jobs[1]; t != nil {
-			t.End = max(w.Time+1, t.End-120)
-			msg += "，科研提前 2 分钟"
-		}
-		p.log(w.Time, "%s", msg)
-		return msg, nil
+		return w.salvage(p, a.ID, a.Confirm)
 	case "rebuild":
 		return w.rebuild(p, a.ID)
 	case "truce":
@@ -422,12 +411,20 @@ func (w *World) walk() bool {
 			}
 		}
 		if blocked {
+			p.SearchTarget = 0
 			p.Route = nil
 			p.log(w.Time, "路径已变化，机甲停止移动")
 		} else {
 			p.Mech = next
 			p.Route = p.Route[1:]
 			p.reveal(p.Mech, 7)
+			if p.SearchTarget != 0 && len(p.Route) == 0 {
+				target := p.SearchTarget
+				p.SearchTarget = 0
+				if _, err := w.salvage(p, target, false); err != nil {
+					p.log(w.Time, "自动搜寻暂停，遗迹已保留 · %s", err)
+				}
+			}
 		}
 		changed = true
 	}

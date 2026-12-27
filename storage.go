@@ -204,7 +204,7 @@ func (w *World) validate() error {
 		if p.ID != i || !p.Home.valid() || !p.Mech.valid() || len(p.Seen) != N*N || w.Keys[i] == "" || !between(p.Metal, 0, Capacity) || !between(p.Focus, 0, 2) || !between(p.Special, 0, 3) {
 			return fmt.Errorf("席位 %d 状态异常", i+1)
 		}
-		if !between(p.PatrolLimit, 1, 4) || !between(p.Fraction, 0, Hour-1) || !between(p.Waste, 0, Hour-1) || p.PendingRefund < 0 {
+		if !between(p.PatrolLimit, 1, maxPatrols) || !between(p.Fraction, 0, Hour-1) || !between(p.Waste, 0, Hour-1) || p.PendingRefund < 0 {
 			return fmt.Errorf("席位 %d 收支或托管异常", i+1)
 		}
 		if a := w.Away[i]; a != nil && (!between(a.Time, 0, w.Time) || !between(a.War, 0, w.War) || !between(a.Metal, 0, Capacity)) {
@@ -244,6 +244,12 @@ func (w *World) validate() error {
 		for _, r := range p.Recovery {
 			if !between(r.Index, 0, len(units)-1) || r.Count <= 0 {
 				return fmt.Errorf("席位 %d 维修记录异常", i+1)
+			}
+		}
+		if p.SearchTarget != 0 {
+			t := w.site(p.SearchTarget)
+			if t == nil || t.Kind != "ruin" || len(p.Route) == 0 || t.Point != p.Route[len(p.Route)-1] {
+				return fmt.Errorf("席位 %d 探索目标异常", i+1)
 			}
 		}
 		for _, pt := range p.Route {

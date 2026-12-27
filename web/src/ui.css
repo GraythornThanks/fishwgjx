@@ -1014,3 +1014,15 @@ label {
     bottom: 8px;
   }
 }
+.queueItem {
+  gap: 5px;
+  padding: 3px 0;
+}
+.queueItem button {
+  color: var(--mint);
+  font-size: 13px;
+  padding: 0 8px;
+}
+.queueItem button:last-of-type {
+  color: var(--dim);
+}
