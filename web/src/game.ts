@@ -238,6 +238,7 @@ interface Player {
   LayoutRev: number[]
   Shield: number
   LastRaid: number
+  Cooldown: number[]
   Aid: number
   Score: number
   Donations: number

@@ -327,6 +327,14 @@ func (w *World) marchPlan(p *Player, a Action, preview bool) (*March, error) {
 		if p.Cooldown[m.Enemy] > w.War {
 			return nil, errors.New("对该玩家的进攻仍在冷却")
 		}
+		if w.absenceProtected(p) {
+			return nil, errors.New("离线期间已有失地，请先恢复连接并查看战报")
+		}
+		// A confirmation for an old shield must not waive a newly acquired
+		// one. Preview, neutral expeditions and defensive aid never waive it.
+		if !preview && a.WaiveUntil != w.shieldUntil(p) {
+			return nil, errors.New("请核对当前保护期限，确认解除自身保护后再进攻")
+		}
 	}
 	if a.Flank {
 		if err := w.flankPlan(p, a.At, m); err != nil {
@@ -361,7 +369,10 @@ func (w *World) deploy(p *Player, a Action) error {
 	}
 	if m.Enemy >= 0 {
 		p.Cooldown[m.Enemy] = w.War + 6*Hour
-		p.Shield = 0
+		if a.WaiveUntil > 0 {
+			p.log(w.Time, "主动进攻%s，已解除自身保护", w.Players[m.Enemy].Name)
+		}
+		p.Shield, p.LastRaid = 0, 0
 		if ally := w.ally(m.Enemy); ally >= 0 {
 			w.Players[ally].log(w.Time, "盟友预警！%s 正在进攻%s的据点，可在前线指挥中派出援军", p.Name, w.Players[m.Enemy].Name)
 		}

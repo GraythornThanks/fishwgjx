@@ -9,6 +9,7 @@ import (
 )
 
 type Action struct {
+	WaiveUntil                             int    `json:",omitempty"`
 	Flank                                  bool   `json:",omitempty"`
 	Omit                                   string `json:"Omit,omitempty"`
 	LayoutRev                              int    `json:"LayoutRev,omitempty"`
@@ -367,7 +368,7 @@ func (w *World) command(p *Player, a Action) (string, error) {
 	case "rebuild":
 		return w.rebuild(p, a, nil)
 	case "truce":
-		if p.TruceAt > w.War || max(p.Shield, p.LastRaid) > w.War {
+		if p.TruceAt > w.War || w.protected(p) {
 			return "", errors.New("停战保护尚在生效或冷却中")
 		}
 		if w.gap(p) == 0 {

@@ -92,7 +92,7 @@ func (w *World) resolve(p *Player, c *Combat) {
 					w.cancelAttack(third)
 				}
 			}
-			other.log(w.Time, "%s 夺取了前线据点，72 小时内不会再失地", p.Name)
+			other.log(w.Time, "%s 夺取了前线据点，获得 72 小时保护。主动进攻玩家会解除保护", p.Name)
 		} else {
 			other.Totals.Defended++
 			other.log(w.Time, "守军击退了 %s 的进攻", p.Name)

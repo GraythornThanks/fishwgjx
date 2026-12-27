@@ -90,8 +90,19 @@ func (w *World) resume(id int) {
 // At most one holding may change hands during a single absence. This stacks
 // with the ordinary cooldown, including across reboots and week boundaries.
 func (w *World) protected(p *Player) bool {
+	return w.shieldUntil(p) != 0 || w.absenceProtected(p)
+}
+
+func (w *World) shieldUntil(p *Player) int {
+	if until := max(p.Shield, p.LastRaid); until > w.War {
+		return until
+	}
+	return 0
+}
+
+func (w *World) absenceProtected(p *Player) bool {
 	a := w.Away[p.ID]
-	return max(p.Shield, p.LastRaid) > w.War || a != nil && p.Totals.Lost > a.Totals.Lost
+	return a != nil && p.Totals.Lost > a.Totals.Lost
 }
 
 // Never retain a usable fractional unit when the warehouse fills. Carry

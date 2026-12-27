@@ -22,6 +22,14 @@ const infested = ref(!!props.site?.Infested)
 const changed = computed(
   () => !!props.site && (props.site.Owner !== enemy.value || !!props.site.Infested !== infested.value),
 )
+const protection = computed(() => {
+  const until = Math.max(me.value.Shield, me.value.LastRaid)
+  return enemy.value >= 0 && !changed.value && until > props.v.War ? until : 0
+})
+const waived = ref(false)
+watch([protection, enemy, changed], () => (waived.value = false), { flush: 'sync' })
+const needsWaiver = computed(() => protection.value > 0 && !waived.value)
+const shieldName = computed(() => (me.value.LastRaid > props.v.War ? '失地保护' : '停战保护'))
 const tactic = ref(0)
 const pilot = ref(false)
 // Freeze the selected tile. A movement in another tab must never silently
@@ -99,6 +107,8 @@ const condition = computed(() =>
     flank.value ? flankReason.value : '',
     me.value.Seq,
     me.value.AP,
+    protection.value,
+    Number(me.value.Cooldown[enemy.value] > props.v.War),
     me.value.Special,
     me.value.Lv.join('/'),
     props.site?.Owner,
@@ -139,11 +149,14 @@ async function dispatch() {
     refresh()
     return
   }
-  if (!order.value || !result.value?.OK || submitting.value) return
+  if (!order.value || !result.value?.OK || submitting.value || needsWaiver.value) return
   submitting.value = true
   try {
-    if (await props.send(order.value)) emit('close')
-    else refresh()
+    if (await props.send({ ...order.value, WaiveUntil: protection.value })) emit('close')
+    else {
+      waived.value = false
+      refresh()
+    }
   } finally {
     submitting.value = false
   }
@@ -253,10 +266,20 @@ async function dispatch() {
     >
       存为常用编队 <em>{{ saved.Patrol ? '同步自动讨伐' : tactics[tactic] }}</em>
     </button>
+    <label v-if="protection && result?.OK" class="row waiver">
+      <input type="checkbox" v-model="waived" :aria-label="'同意解除' + shieldName" />
+      <span>
+        同意解除{{ shieldName }} · 还剩 {{ rest(protection - v.War) }}
+        <small>确认进攻后，其他玩家就能争夺你的领地。撤军也不会恢复保护。</small>
+      </span>
+    </label>
     <div class="deployFooter">
       <button
         class="primary"
-        :disabled="submitting || (!(expired || tooLate) && (!total || (!failed && !result)))"
+        :disabled="
+          submitting ||
+          (!(expired || tooLate) && (!total || (!failed && !result) || (result?.OK && needsWaiver)))
+        "
         @click="dispatch"
       >
         {{
@@ -266,7 +289,7 @@ async function dispatch() {
               ? '控制者已变化 · 重新预检'
               : failed || result?.Reason
                 ? '重新预检'
-                : (enemy >= 0 ? '确认进攻' : '派出部队') + ' · 1 行动点'
+                : (protection ? '解除保护并确认进攻' : enemy >= 0 ? '确认进攻' : '派出部队') + ' · 1 行动点'
         }}
       </button>
     </div>
@@ -280,6 +303,24 @@ async function dispatch() {
 .row[aria-pressed='true'] {
   background: #194341;
 }
+.waiver {
+  color: #ffb599;
+  background: #402e2e;
+  margin: 8px 0;
+  cursor: pointer;
+  padding: 9px;
+}
+.waiver input {
+  flex: 0 0 20px;
+  padding: 0;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: #ffc085;
+}
+.waiver small {
+  color: #ffddca;
+}
 .deployFooter {
   position: sticky;
   bottom: -1px;
@@ -287,6 +328,10 @@ async function dispatch() {
   background: #172d39;
   box-shadow: 0 -6px 9px #172d39be;
   padding: 6px 0 3px;
+}
+.waiver + .deployFooter {
+  position: static;
+  box-shadow: none;
 }
 .deployFooter button {
   margin: 0;

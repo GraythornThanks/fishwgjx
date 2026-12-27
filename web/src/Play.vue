@@ -1178,10 +1178,25 @@ scaleWindow()
               ><em>{{ o.Score }} 荣誉</em>
             </button>
             <p v-if="Math.max(me.LastRaid, me.Shield) > v.War">
-              保护剩余 {{ rest(Math.max(me.LastRaid, me.Shield) - v.War) }}
+              {{ me.LastRaid > v.War ? '失地' : '停战' }}保护剩余
+              {{ rest(Math.max(me.LastRaid, me.Shield) - v.War) }}。主动进攻其他玩家需先同意解除保护。
             </p>
-            <button v-else-if="v.Gap > 0" class="row" @click="send({ Kind: 'truce' })">
-              申请 6 小时停战保护
+            <button
+              v-else-if="v.Gap > 0"
+              class="row"
+              :disabled="me.TruceAt > v.War || !!incoming || (me.March?.Enemy ?? -1) >= 0"
+              @click="send({ Kind: 'truce' })"
+            >
+              <span
+                >申请 6 小时停战保护
+                <small>{{
+                  me.TruceAt > v.War
+                    ? '还需等待 ' + rest(me.TruceAt - v.War)
+                    : incoming || (me.March?.Enemy ?? -1) >= 0
+                      ? '交战中暂时无法申请'
+                      : '每 24 个开服世界小时可申请一次'
+                }}</small></span
+              >
             </button>
             <Pact :v="v" :send="send" @front="show('front')" />
             <button class="row" @click="show('operation')">
