@@ -21,25 +21,41 @@ type AidAlert struct {
 	Plan                                              *Support
 }
 
+// Recheck after every completed upgrade as well as on the hourly clock.
+// A one-off burst of upgrades shouldn't lock friends out of a fight for a day.
+func (w *World) observePact() {
+	ids := []int{0, 1, 2, 3}
+	for i := range w.Players {
+		if w.Sessions[i] == "" {
+			w.PactAt = 0
+			return
+		}
+	}
+	sort.SliceStable(ids, func(i, j int) bool { return w.Players[ids[i]].power() < w.Players[ids[j]].power() })
+	if 4*(w.Players[ids[1]].power()+6) >= 3*(w.Players[ids[2]].power()+6) {
+		w.PactAt = 0
+		return
+	}
+	pair := [2]int{min(ids[0], ids[1]), max(ids[0], ids[1])}
+	if w.PactCandidates != pair || w.PactAt == 0 {
+		w.PactAt = w.Time + Day
+		w.PactCandidates = pair
+	}
+	for _, id := range pair {
+		w.PactAt = max(w.PactAt, w.Players[id].NoPactUntil)
+	}
+}
+
 func (w *World) updateAlliance() {
+	w.observePact()
 	if w.AlliedUntil > w.Time {
 		return
 	}
 	old := w.Allies
 	expired := w.AlliedUntil > 0
 	w.AlliedUntil = 0
-	var ids []int
-	for i := range w.Players {
-		if w.Sessions[i] != "" {
-			ids = append(ids, i)
-		}
-	}
-	if len(ids) < 4 {
-		return
-	}
-	sort.SliceStable(ids, func(i, j int) bool { return w.Players[ids[i]].power() < w.Players[ids[j]].power() })
-	pair := [2]int{ids[0], ids[1]}
-	if 4*(w.Players[ids[1]].power()+6) < 3*(w.Players[ids[2]].power()+6) && w.Players[pair[0]].NoPactUntil <= w.Time && w.Players[pair[1]].NoPactUntil <= w.Time {
+	pair := w.PactCandidates
+	if w.PactAt > 0 && w.PactAt <= w.Time {
 		w.Allies = pair
 		w.AlliedUntil = w.Time + Day
 		if expired && (pair == old || pair == [2]int{old[1], old[0]}) {
@@ -74,6 +90,7 @@ func (w *World) leavePact(p *Player, a Action) (string, error) {
 	other := &w.Players[id]
 	p.NoPactUntil = w.Time + Day
 	w.AlliedUntil = 0
+	w.observePact()
 	p.Cooldown[id] = max(p.Cooldown[id], w.War+6*Hour)
 	other.Cooldown[p.ID] = max(other.Cooldown[p.ID], w.War+6*Hour)
 	p.log(w.Time, "已退出盟约，24 小时内不自动结盟")

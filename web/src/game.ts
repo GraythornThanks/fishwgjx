@@ -234,6 +234,7 @@ export interface State {
   Buff: number
   Ally: number
   AlliedUntil: number
+  PactAt: number
   Quotes: Quote[]
   Train: Quote[]
   Peers: Peer[]

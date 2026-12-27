@@ -69,6 +69,7 @@ type Peer struct {
 	Incoming                   *March
 }
 type View struct {
+	PactAt                                                                                          int
 	Alerts                                                                                          []AidAlert
 	Fights                                                                                          [4]*Combat
 	LaneStatus                                                                                      [3]string
@@ -93,6 +94,9 @@ func (s *server) view(id int) View {
 		m.Support = nil
 		me.March = &m
 		v.Me = &me
+	}
+	if w.PactAt > w.Time && (w.PactCandidates[0] == id || w.PactCandidates[1] == id) {
+		v.PactAt = w.PactAt
 	}
 	v.PatrolStatus = p.patrolStatus()
 	for i := range v.LaneStatus {

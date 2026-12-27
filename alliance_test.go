@@ -17,6 +17,10 @@ func pactBattle(t *testing.T) (*World, Action) {
 		}
 	}
 	w.updateAlliance()
+	if w.PactAt != Day || w.ally(2) != -1 {
+		t.Fatal("pact started before observation window")
+	}
+	step(w, Day, false)
 	if w.ally(2) != 3 || w.ally(3) != 2 || w.ally(0) >= 0 {
 		t.Fatal("expected pact between lagging seats")
 	}
@@ -128,7 +132,7 @@ func TestPactWithdrawOrCancel(t *testing.T) {
 		}
 		exit.Confirm = true
 		run(t, w, p, exit)
-		if w.ally(3) >= 0 || p.Cooldown[2] != 6*Hour || w.Players[2].Cooldown[3] != 6*Hour || p.NoPactUntil != Day || w.aidAlert(p, 0) == nil {
+		if w.ally(3) >= 0 || p.Cooldown[2] != 6*Hour || w.Players[2].Cooldown[3] != 6*Hour || p.NoPactUntil != w.Time+Day || w.aidAlert(p, 0) == nil {
 			t.Fatal("unsafe break")
 		}
 		attacker := &w.Players[0]
@@ -171,5 +175,40 @@ func TestPactLateAndCorrupt(t *testing.T) {
 	w.Allies[1] = 55
 	if w.validate() == nil {
 		t.Fatal("invalid pact members")
+	}
+}
+
+func TestPactNeedsPersistentGap(t *testing.T) {
+	w := startWorld()
+	for i := range w.Players {
+		w.Players[i].Auto = [3]bool{}
+	}
+	for _, i := range []int{2, 3} {
+		w.Players[i].Lv = [6]int{2, 2, 2, 2, 2, 2}
+	}
+	w.updateAlliance()
+	step(w, Day-1, true)
+	if w.ally(0) != -1 {
+		t.Fatal("early pact")
+	}
+	// Exactly 75% is outside the catch-up window.
+	w.Players[0].Lv = [6]int{2, 2, 2, 1, 1, 1}
+	step(w, 1, true)
+	if w.PactAt != 0 || w.ally(1) != -1 {
+		t.Fatal("gap ceased")
+	}
+	w.Players[0].Lv = [6]int{2, 1, 1, 1, 1, 1}
+	w.updateAlliance()
+	// Swapping order within the same pair keeps the window.
+	step(w, Hour+3, true)
+	w.Players[1].Lv = [6]int{2, 2, 1, 1, 1, 1}
+	step(w, Day-Hour-3, true)
+	if w.ally(1) != 0 {
+		t.Fatal("pair changed due to ordering")
+	}
+	w.Players[1].Lv = [6]int{2, 2, 2, 2, 2, 2}
+	step(w, Day, true)
+	if w.ally(1) != -1 || w.PactAt != 0 {
+		t.Fatal("pact continued after recovery")
 	}
 }

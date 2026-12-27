@@ -34,7 +34,8 @@ const rest = (t: number) => duration((t - props.v.Time) / props.v.Speed)
     <button v-else class="row" @click="leaving = pact">退出盟约 <em>›</em></button>
   </section>
   <p v-else-if="v.Me.NoPactUntil > v.Time">已退出盟约，{{ rest(v.Me.NoPactUntil) }} 后可再次自动结盟。</p>
-  <p v-else>四席到齐后，若后两席明显落后，将自动结成 24 小时互助盟约。</p>
+  <p v-else-if="v.PactAt > v.Time">进度差距若再持续 {{ rest(v.PactAt) }}，后两席将自动结盟。追上后会取消。</p>
+  <p v-else>四席到齐后，若后两席持续落后 24 小时，且第三名的等级总和不足第二名的 75%，将自动结成互助盟约。</p>
 </template>
 <style scoped>
 section {

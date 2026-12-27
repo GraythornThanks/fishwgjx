@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { sandbox, btn, until, shot } from './harness.mjs'
+import { sandbox, btn, until, shot, delay } from './harness.mjs'
 const h = await sandbox()
 try {
   const url = await h.start('-speed', '120')
@@ -28,7 +28,15 @@ try {
     async () => (await h.state(invader)).Sites.find((s) => s.ID === site.ID)?.Owner === 2,
     'discovered occupied land',
   )
-  await until(async () => (await h.state(helper)).Ally === 2, 'weaker pair in pact', 45000)
+  await until(async () => (await h.state(helper)).PactAt > 0, 'weaker pair observation', 15000)
+  const observed = await h.state(helper)
+  assert.equal(observed.Ally, -1)
+  // Exercise a full day at the host's production speed limit. Keep the
+  // browsers in overview so the test does not animate four canvases for 12 min.
+  for (const page of players) await btn(page, '速览').click()
+  await delay(Math.max(0, (observed.PactAt - observed.Time) / observed.Speed - 2) * 1000)
+  await until(async () => (await h.state(helper)).Ally === 2, 'weaker pair in pact')
+  for (const page of [owner, helper]) await btn(page, '地图').click()
   await h.command(invader, { Kind: 'dispatch', ID: site.ID, Force: v.Me.Troops, Confirm: true })
   await btn(helper, /盟友求援/).click()
   await btn(helper, /派出 4 台援军/).click()

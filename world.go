@@ -142,6 +142,8 @@ type Player struct {
 	Seq                                                       int
 }
 type World struct {
+	PactCandidates                                    [2]int
+	PactAt                                            int
 	Fights                                            [4]*Combat
 	Away                                              [4]*Absence
 	Receipts                                          [4][]Receipt

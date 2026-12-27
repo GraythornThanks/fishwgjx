@@ -197,6 +197,9 @@ func (w *World) validate() error {
 	if !between(w.Level, 2, len(costs)+1) || w.Time < 0 || w.War < 0 || w.War > w.Time || w.LastMS < 0 || !between(w.Fraction, 0, 999) || len(w.Sites) == 0 {
 		return errors.New("世界时间、等级或地图异常")
 	}
+	if w.PactAt != 0 && (w.PactAt < 0 || !between(w.PactCandidates[0], 0, 3) || !between(w.PactCandidates[1], 0, 3) || w.PactCandidates[1] <= w.PactCandidates[0]) {
+		return errors.New("互助盟约候选席位无效")
+	}
 	if w.AlliedUntil > 0 && (!between(w.Allies[0], 0, 3) || !between(w.Allies[1], 0, 3) || w.Allies[0] == w.Allies[1]) {
 		return errors.New("互助盟约的席位无效")
 	}

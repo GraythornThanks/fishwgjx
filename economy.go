@@ -128,7 +128,6 @@ func (w *World) finish(p *Player) bool {
 	return completed
 }
 func (w *World) hour() {
-	w.updateAlliance()
 	for i := range w.Players {
 		p := &w.Players[i]
 		if w.Time%(4*Hour) == 0 {
@@ -206,6 +205,11 @@ func (w *World) advance(nowMS int64, speed int, running bool) {
 	left := elapsed / 1000
 	for left > 0 {
 		step := min(left, Hour-w.Time%Hour)
+		for _, at := range []int{w.PactAt, w.AlliedUntil} {
+			if at > w.Time {
+				step = min(step, at-w.Time)
+			}
+		}
 		for i := range w.Players {
 			p := &w.Players[i]
 			for _, t := range p.Jobs {
@@ -247,9 +251,14 @@ func (w *World) advance(nowMS int64, speed int, running bool) {
 		}
 		// Settle all simultaneous upgrades before quoting any follow-up.
 		// Otherwise the lower seat numbers can see a different median.
+		reassess := w.Time%Hour == 0 || w.Time == w.PactAt || w.Time == w.AlliedUntil
 		var completed [4]bool
 		for i := range w.Players {
 			completed[i] = w.finish(&w.Players[i])
+			reassess = reassess || completed[i]
+		}
+		if reassess {
+			w.updateAlliance()
 		}
 		for i := range w.Players {
 			p := &w.Players[i]
