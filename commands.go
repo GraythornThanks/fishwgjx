@@ -9,6 +9,7 @@ import (
 )
 
 type Action struct {
+	Operation                              int `json:"Operation,omitempty"`
 	Pilot                                  bool
 	Tactic, ExpectedOwner, ExpectedArrival int
 	Request                                string

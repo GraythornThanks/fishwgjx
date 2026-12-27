@@ -167,7 +167,10 @@ async function wear(id: number) {
         已达成 {{ medalCount }} / {{ book.Medals.length }}
         <span>{{ v.Peers[v.Me.ID].Title || '未展示称号' }}</span>
       </div>
-      <p>达成后可选一个称号展示。每次实战增援记 1 次合作，成功修复信标后，周结算时每份捐献再记 1 次。</p>
+      <p>
+        达成后可选一个称号展示。每次实战增援或参与成功的联合行动记 1
+        次合作，成功修复信标后，周结算时每份捐献再记 1 次。
+      </p>
       <button
         v-for="(m, i) in book.Medals"
         :key="m.Name"

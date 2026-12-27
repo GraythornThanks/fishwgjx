@@ -234,7 +234,11 @@ func (w *World) marchPlan(p *Player, a Action, preview bool) (*March, error) {
 	}
 	m := &March{Force: a.Force, Power: p.forcePower(a.Force), Target: a.ID, Enemy: -1, Start: w.War, Tactic: a.Tactic}
 	m.Fire, m.Armor = p.modifiers()
-	if a.ID != 0 {
+	if a.Operation != 0 {
+		if err := w.carrierPlan(p, a, m); err != nil {
+			return nil, err
+		}
+	} else if a.ID != 0 {
 		s := w.site(a.ID)
 		if s == nil || p.Seen[s.idx()] == 0 || s.Kind != "camp" && s.Kind != "relay" {
 			return nil, errors.New("没有找到这个目标")
@@ -293,7 +297,7 @@ func (w *World) marchPlan(p *Player, a Action, preview bool) (*March, error) {
 		m.Power += 12
 	}
 	for i := range w.Players {
-		if other := w.Players[i].March; other != nil && (m.Kind == "pvp") == (other.Kind == "pvp") && other.Target == m.Target {
+		if other := w.Players[i].March; other != nil && m.Kind != "carrier" && (m.Kind == "pvp") == (other.Kind == "pvp") && other.Target == m.Target {
 			return nil, errors.New("目标已在交战中")
 		}
 	}
@@ -316,6 +320,9 @@ func (w *World) marchPlan(p *Player, a Action, preview bool) (*March, error) {
 	}
 	if err := w.marchPath(p, m); err != nil {
 		return nil, err
+	}
+	if m.Operation != 0 && m.End > m.Operation*Week {
+		return nil, errors.New("母舰即将换防，来不及完成交火，请等下一轮")
 	}
 	if m.Enemy >= 0 {
 		m.Resist = w.defense(m)

@@ -65,7 +65,7 @@ func (w *World) redTurn() {
 				}
 			}
 		}
-		if w.War%raidCycle != 0 || f.Strength < 3 || !station.Infested || w.contested(station.ID) {
+		if w.Operation.QuietUntil > w.War || w.War%raidCycle != 0 || f.Strength < 3 || !station.Infested || w.contested(station.ID) {
 			continue
 		}
 		p := &w.Players[i]

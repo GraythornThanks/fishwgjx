@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { type Combat, colors } from './game'
 import { vehicleURL } from './units'
+import { carrierURL } from './carrier'
 import { art } from './art'
 const props = defineProps<{ fight: Combat; attacker: number; enemy: number }>()
 const points = computed(() => {
@@ -20,6 +21,7 @@ const points = computed(() => {
 })
 const color = (owner: number) => colors[owner] || '#ff976b'
 const sprite = (role: number, owner: number, side: number) => {
+  if (role === 8) return carrierURL()
   const tint = color(owner >= 0 ? owner : side ? props.enemy : props.attacker)
   return role < 5
     ? vehicleURL(role, tint)
@@ -43,9 +45,9 @@ const latest = computed(() => props.fight.Summary[props.fight.Summary.length - 1
           v-if="u.HP"
         >
           <image
-            width="19"
+            :width="u.Role === 8 ? 28 : 19"
             height="19"
-            x="-9.5"
+            :x="u.Role === 8 ? -14 : -9.5"
             y="-8"
             :href="sprite(u.Role, u.Owner, u.Side)"
             :transform="u.Side ? 'scale(-1,1)' : ''"
@@ -129,6 +131,17 @@ image {
   }
   .unit {
     transition: none;
+  }
+}
+@media (max-height: 420px) {
+  .encounter {
+    margin: 3px 0;
+  }
+  .readout {
+    padding: 3px 6px;
+  }
+  svg {
+    max-height: max(84px, calc(100dvh - 187px));
   }
 }
 </style>

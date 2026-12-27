@@ -110,8 +110,14 @@ func (w *World) checkFights() error {
 			return fmt.Errorf("席位 %d 交火状态异常", i+1)
 		}
 		var attackers, support Squad
-		pilots := 0
+		pilots, engines := 0, 0
 		for _, u := range c.Units {
+			if u.Role == carrier {
+				if u.Side != 1 || u.Owner != -1 {
+					return fmt.Errorf("席位 %d 母舰单位异常", i+1)
+				}
+				engines++
+			}
 			if u.Role == pilot {
 				if u.Owner != i || u.Side != 0 {
 					return fmt.Errorf("席位 %d 机甲来源异常", i+1)
@@ -132,7 +138,7 @@ func (w *World) checkFights() error {
 				attackers[u.Role]++
 			}
 		}
-		if (pilots == 1) != m.Pilot || pilots > 1 || attackers != m.Force || m.Support != nil && m.Support.Force != support {
+		if (engines == 1) != (m.Kind == "carrier") || engines > 1 || (pilots == 1) != m.Pilot || pilots > 1 || attackers != m.Force || m.Support != nil && m.Support.Force != support {
 			return fmt.Errorf("席位 %d 出征单位不一致", i+1)
 		}
 	}

@@ -2,6 +2,7 @@
 import { computed, onMounted, onBeforeUnmount, ref, nextTick } from 'vue'
 import Icon from './Icon.vue'
 import Field from './Field.vue'
+import Operation from './Operation.vue'
 import Roster from './Roster.vue'
 import Deployment from './Deployment.vue'
 import Front from './Front.vue'
@@ -114,6 +115,7 @@ const title: Record<string, string> = {
   battle: '编队出征',
   front: '前线指挥',
   formation: '编队与改训',
+  operation: '联合行动',
   defense: '基地防御',
   atlas: '外岛航线',
   enemy: '前线侦察',
@@ -355,6 +357,7 @@ async function doClose(action: Record<string, unknown>) {
   if (await props.send(action)) close()
 }
 function depart() {
+  if (tab.value === 'operation') siteID.value = props.v.Operation.Site
   if (tab.value === 'enemy') siteID.value = 0
   show('battle')
 }
@@ -886,6 +889,11 @@ scaleWindow()
               <span>勘探未知区域<small>前往最近的未知地块，抵达后停下</small></span
               ><em>{{ coverage }}</em>
             </button>
+            <button class="row" @click="show('operation')">
+              <Icon name="beacon" :size="32" />
+              <span>联合行动<small>赤蚀母舰 · 分头击破引擎</small></span>
+              <em>{{ v.Operation.Count }} / 4 ›</em>
+            </button>
             <button class="row" @click="show('atlas')">
               <Icon name="landing" :size="32" /><span
                 >外岛航线<small>{{ here }} · 世界 3 至 8 级逐步开放</small></span
@@ -976,9 +984,12 @@ scaleWindow()
                 >仓满或今日回收已达上限。可稍后再来。</small
               >
             </template>
-            <button v-else-if="site.Kind === 'beacon'" class="primary" @click="show('roster')">
-              协作修复信标
-            </button>
+            <template v-else-if="site.Kind === 'beacon'">
+              <button class="primary" @click="show('operation')">联合行动 · 赤蚀母舰</button>
+              <button class="row" @click="show('roster')">
+                协作修复信标 <em>{{ v.Beacon }} / 4 ›</em>
+              </button>
+            </template>
             <template v-else>
               <p>
                 {{
@@ -1018,6 +1029,15 @@ scaleWindow()
             </template>
           </template>
           <Steward v-else-if="tab === 'auto'" :v="v" :send="send" @close="close" />
+          <Operation
+            v-else-if="tab === 'operation'"
+            :v="v"
+            :busy-pilot="busyPilot"
+            @scout="moveTo(v.Operation.At)"
+            @depart="depart"
+            @front="show('front')"
+            @roster="show('roster')"
+          />
           <Deployment
             v-else-if="tab === 'battle'"
             :v="v"
@@ -1104,8 +1124,11 @@ scaleWindow()
               申请 6 小时停战保护
             </button>
             <Pact :v="v" :send="send" @front="show('front')" />
+            <button class="row" @click="show('operation')">
+              联合行动 · 赤蚀母舰 <em>{{ v.Operation.Count }} / 4 ›</em>
+            </button>
             <h3>中央信标 · {{ v.Beacon }} / 4</h3>
-            <p>每人每周最多贡献两份。修复成功后全员下周维修缩短 15 分钟，失败返还捐款。</p>
+            <p>每人每周最多贡献两份。修复成功后全员下周维修缩短基础耗时的 1/8，失败返还捐款。</p>
             <button
               class="primary"
               @click="send({ Kind: 'donate' })"

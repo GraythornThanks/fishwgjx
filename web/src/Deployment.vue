@@ -15,6 +15,8 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; path: [m?: March] }>()
 const me = computed(() => props.v.Me)
 const target = props.site?.ID || 0
+const operation = props.site?.Kind === 'beacon' ? props.v.Operation.Number : 0
+const expired = computed(() => operation !== 0 && props.v.Operation.Number !== operation)
 const enemy = ref(props.site?.Owner ?? props.owner)
 const infested = ref(!!props.site?.Infested)
 const changed = computed(
@@ -37,7 +39,9 @@ const squad = ref<number[]>([])
 const submitting = ref(false)
 const total = computed(() => sum(squad.value))
 const rest = (seconds: number) => duration(seconds / props.v.Speed)
-const name = computed(() => props.site?.Name || props.v.Peers[enemy.value]?.Name + '的前哨站')
+const name = computed(() =>
+  operation ? '赤蚀母舰 · 引擎' : props.site?.Name || props.v.Peers[enemy.value]?.Name + '的前哨站',
+)
 function fill() {
   const available = me.value.Troops
   const next = [0, 0, 0, 0, 0]
@@ -54,9 +58,10 @@ function applyPreset() {
 if (hasPreset.value) applyPreset()
 else fill()
 const order = computed(() => {
-  if (!total.value) return
+  if (!total.value || expired.value) return
   return {
     Kind: 'dispatch',
+    Operation: operation,
     Pilot: pilot.value,
     Seat: me.value.ID + 1,
     ID: target,
@@ -86,6 +91,10 @@ const condition = computed(() =>
 )
 const { result, failed, refresh } = usePreview<Plan>(order, condition)
 const march = computed(() => result.value?.March)
+const tooLate = computed(
+  () =>
+    operation && march.value && props.v.Operation.Ends - props.v.War < march.value.End - march.value.Start,
+)
 const prediction = computed(() => result.value?.Forecast)
 const guard = computed(() =>
   prediction.value?.Guard.map((n, i) => (n ? roles[i] + '×' + n : ''))
@@ -95,6 +104,10 @@ const guard = computed(() =>
 watch(march, (m) => emit('path', m || undefined))
 onBeforeUnmount(() => emit('path', undefined))
 async function dispatch() {
+  if (expired.value || tooLate.value) {
+    emit('close')
+    return
+  }
   if (changed.value && props.site) {
     enemy.value = props.site.Owner
     infested.value = !!props.site.Infested
@@ -124,7 +137,10 @@ async function dispatch() {
     </div>
     <small v-if="missing" class="danger">常用编队缺 {{ missing }} 台。请核对在营数量和出征名单。</small>
     <div class="box route" aria-live="polite">
-      <template v-if="march">
+      <span class="danger" v-if="expired || tooLate">{{
+        expired ? '母舰已换防，请重新选择联合行动。' : '即将换防，来不及完成交火，请等下一轮。'
+      }}</span>
+      <template v-else-if="march">
         <div>
           <b>{{ march.Route.length - 1 }} 格</b> · 行军 {{ rest(march.Arrive - march.Start) }} · 交火
           {{ rest(march.End - march.Arrive) }}
@@ -141,6 +157,7 @@ async function dispatch() {
           <div v-if="march.Pilot" class="pilot" :class="{ danger: prediction.PilotDown }">
             {{ prediction.PilotDown ? '机甲预计返航维修' : '机甲预计可继续探索' }}
           </div>
+          <small v-if="operation">引擎 Lv.{{ march.Threat }} · 护航编队</small>
           <small>{{ march.Infested ? '赤蚀驻军 · ' : '' }}{{ guard }}</small>
         </template>
         <p v-else class="danger">
@@ -200,13 +217,19 @@ async function dispatch() {
       存为常用编队 <em>{{ saved.Patrol ? '同步自动讨伐' : tactics[tactic] }}</em>
     </button>
     <div class="deployFooter">
-      <button class="primary" :disabled="submitting || !total || (!failed && !result)" @click="dispatch">
+      <button
+        class="primary"
+        :disabled="submitting || (!(expired || tooLate) && (!total || (!failed && !result)))"
+        @click="dispatch"
+      >
         {{
-          changed
-            ? '控制者已变化 · 重新预检'
-            : failed || result?.Reason
-              ? '重新预检'
-              : (enemy >= 0 ? '确认进攻' : '派出部队') + ' · 1 行动点'
+          expired || tooLate
+            ? '结束编队'
+            : changed
+              ? '控制者已变化 · 重新预检'
+              : failed || result?.Reason
+                ? '重新预检'
+                : (enemy >= 0 ? '确认进攻' : '派出部队') + ' · 1 行动点'
         }}
       </button>
     </div>

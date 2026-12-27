@@ -11,6 +11,7 @@ const (
 	gun
 	core
 	pilot
+	carrier
 )
 const (
 	balanced = iota
@@ -23,14 +24,15 @@ const volleySeconds = 10
 type unitStats struct{ Life, Hit, Reach, Move, Start int }
 
 var chassis = [...]unitStats{
-	{25, 6, 4, 4, 2},  // scout: spots targets for the entire formation
-	{36, 9, 3, 3, 2},  // assault: mobile, strong against lightly armoured units
-	{52, 10, 3, 2, 3}, // tank: screens direct attacks
-	{25, 13, 7, 1, 0}, // artillery: ignores armour and prioritises structures
-	{27, 8, 4, 4, 2},  // drone: hunts backline artillery
-	{37, 9, 12, 0, 1}, // fixed tower covering the approach
-	{53, 6, 6, 0, 0},  // defended capture point
-	{43, 9, 5, 3, 2},  // pilot
+	{25, 6, 4, 4, 2},   // scout: spots targets for the entire formation
+	{36, 9, 3, 3, 2},   // assault: mobile, strong against lightly armoured units
+	{52, 10, 3, 2, 3},  // tank: screens direct attacks
+	{25, 13, 7, 1, 0},  // artillery: ignores armour and prioritises structures
+	{27, 8, 4, 4, 2},   // drone: hunts backline artillery
+	{37, 9, 12, 0, 1},  // fixed tower covering the approach
+	{53, 6, 6, 0, 0},   // defended capture point
+	{43, 9, 5, 3, 2},   // pilot
+	{108, 12, 8, 0, 0}, // exposed engine of the carrier
 }
 
 type Fighter struct {
@@ -155,7 +157,7 @@ func (c *Combat) choose(i int, pending []int, spots [2]bool) int {
 		if v.Role == tank && u.Role != artillery && u.Role != drone {
 			n += 28
 		}
-		if u.Role == artillery && (v.Role == core || v.Role == gun) {
+		if u.Role == artillery && (v.Role == core || v.Role == gun || v.Role == carrier) {
 			n += 100
 		}
 		if u.Role == scout && v.Role == drone {
@@ -199,7 +201,7 @@ func (c *Combat) hit(u, v Fighter, spots, shield [2]bool) int {
 			pct += 25
 		}
 	case artillery:
-		if v.Role == core || v.Role == gun {
+		if v.Role == core || v.Role == gun || v.Role == carrier {
 			pct += 55
 		}
 		if v.Role == tank {
@@ -305,6 +307,9 @@ func (p *Player) modifiers() (fire, armor int) {
 	return
 }
 func (w *World) neutralGuard(m *March) Squad {
+	if m.Kind == "carrier" {
+		return escorts[variant(m.Operation)]
+	}
 	if m.Infested {
 		return Squad{2, 3, 2, 1, 2}
 	}
@@ -322,7 +327,13 @@ func (w *World) prepareCombat(p *Player, m *March, guard Squad) *Combat {
 	if m.Pilot {
 		c.add(pilot, 0, p.ID, m.Fire, m.Armor)
 	}
-	if m.Enemy < 0 {
+	if m.Kind == "carrier" {
+		lv := m.Threat - 2
+		fire, armor := 100+3*lv, 100+2*lv
+		c.deploy(w.neutralGuard(m), 1, -1, fire, armor)
+		c.add(carrier, 1, -1, fire, armor)
+		c.Orders[1] = [3]int{balanced, focusFire, guarded}[variant(m.Operation)]
+	} else if m.Enemy < 0 {
 		lv := max(0, w.Level-2)
 		c.deploy(w.neutralGuard(m), 1, -1, 100+3*lv, 100+2*lv)
 	} else {

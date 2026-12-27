@@ -303,6 +303,9 @@ func (w *World) advance(nowMS int64, speed int, running bool) {
 					w.siegeStep(&w.Players[i])
 				}
 			}
+			if w.War%Week == 0 {
+				w.rotateOperation()
+			}
 			if w.War%redInterval == 0 {
 				w.redTurn()
 			}

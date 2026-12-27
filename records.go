@@ -24,7 +24,7 @@ func (p *Player) career() Progress {
 		p.Lv[0] + p.Lv[1] + p.Lv[2] - 3,
 		bytes.Count(p.Seen, []byte{1}),
 		p.Lv[3] + p.Lv[4] + p.Lv[5] - 3,
-		p.Totals.Assists + p.Totals.SignalParts,
+		p.Totals.Assists + p.Totals.SignalParts + p.Totals.JointWins,
 	}
 }
 func (p Progress) since(base Progress) (result Progress) {

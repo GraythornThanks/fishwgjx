@@ -112,6 +112,8 @@ export interface AidAlert {
   Plan: Support | null
 }
 export interface March {
+  Operation?: number
+  Threat?: number
   Infested?: boolean
   Pilot: boolean
   Support: Support | null
@@ -155,6 +157,7 @@ export interface Ledger {
   Spent: number[]
   Completed: number[]
   Refits: number
+  JointWins: number
   Repaired: number
   Discoveries: number
   Victories: number
@@ -260,6 +263,17 @@ export interface Siege {
   Fight: Combat | null
 }
 export interface State {
+  Operation: {
+    Number: number
+    Ends: number
+    Count: number
+    Variant: number
+    Site: number
+    At: Point
+    Escort: number[]
+    Cleared: boolean[]
+    QuietUntil: number
+  }
   Area: number
   Islands: Island[]
   Frontier: { Strength: number; ChallengeAt: number; Siege: Siege | null }

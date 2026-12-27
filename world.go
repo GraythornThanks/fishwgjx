@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	saveVersion = 8
+	saveVersion = 9
 	N           = 128
 	Hour        = 3600
 	Day         = 24 * Hour
@@ -102,6 +102,8 @@ func (s Squad) count() int {
 }
 
 type March struct {
+	Operation                 int  `json:"Operation,omitempty"`
+	Threat                    int  `json:"Threat,omitempty"`
 	Infested                  bool `json:"Infested,omitempty"`
 	Pilot                     bool
 	Support                   *Support
@@ -168,7 +170,8 @@ type Player struct {
 	Seq                                                       int
 }
 type World struct {
-	OpenedAt [len(islands)]int
+	Operation Operation
+	OpenedAt  [len(islands)]int
 	// Presence is established by a live socket, never restored from a save.
 	watching   [4]bool
 	watchSince [4]int

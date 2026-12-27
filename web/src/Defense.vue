@@ -177,6 +177,9 @@ watchEffect(() => {
     </div>
   </template>
   <h3>山口战况</h3>
+  <div class="box" v-if="v.Operation.QuietUntil > v.War">
+    联合行动生效 · {{ rest(v.Operation.QuietUntil - v.War) }} 内免受新的赤蚀突袭
+  </div>
   <p>
     {{
       station?.Infested

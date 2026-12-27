@@ -20,11 +20,13 @@ const active = computed(() => {
 })
 const rest = (seconds: number) => duration(seconds / props.v.Speed)
 const target = (m: March) =>
-  m.Kind === 'siege'
-    ? '指挥中心'
-    : m.Kind === 'pvp'
-      ? '前哨站'
-      : props.v.Sites.find((s) => s.ID === m.Target)?.Name || '野外据点'
+  m.Kind === 'carrier'
+    ? '赤蚀母舰引擎'
+    : m.Kind === 'siege'
+      ? '指挥中心'
+      : m.Kind === 'pvp'
+        ? '前哨站'
+        : props.v.Sites.find((s) => s.ID === m.Target)?.Name || '野外据点'
 const units = (s: number[]) =>
   s
     .map((n, i) => (n ? roles[i] + ' × ' + n : ''))
@@ -33,7 +35,11 @@ const units = (s: number[]) =>
 const receiving = (r: Round, defending: boolean) => r.Damage[defending ? 0 : 1]
 const setting = (m: March, defending: boolean) => (defending ? me.value.DefenseOrder : m.Tactic)
 const title = (m: March) =>
-  m.Enemy >= 0 ? props.v.Peers[m.Enemy].Name : m.Kind === 'camp' || m.Infested ? '赤蚀军团' : '中立守军'
+  m.Enemy >= 0
+    ? props.v.Peers[m.Enemy].Name
+    : m.Kind === 'camp' || m.Kind === 'carrier' || m.Infested
+      ? '赤蚀军团'
+      : '中立守军'
 </script>
 
 <template>
@@ -80,13 +86,16 @@ const title = (m: March) =>
     </template>
     <p v-else>{{ a.Reason }}</p>
   </section>
-  <template v-for="{ m, seat, defending, fight } in active" :key="seat">
+  <section v-for="{ m, seat, defending, fight } in active" :key="seat" :class="{ engaged: !!fight }">
     <button class="row" @click="emit('locate', m.TargetAt)">
       <span :class="{ danger: defending }"
         >{{ seat < 0 ? '赤蚀军团来袭' : defending ? v.Peers[seat].Name + '来袭' : '进攻 · ' + title(m) }}
         <small>{{ target(m) }} ({{ m.TargetAt.X }}, {{ m.TargetAt.Y }})</small>
       </span>
-      <em>查看地图 ›</em>
+      <em
+        ><small v-if="fight" class="remaining">{{ rest(m.End - v.War) }}</small
+        >查看地图 ›</em
+      >
     </button>
     <div class="progress">
       {{
@@ -102,13 +111,8 @@ const title = (m: March) =>
       {{ m.Hits?.length || 0 }} 次<br />{{ units(m.Force) }}
     </p>
     <p v-else>尚未进入侦察视野，来袭兵力未知。驻防部队将在接敌时自动出动。</p>
-    <p v-if="m.Pilot"><em>机甲协同参战</em> · 战败或被击毁时自动返航</p>
-    <p v-if="m.Support">
-      <em>{{ v.Peers[m.Support.Owner].Name }}派出 {{ sum(m.Support.Force) }} 台援军</em> ·
-      {{ m.Support.Arrive > v.War ? rest(m.Support.Arrive - v.War) + ' 后抵达' : '已抵达' }}
-    </p>
     <h3>{{ defending ? '驻防战术' : '出征战术' }}</h3>
-    <div class="segments">
+    <div class="segments" :aria-label="defending ? '驻防战术' : '出征战术'" role="group">
       <button
         v-for="(t, i) in tactics"
         :key="t"
@@ -119,10 +123,15 @@ const title = (m: March) =>
       </button>
     </div>
     <small>{{ doctrine[setting(m, defending)] }}离线后按当前战术继续交战。</small>
+    <p v-if="m.Pilot"><em>机甲协同参战</em> · 战败或被击毁时自动返航</p>
+    <p v-if="m.Support">
+      <em>{{ v.Peers[m.Support.Owner].Name }}派出 {{ sum(m.Support.Force) }} 台援军</em> ·
+      {{ m.Support.Arrive > v.War ? rest(m.Support.Arrive - v.War) + ' 后抵达' : '已抵达' }}
+    </p>
     <button v-if="!defending && v.War < m.Arrive" class="row" @click="send({ Kind: 'recall' })">
       撤回部队 <em>保留战损，不退行动点</em>
     </button>
-  </template>
+  </section>
 
   <template v-if="!active.length">
     <h3>自动驻防</h3>
@@ -163,14 +172,27 @@ const title = (m: March) =>
         >{{ r.Assisted ? '增援' : r.Defense ? '防守' : '进攻' }}{{ r.Won ? '胜利' : '失利' }}</span
       >
       {{
-        r.Kind === 'siege' ? '基地防御' : r.Kind === 'pvp' ? '前哨站' : r.Kind === 'relay' ? '哨塔' : '敌营'
+        r.Kind === 'carrier'
+          ? '赤蚀母舰'
+          : r.Kind === 'siege'
+            ? '基地防御'
+            : r.Kind === 'pvp'
+              ? '前哨站'
+              : r.Kind === 'relay'
+                ? '哨塔'
+                : '敌营'
       }}
       · 送修 {{ sum(r.Damaged) }} 台
       <small
         >第 {{ 1 + Math.floor(r.Time / 86400) }} 天 {{ clock(r.Time) }} ·
-        {{ r.Kind === 'siege' ? '赤蚀军团' : r.Enemy < 0 ? '野外守军' : v.Peers[r.Enemy].Name }} · ({{
-          r.At.X
-        }}, {{ r.At.Y }})</small
+        {{
+          r.Kind === 'carrier' || r.Kind === 'siege'
+            ? '赤蚀军团'
+            : r.Enemy < 0
+              ? '野外守军'
+              : v.Peers[r.Enemy].Name
+        }}
+        · ({{ r.At.X }}, {{ r.At.Y }})</small
       >
     </summary>
     <div class="body">
@@ -257,5 +279,25 @@ h3 small {
   float: right;
   font-weight: normal;
   font-size: 12px;
+}
+.remaining {
+  display: none;
+}
+@media (max-height: 420px) {
+  .engaged h3,
+  .engaged .progress {
+    display: none;
+  }
+  .engaged .row {
+    padding-block: 2px;
+    min-height: 44px;
+  }
+  .engaged .remaining {
+    display: block;
+    text-align: right;
+  }
+  .engaged .segments {
+    margin-block: 3px 8px;
+  }
 }
 </style>

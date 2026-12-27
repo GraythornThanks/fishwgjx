@@ -40,6 +40,8 @@ func (w *World) resolve(p *Player, c *Combat) {
 	loot := 0
 	if won {
 		switch m.Kind {
+		case "carrier":
+			w.breakSection(p)
 		case "camp":
 			s.Ready = w.War + 4*Hour
 			w.suppress(s)
@@ -110,7 +112,7 @@ func (w *World) resolve(p *Player, c *Combat) {
 	}
 	if won {
 		p.Totals.Victories++
-		if m.Kind != "camp" {
+		if m.Kind == "relay" || m.Kind == "pvp" {
 			p.Totals.Captured++
 		}
 	} else {
