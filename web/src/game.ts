@@ -287,6 +287,12 @@ export interface Siege {
   Fight: Combat | null
 }
 export interface State {
+  Blocker: {
+    Kind: 'hq' | 'reserve' | 'capacity' | 'guard'
+    Lane: number
+    Index: number
+    Limit?: number
+  } | null
   Spotlight: Spotlight
   NextSpotlight: Spotlight
   ExpansionAt: number

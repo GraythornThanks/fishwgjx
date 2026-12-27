@@ -4,12 +4,13 @@ import Icon from './Icon.vue'
 import { type State, duration, policies, sum } from './game'
 
 const props = defineProps<{
+  plan?: boolean
   v: State
   send: (cmd: Record<string, unknown>) => Promise<boolean>
 }>()
 const emit = defineEmits<{ close: [] }>()
 const me = computed(() => props.v.Me)
-const section = ref(0)
+const section = ref(props.plan ? 1 : 0)
 const reserve = ref(me.value.Reserve)
 const policy = ref(me.value.Focus)
 const goal = ref([...me.value.TrainGoal])

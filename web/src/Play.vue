@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref, nextTick, watch } from 'vue'
 import Icon from './Icon.vue'
+import Briefing from './Briefing.vue'
+import { agenda, type Suggestion } from './agenda'
 import Field from './Field.vue'
 import Relic from './Relic.vue'
 import Layouts from './Layouts.vue'
@@ -136,6 +138,8 @@ const title: Record<string, string> = {
   records: '荣誉记录',
   glance: '速览',
   more: '更多',
+  brief: '今日安排',
+  plan: '托管',
   jobs: '队列',
   base: '基地管理',
   site: '野外行动',
@@ -464,21 +468,28 @@ function switchGlance() {
   tab.value = ''
   focusMode.value = !focusMode.value
 }
-const nextSite = computed(() => props.v.Sites.find((s) => s.Kind === 'ruin' && !s.Inspected[me.value.ID]))
-const objective = computed(() =>
-  openMine.value
-    ? '建造第二座采矿站'
-    : nextSite.value
-      ? '探索' + nextSite.value.Name
-      : props.v.Land === 0
-        ? '占领远望哨塔'
-        : '查看中央信标',
-)
+const suggestions = computed(() => agenda(props.v, !!unread.value))
+const lead = computed(() => suggestions.value[0])
+function goTo(a: Suggestion) {
+  if (a.site) return visit(a.site)
+  if (a.go === 'mine') {
+    if (openMine.value && !glance.value) startBuild('mine')
+    return
+  }
+  if (a.go === 'beacon' || a.go === 'special') {
+    show(a.go === 'beacon' ? 'roster' : 'research')
+    nextTick(() =>
+      panel.value
+        ?.querySelector(a.go === 'beacon' ? '.beaconHead' : '.special')
+        ?.scrollIntoView({ block: 'start' }),
+    )
+    return
+  }
+  show(a.go)
+}
 function guide() {
-  if (openMine.value) startBuild('mine')
-  else if (nextSite.value) visit(nextSite.value)
-  else if (!props.v.Land) show('explore')
-  else show('roster')
+  if (lead.value.key === 'mine') goTo(lead.value)
+  else show('brief')
 }
 let lastKey = 0
 function key(e: KeyboardEvent) {
@@ -603,8 +614,11 @@ scaleWindow()
             <Icon :name="phase(v.Time) === 3 ? 'moon' : 'sun'" :size="22" />{{ phases[phase(v.Time)] }}
             <span>第 {{ 1 + Math.floor(v.Time / 86400) }} 天</span><b>世界 Lv.{{ v.Level }}</b>
           </button>
-          <button class="objective" @click="guide">
-            <span class="objectiveMark">!</span><span><small>开拓任务</small>{{ objective }}</span
+          <button class="objective" :key="lead.key" @click="guide">
+            <span class="objectiveMark">!</span
+            ><span
+              ><small>{{ lead.key === 'mine' ? '开拓任务' : '今日安排' }}</small
+              >{{ lead.title }}</span
             ><strong>›</strong>
           </button>
         </div>
@@ -700,7 +714,7 @@ scaleWindow()
       <button
         class="last"
         @click="
-          show(siege || incoming || assistance ? 'front' : unread ? 'report' : me.March ? 'front' : 'logs')
+          show(siege || incoming || assistance ? 'front' : unread ? 'report' : me.March ? 'front' : 'brief')
         "
       >
         {{
@@ -714,7 +728,7 @@ scaleWindow()
                   ? headline
                   : me.March
                     ? '部队出征中 · ' + rest(me.March.End - v.War)
-                    : me.Logs[0].Text
+                    : '今日安排 · ' + lead.title + ' ›'
         }}
       </button>
     </div>
@@ -734,6 +748,16 @@ scaleWindow()
           <button aria-label="关闭" @click="close">×</button>
         </div>
         <div class="content" ref="panel">
+          <Briefing
+            v-if="tab === 'brief'"
+            :v="v"
+            :map="map"
+            :compact="glance"
+            :suggestions="suggestions"
+            :send="send"
+            @page="show"
+            @visit="goTo"
+          />
           <template v-if="tab === 'more'">
             <div class="menu">
               <button
@@ -744,6 +768,11 @@ scaleWindow()
                 <Icon :name="id === 'info' ? 'mech' : id" />{{ title[id] }}
               </button>
             </div>
+            <button class="row" @click="show('brief')">
+              <Icon name="logs" /><span
+                >今日安排<small>{{ lead.title }}</small></span
+              ><em>›</em>
+            </button>
             <button class="row" @click="show('chart')"><Icon name="locate" />战区图<em>›</em></button>
             <button v-if="!tiny" class="row" @click="centerOn('home')">返回基地</button
             ><button v-if="!tiny" class="row" @click="centerOn('locate')">定位机甲</button>
@@ -1149,7 +1178,14 @@ scaleWindow()
               <small v-else-if="site.Owner < 0">机甲停在 3 格内时，可在编队中选择协同参战。</small>
             </template>
           </template>
-          <Steward v-else-if="tab === 'auto'" :v="v" :send="send" @close="close" />
+          <Steward
+            v-else-if="tab === 'auto' || tab === 'plan'"
+            :key="tab"
+            :plan="tab === 'plan'"
+            :v="v"
+            :send="send"
+            @close="close"
+          />
           <Layouts
             @interact="flash('')"
             v-else-if="tab === 'layouts'"
@@ -1291,7 +1327,7 @@ scaleWindow()
             <button class="row" @click="show('operation')">
               联合行动 · 赤蚀母舰 <em>{{ v.Operation.Count }} / 4 ›</em>
             </button>
-            <h3>中央信标 · {{ v.Beacon }} / 4</h3>
+            <h3 class="beaconHead">中央信标 · {{ v.Beacon }} / 4</h3>
             <p>每人每周最多贡献两份。修复成功后全员下周维修缩短基础耗时的 1/8，失败返还捐款。</p>
             <button
               class="primary"
@@ -1302,6 +1338,7 @@ scaleWindow()
             </button>
           </template>
           <template v-else-if="tab === 'info'">
+            <button class="row" @click="show('brief')"><Icon name="logs" />今日安排<em>›</em></button>
             <p class="danger" v-if="v.Paused">
               主机写入失败，已暂停游戏。请检查存档目录和磁盘空间，主机将自动重试。
             </p>
