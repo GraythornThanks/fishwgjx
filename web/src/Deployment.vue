@@ -1,0 +1,223 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { type State, type Site, type March, duration, sum } from './game'
+import { usePreview, type Preview } from './preview'
+import { abilities, doctrine, tactics, roles } from './units'
+import Icon from './Icon.vue'
+
+interface Plan extends Preview {
+  March: March | null
+  Forecast: { Guard: number[]; Won: boolean; Rounds: number; Active: number; Damaged: number } | null
+}
+const props = defineProps<{
+  v: State
+  site?: Site
+  base: number
+  owner: number
+  send: (cmd: Record<string, unknown>) => Promise<boolean>
+}>()
+const emit = defineEmits<{ close: []; path: [m?: March] }>()
+const me = computed(() => props.v.Me)
+const target = props.site?.ID || 0
+const enemy = ref(props.site?.Owner ?? props.owner)
+const changed = computed(() => !!props.site && props.site.Owner !== enemy.value)
+const tactic = ref(0)
+const squad = ref<number[]>([])
+const submitting = ref(false)
+const total = computed(() => sum(squad.value))
+const rest = (seconds: number) => duration(seconds / props.v.Speed)
+const name = computed(() => props.site?.Name || props.v.Peers[enemy.value]?.Name + '的前哨站')
+function fill() {
+  const available = me.value.Troops
+  const next = [0, 0, 0, 0, 0]
+  for (let n = 1; n <= 12; n++) for (let i = 0; i < 5 && sum(next) < 12; i++) if (available[i] >= n) next[i]++
+  squad.value = next
+}
+fill()
+const order = computed(() => {
+  if (!total.value) return
+  return {
+    Kind: 'dispatch',
+    Seat: me.value.ID + 1,
+    ID: target,
+    Enemy: enemy.value,
+    Index: props.base,
+    ExpectedOwner: target ? enemy.value + 2 : 0,
+    Force: squad.value,
+    Tactic: tactic.value,
+    Confirm: enemy.value >= 0,
+  }
+})
+const condition = computed(() =>
+  [
+    me.value.Troops.join('/'),
+    me.value.Seq,
+    me.value.AP,
+    me.value.Special,
+    me.value.Lv.join('/'),
+    props.site?.Owner,
+    Number((props.site?.Ready || 0) > props.v.War),
+    props.v.Level,
+    props.v.Ally,
+    ...props.v.Peers.map((o) => [o.Protected, o.Buildings?.length].join('/')),
+  ].join(','),
+)
+const { result, failed, refresh } = usePreview<Plan>(order, condition)
+const march = computed(() => result.value?.March)
+const prediction = computed(() => result.value?.Forecast)
+const guard = computed(() =>
+  prediction.value?.Guard.map((n, i) => (n ? roles[i] + '×' + n : ''))
+    .filter(Boolean)
+    .join(' · '),
+)
+watch(march, (m) => emit('path', m || undefined))
+onBeforeUnmount(() => emit('path', undefined))
+async function dispatch() {
+  if (changed.value && props.site) {
+    enemy.value = props.site.Owner
+    refresh()
+    return
+  }
+  if (failed.value || result.value?.Reason) {
+    refresh()
+    return
+  }
+  if (!order.value || !result.value?.OK || submitting.value) return
+  submitting.value = true
+  try {
+    if (await props.send(order.value)) emit('close')
+    else refresh()
+  } finally {
+    submitting.value = false
+  }
+}
+</script>
+
+<template>
+  <div class="formation">
+    <div class="head">
+      <b>{{ name }}</b
+      ><em>{{ total }} / 12 台</em>
+    </div>
+    <div class="box route" aria-live="polite">
+      <template v-if="march">
+        <div>
+          <b>{{ march.Route.length - 1 }} 格</b> · 行军 {{ rest(march.Arrive - march.Start) }} · 交火
+          {{ rest(march.End - march.Arrive) }}
+        </div>
+        <small
+          >过桥 {{ march.Bridges }} 格 · 破墙 {{ march.Breaches }} 格 ·
+          {{ march.Batteries?.length || 0 }} 座炮塔覆盖</small
+        >
+        <template v-if="prediction">
+          <div class="result" :class="{ danger: !prediction.Won }">
+            {{ prediction.Won ? '预计取胜' : '预计失利' }} · {{ prediction.Rounds }} 轮 · 预计送修
+            {{ prediction.Damaged }} 台
+          </div>
+          <small>{{ guard }}</small>
+        </template>
+        <p v-else class="danger">
+          进攻{{ v.Peers[enemy].Name }}会发出预警并解除自身停战护盾。对方守军和援军在接敌时确定。
+        </p>
+      </template>
+      <span v-else-if="!total">选择 1 至 12 台单位</span>
+      <span v-else-if="failed || result?.Reason" class="danger">{{
+        result?.Reason || '预检失败，请重试'
+      }}</span>
+      <span v-else>正在规划行军路线…</span>
+    </div>
+    <div class="segments">
+      <button v-for="(name, i) in tactics" :key="i" :class="{ on: tactic === i }" @click="tactic = i">
+        {{ name }}
+      </button>
+    </div>
+    <small>{{ doctrine[tactic] }}</small>
+    <div class="row number" v-for="(u, i) in v.Train" :key="i">
+      <Icon :name="'unit-' + i" :size="29" />
+      <span
+        >{{ u.Name }} · {{ me.Troops[i] }}<small>{{ abilities[i].split(' · ')[0] }}</small></span
+      >
+      <button :aria-label="'移出' + u.Name" :disabled="squad[i] === 0" @click="squad[i]--">−</button>
+      <b>{{ squad[i] }}</b>
+      <button
+        :aria-label="'编入' + u.Name"
+        :disabled="total >= 12 || squad[i] >= me.Troops[i]"
+        @click="squad[i]++"
+      >
+        +
+      </button>
+    </div>
+    <div class="segments">
+      <button @click="squad = [0, 0, 0, 0, 0]">清空</button>
+      <button @click="fill">自动编队</button>
+    </div>
+    <div class="deployFooter">
+      <button class="primary" :disabled="submitting || !total || (!failed && !result)" @click="dispatch">
+        {{
+          changed
+            ? '控制者已变化 · 重新预检'
+            : failed || result?.Reason
+              ? '重新预检'
+              : (enemy >= 0 ? '确认进攻' : '派出部队') + ' · 1 行动点'
+        }}
+      </button>
+    </div>
+  </div>
+</template>
+<style scoped>
+.deployFooter {
+  position: sticky;
+  bottom: -1px;
+  z-index: 1;
+  background: #172d39;
+  box-shadow: 0 -6px 9px #172d39be;
+  padding: 6px 0 3px;
+}
+.deployFooter button {
+  margin: 0;
+}
+.formation {
+  scroll-margin-bottom: 65px;
+}
+.formation :is(button:not(.primary), input) {
+  scroll-margin-bottom: 60px;
+}
+
+.head {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  align-items: center;
+}
+.route {
+  margin: 8px 0;
+  min-height: 68px;
+}
+.route b {
+  color: #f5fffc;
+}
+.route .result {
+  margin-top: 5px;
+}
+.route p {
+  font-size: 13px;
+  margin-bottom: 0;
+}
+.route small {
+  line-height: 1.45;
+  display: block;
+  font-size: 12px;
+}
+.number {
+  padding: 4px 1px;
+}
+.number span {
+  font-size: 14px;
+}
+.number small {
+  font-size: 12px;
+}
+.number button {
+  padding: 0;
+}
+</style>

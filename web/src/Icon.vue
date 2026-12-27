@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { vehicleURL } from './units'
 import { art, surface, pen, steel, white } from './art'
 const props = withDefaults(defineProps<{ name: string; size?: number }>(), { size: 24 })
 const patterns: Record<string, string[]> = {
@@ -216,6 +217,7 @@ const patterns: Record<string, string[]> = {
   ],
 }
 const src = computed(() => {
+  if (props.name.startsWith('unit-')) return vehicleURL(Number(props.name.slice(5)))
   const lines = patterns[props.name]
   if (!lines) return art(props.name).toDataURL()
   const c = surface(14)

@@ -2,6 +2,7 @@
 import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import {
   type State,
+  type March,
   type MapData,
   type Point,
   type Draft,
@@ -16,6 +17,7 @@ import {
 } from './game'
 import { art, pen, ink } from './art'
 import { landscape } from './terrain'
+import { drawMarch } from './march'
 import type { Preview } from './preview'
 import Icon from './Icon.vue'
 const props = defineProps<{
@@ -23,6 +25,7 @@ const props = defineProps<{
   map: MapData
   draft: Draft | null
   focus: Point | null
+  planned?: March
   camera?: CameraState
   preview?: Preview
 }>()
@@ -286,22 +289,11 @@ function render() {
   const mx = pos.X * 16 + 8,
     my = pos.Y * 16 - 10 + (tick % 2)
   for (let i = 0; i < 4; i++) p(mx - 4 + i, my + i, 8 - 2 * i, 1, '#fff48a')
-  if (me.March) {
-    const m = me.March,
-      war = v.War + Math.min(1, (t - frameTime) / 1000) * v.Speed
-    const k = Math.floor(clamp((war - m.Start) / (m.Arrive - m.Start), 0, 1) * (m.Route.length - 1))
-    for (let j = k + 1; j < m.Route.length; j++) {
-      const pt = m.Route[j]
-      p(pt.X * 16 + 7, pt.Y * 16 + 7, 2, 2, '#57e4ef')
-    }
-    for (let j = 0; j < Math.min(3, k + 1); j++) {
-      const pt = m.Route[k - j]
-      draw('tower', pt)
-    }
-    if (war >= m.Arrive) {
-      const end = m.Route[m.Route.length - 1]
-      p(end.X * 16 + 4, end.Y * 16 + 5, 8, 6, tick % 2 ? '#ffad3c' : '#fff3ae')
-    }
+  const war = v.War + Math.min(1, (t - frameTime) / 1000) * v.Speed
+  if (props.planned) drawMarch(c, v, props.planned, me.ID, war, t, true)
+  if (me.March) drawMarch(c, v, me.March, me.ID, war, t)
+  for (const peer of v.Peers) {
+    if (peer.Incoming) drawMarch(c, v, peer.Incoming, peer.ID, war, t)
   }
   if (phase(v.Time) >= 2) {
     p(0, 0, 1280, 1280, phase(v.Time) === 2 ? '#ed77322e' : '#101f536a')

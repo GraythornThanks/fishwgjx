@@ -20,7 +20,11 @@ const available = computed(
 const owned = computed(() =>
   me.value.Troops.map(
     (n, i) =>
-      n + me.value.Repairing[i] + (me.value.March?.Force[i] || 0) + Number(me.value.Jobs[2]?.Index === i),
+      n +
+      me.value.Guarding[i] +
+      me.value.Repairing[i] +
+      (me.value.March?.Force[i] || 0) +
+      Number(me.value.Jobs[2]?.Index === i),
   ),
 )
 const planned = computed(() => sum(owned.value.map((n, i) => Math.max(n, goal.value[i]))))
@@ -115,7 +119,7 @@ async function save() {
     <small v-if="!available" class="danger">请输入 0 至 24,000 之间的整数。</small>
     <small v-else>仅限制托管花费。手动队列开工时可使用保留金属。</small>
     <h3>补兵目标 · {{ sum(goal) }} / {{ v.Capacity }}</h3>
-    <small>出征中、维修中及训练中的单位均已计入现有数。</small>
+    <small>出征、守备、维修和训练中的单位均已计入现有数。</small>
     <div class="row number" v-for="(u, i) in v.Train" :key="i">
       <span
         >{{ u.Name }}<small>现有 {{ owned[i] }} 台</small></span

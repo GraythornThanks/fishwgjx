@@ -120,6 +120,7 @@ try {
   )
   await btn(opponent, '探索').click()
   await btn(opponent, /^远望哨塔.*31, 17/).click()
+  await opponent.getByText(/控制者 · 青岚/).waitFor()
   await btn(opponent, '编队出征').click()
   await btn(opponent, /确认进攻/).click()
   await page.locator('.alerts .danger').waitFor()

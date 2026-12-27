@@ -2,12 +2,16 @@
 import { computed, onMounted, onBeforeUnmount, ref, nextTick } from 'vue'
 import Icon from './Icon.vue'
 import Field from './Field.vue'
+import Deployment from './Deployment.vue'
+import Front from './Front.vue'
+import { abilities } from './units'
 import { usePreview } from './preview'
 import Report from './Report.vue'
 import Steward from './Steward.vue'
 import {
   type MapData,
   type State,
+  type March,
   type Draft,
   type CameraState,
   type Point,
@@ -20,7 +24,6 @@ import {
   dist,
   point,
   occupied,
-  sum,
   emptyMine,
   hint,
   phase,
@@ -73,6 +76,7 @@ const title: Record<string, string> = {
   site: '野外行动',
   info: '指挥官',
   battle: '编队出征',
+  front: '前线指挥',
   enemy: '前线侦察',
   beacon: '中央信标',
 }
@@ -111,8 +115,8 @@ const focusMode = ref(false),
 const scaleWindow = () => {
   tiny.value = innerWidth < 320 || innerHeight < 280
 }
-const callsign = ref(''),
-  squad = ref<number[]>([])
+const callsign = ref('')
+const plannedMarch = ref<March>()
 const cost = computed(() => {
   const d = draft.value
   return !d || d.id ? 0 : props.map.Catalog[d.kind].Price * (d.at && d.to ? 1 + dist(d.at, d.to) : 1)
@@ -160,14 +164,6 @@ const previewNote = computed(() => {
   if (d.kind === 'wall' && !d.id) return preview.value.Count > 1 ? preview.value.Count + ' 格' : '可再点终点'
   return '朝' + direction[d.dir] + '  ' + d.at.X + ', ' + d.at.Y
 })
-const outgoing = computed(() =>
-  Math.floor(
-    (squad.value.reduce((n, v, i) => n + v * props.map.Strength[i], 0) *
-      (100 + (me.value.Lv[4] - 1) * 4 + (me.value.Lv[5] - 1) * 3 + (me.value.Special === 2 ? 6 : 0))) /
-      100,
-  ),
-)
-const pvp = computed(() => !site.value || site.value.Owner !== -1)
 function close() {
   tab.value = ''
   draft.value = null
@@ -271,10 +267,16 @@ async function doClose(action: Record<string, unknown>) {
 }
 function depart() {
   if (tab.value === 'enemy') siteID.value = 0
-  squad.value = [0, 0, 0, 0, 0]
-  for (let n = 1; n <= 12; n++)
-    for (let i = 0; i < 5 && sum(squad.value) < 12; i++) if (n <= me.value.Troops[i]) squad.value[i]++
   show('battle')
+}
+function visitFront(at: Point) {
+  if (tiny.value) {
+    props.flash('放大窗口即可查看地图')
+    return
+  }
+  close()
+  focusMode.value = false
+  nextTick(() => field.value?.focusAt(at))
 }
 function visit(s: Site) {
   field.value?.focusAt(s)
@@ -322,11 +324,6 @@ function guide() {
   else if (nextSite.value) visit(nextSite.value)
   else if (!props.v.Land) show('explore')
   else show('roster')
-}
-function adjust(i: number, delta: number) {
-  const a = squad.value
-  if (delta > 0 && (sum(a) >= 12 || a[i] >= me.value.Troops[i])) return
-  a[i] = Math.max(0, a[i] + delta)
 }
 let lastKey = 0
 function key(e: KeyboardEvent) {
@@ -412,6 +409,7 @@ scaleWindow()
           :map="map"
           :draft="draft"
           :preview="preview"
+          :planned="plannedMarch"
           :camera="camera"
           @remember="camera = $event"
           :focus="marker"
@@ -430,7 +428,7 @@ scaleWindow()
           </button>
         </div>
         <div class="alerts" v-if="!draft">
-          <button v-if="incoming" class="danger" @click="show('logs')">
+          <button v-if="incoming" class="danger" @click="show('front')">
             {{ incoming.Name }} 来袭 · {{ rest(incoming.Incoming!.End - v.War) }}
           </button>
           <button
@@ -440,7 +438,7 @@ scaleWindow()
           >
             <Icon name="logs" :size="19" />{{ headline }} ›
           </button>
-          <button v-if="me.March" @click="show('army')">
+          <button v-if="me.March" @click="show('front')">
             部队{{ v.War < me.March.Arrive ? '行军' : '交战' }}中 · {{ rest(me.March.End - v.War) }}
           </button>
           <button v-if="me.Route?.length" @click="send({ Kind: 'stop' })">
@@ -506,7 +504,10 @@ scaleWindow()
         <b>{{ job ? slot(i, job.Index).Name : me.Queues[i]?.length ? '等待条件' : '空闲' }}</b>
         <small>{{ job ? rest(job.End - v.Time) : me.Auto[i] ? '托管中' : '手动' }}</small>
       </button>
-      <button class="last" @click="show(unread && !incoming ? 'report' : 'logs')">
+      <button
+        class="last"
+        @click="show(incoming ? 'front' : unread ? 'report' : me.March ? 'front' : 'logs')"
+      >
         {{
           incoming
             ? '⚠ ' + incoming.Name + ' 正在进攻'
@@ -659,12 +660,16 @@ scaleWindow()
             </div>
             <div v-if="lane === 2">
               <p>兵位 {{ v.Population }} / {{ v.Capacity }} · 每支出征队伍最多 12 台</p>
+              <button class="row" @click="show('front')">前线指挥与自动驻防 <em>›</em></button>
               <div class="box" v-if="me.March">
                 <b
                   >{{ v.War < me.March.Arrive ? '正在行军' : '交战中' }} · 还需
                   {{ rest(me.March.End - v.War) }}</b
                 >
-                <p>战力 {{ me.March.Power }}，预估守军 {{ me.March.Resist }}</p>
+                <p>
+                  已派出 {{ me.March.Force.reduce((a, b) => a + b, 0) }} 台，沿途
+                  {{ me.March.Batteries?.length || 0 }} 座炮塔覆盖。
+                </p>
                 <button v-if="v.War < me.March.Arrive" class="row" @click="send({ Kind: 'recall' })">
                   撤回部队 · 不退行动点
                 </button>
@@ -682,11 +687,14 @@ scaleWindow()
                 "
               >
                 <span
-                  >{{ slot(lane, i).Name }} {{ lane === 2 ? '× ' + me.Troops[i] : 'Lv.' + me.Lv[i] }}
+                  ><Icon v-if="lane === 2" :name="'unit-' + i" :size="25" />{{ slot(lane, i).Name }}
+                  {{ lane === 2 ? '× ' + me.Troops[i] : 'Lv.' + me.Lv[i] }}
+                  <small v-if="lane === 2">{{ abilities[i] }}</small>
                   <small v-if="lane === 2 && me.Repairing[i]"
                     >{{ me.Repairing[i] }} 台维修中 · {{ rest(me.Repaired[i] - v.Time) }}</small
                   >
-                  <small v-else>{{
+                  <small v-if="lane === 2 && me.Guarding[i]">驻防中 {{ me.Guarding[i] }} 台</small>
+                  <small>{{
                     slot(lane, i).Reason || slot(lane, i).Cost + ' 金属 · ' + rest(slot(lane, i).Duration)
                   }}</small> </span
                 ><em>{{
@@ -707,7 +715,7 @@ scaleWindow()
               <h3>阵营专精</h3>
               <button
                 class="row"
-                v-for="(name, i) in ['开采 · 每小时多 4 金属', '突击 · 部队战力 +6%', '坚守 · 守军防御 +8']"
+                v-for="(name, i) in ['开采 · 每小时多 4 金属', '突击 · 部队战力 +6%', '坚守 · 驻防耐久 +9%']"
                 :key="i"
                 @click="send({ Kind: 'special', Index: i })"
               >
@@ -825,40 +833,26 @@ scaleWindow()
             </template>
           </template>
           <Steward v-else-if="tab === 'auto'" :v="v" :send="send" @close="close" />
-          <template v-else-if="tab === 'battle'">
-            <p>
-              {{ site?.Name || '敌方前哨站' }} · 预计战力 <b>{{ outgoing }}</b> · {{ sum(squad) }} / 12
-            </p>
-            <div class="row number" v-for="(u, i) in v.Train" :key="i">
-              <span
-                >{{ u.Name }}<small>可用 {{ me.Troops[i] }} · 战力 {{ map.Strength[i] }}</small></span
-              ><button @click="adjust(i, -1)">−</button><b>{{ squad[i] }}</b
-              ><button @click="adjust(i, 1)">+</button>
-            </div>
-            <p v-if="pvp" class="danger">即将攻击其他玩家。对方会收到预警，进攻将取消自身护盾。</p>
-            <button
-              class="primary"
-              :disabled="!sum(squad) || !me.AP || !!me.March"
-              @click="
-                doClose({
-                  Kind: 'dispatch',
-                  ID: siteID,
-                  Enemy: owner,
-                  Index: selected,
-                  Force: squad,
-                  Confirm: pvp,
-                })
-              "
-            >
-              {{ pvp ? '确认进攻' : '派出部队' }} · 1 行动点
-            </button>
-          </template>
+          <Deployment
+            v-else-if="tab === 'battle'"
+            :v="v"
+            :site="site"
+            :owner="owner"
+            :base="selected"
+            :send="send"
+            @path="plannedMarch = $event"
+            @close="close"
+          />
+          <Front v-else-if="tab === 'front'" :v="v" :send="send" @locate="visitFront" />
           <template v-else-if="tab === 'report' && me.Report">
             <Report :report="me.Report" :pending="me.PendingRefund" />
             <button class="row" @click="show('logs')">查看详细战报 <em>›</em></button>
             <button class="row" @click="show('auto')">调整托管计划 <em>›</em></button>
           </template>
           <template v-else-if="tab === 'logs'">
+            <button class="row" @click="show('front')">
+              <Icon name="army" />前线指挥与战斗回顾 <em>›</em>
+            </button>
             <button v-if="me.Report" class="row" @click="show('report')">
               <Icon name="logs" />{{ headline }}<em>›</em>
             </button>

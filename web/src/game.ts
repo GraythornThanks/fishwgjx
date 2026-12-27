@@ -22,7 +22,59 @@ export interface MapData {
   Catalog: Record<string, { Name: string; Size: number; Price: number }>
   Strength: number[]
 }
+export interface Battery extends Point {
+  First: number
+  Shots: number
+  At: number[]
+}
+export interface Round {
+  HP: number[]
+  Alive: number[]
+  Damage: number[]
+  Tactic: number[]
+}
+export interface Fighter {
+  Role: number
+  Side: number
+  Owner: number
+  X: number
+  HP: number
+  MaxHP: number
+}
+export interface Combat {
+  Units: Fighter[]
+  Orders: number[]
+  Summary: Round[]
+  Shots: { From: number; To: number; Damage: number }[] | null
+  Round: number
+}
+export interface BattleRecord {
+  Time: number
+  Enemy: number
+  Kind: string
+  At: Point
+  Travel: number
+  Damage?: number
+  FirstShot: number
+  Towers: number
+  Salvos: number
+  Bridges: number
+  Breaches: number
+  Won: boolean
+  Defense: boolean
+  Troops: number[]
+  Damaged: number[]
+  Loot: number
+  Rounds: Round[]
+}
 export interface March {
+  TargetAt: Point
+  Times: number[]
+  Tactic: number
+  Batteries: Battery[] | null
+  Bridges: number
+  Breaches: number
+  Hits: { At: number; Battery: number; Target: number; Damage: number }[] | null
   Kind: string
   Target: number
   Enemy: number
@@ -70,6 +122,9 @@ export interface Bulletin {
   Changes: Ledger
 }
 interface Player {
+  Guarding: number[]
+  DefenseOrder: number
+  Battles: BattleRecord[] | null
   Totals: Ledger
   Report: Bulletin | null
   PendingRefund: number
@@ -134,6 +189,7 @@ export interface Peer {
   Incoming: March | null
 }
 export interface State {
+  Fights: (Combat | null)[]
   LaneStatus: string[]
   PatrolStatus: string
   Boot: string
@@ -197,8 +253,8 @@ export const hint: Record<string, string> = {
   hq: '指挥中心决定建筑和科技的等级上限。升级与科研可同时进行，阵营专精在科研中选择。',
   mine: '矿脉自动生产金属。第二站每小时额外提供 8 金属，两站共享等级。',
   barracks: '训练部队。每升一级增加 2 个兵位，训练加速 6%，最高 40%。',
-  tower: '保护 5 格内的前线据点，每座提供 12 防御，最多叠加两座。',
-  wall: '按住拖出一排围墙。前线每一格墙或门提供 1 防御，最多 10 点。',
+  tower: '拦截 5 格内经过的敌军。覆盖路线越长，开火越早，最多 2 座参战，每座最多拦截 3 次。',
+  wall: '拖动或点选两端连建。前线围墙会迫使敌军绕道或花时间破墙，攻方火炮能加快破墙。',
   gate: '只允许己方单位通过，可与围墙免费互换。',
   radar: '点亮附近区域，可探测 10 格内的敌方建筑和机甲。',
   repair: '全军并行维修耗时从 2 小时缩短到 90 分钟，建造多座不重复加速。',

@@ -1,0 +1,171 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { type State, type Point, type March, type Round, clock, duration, sum } from './game'
+import Encounter from './Encounter.vue'
+import { roles, tactics, doctrine } from './units'
+const props = defineProps<{ v: State; send: (cmd: Record<string, unknown>) => Promise<boolean> }>()
+const emit = defineEmits<{ locate: [pt: Point] }>()
+const me = computed(() => props.v.Me)
+const active = computed(() =>
+  props.v.Peers.flatMap((peer) => {
+    const m = peer.ID === me.value.ID ? me.value.March : peer.Incoming
+    return m ? [{ m, seat: peer.ID, defending: peer.ID !== me.value.ID, fight: props.v.Fights[peer.ID] }] : []
+  }),
+)
+const rest = (seconds: number) => duration(seconds / props.v.Speed)
+const target = (m: March) =>
+  m.Kind === 'pvp' ? '前哨站' : props.v.Sites.find((s) => s.ID === m.Target)?.Name || '野外据点'
+const units = (s: number[]) =>
+  s
+    .map((n, i) => (n ? roles[i] + ' × ' + n : ''))
+    .filter(Boolean)
+    .join(' · ')
+const receiving = (r: Round, defending: boolean) => r.Damage[defending ? 0 : 1]
+const setting = (m: March, defending: boolean) => (defending ? me.value.DefenseOrder : m.Tactic)
+const title = (m: March) =>
+  m.Enemy >= 0 ? props.v.Peers[m.Enemy].Name : m.Kind === 'camp' ? '赤蚀军团' : '中立守军'
+</script>
+
+<template>
+  <template v-for="{ m, seat, defending, fight } in active" :key="seat">
+    <button class="row" @click="emit('locate', m.TargetAt)">
+      <span :class="{ danger: defending }"
+        >{{ defending ? v.Peers[seat].Name + '来袭' : '进攻 · ' + title(m) }}
+        <small>{{ target(m) }} ({{ m.TargetAt.X }}, {{ m.TargetAt.Y }})</small>
+      </span>
+      <em>查看地图 ›</em>
+    </button>
+    <div class="progress">
+      {{
+        v.War < m.Arrive
+          ? '行军中 · ' + rest(m.Arrive - v.War) + ' 后接敌'
+          : '阵地争夺 · 剩余 ' + rest(m.End - v.War)
+      }}
+      <progress :value="v.War - m.Start" :max="m.End - m.Start"></progress>
+    </div>
+    <Encounter v-if="fight" :fight="fight" :attacker="seat" :enemy="m.Enemy" />
+    <p v-else>
+      路线 {{ m.Route.length - 1 }} 格 · 破墙 {{ m.Breaches }} 格 · 已遭拦截
+      {{ m.Hits?.length || 0 }} 次<br />{{ units(m.Force) }}
+    </p>
+    <h3>{{ defending ? '驻防战术' : '出征战术' }}</h3>
+    <div class="segments">
+      <button
+        v-for="(t, i) in tactics"
+        :key="t"
+        :class="{ on: setting(m, defending) === i }"
+        @click="send({ Kind: 'tactic', ID: m.Target, Lane: Number(defending), Tactic: i })"
+      >
+        {{ t }}
+      </button>
+    </div>
+    <small>{{ doctrine[setting(m, defending)] }}离线后按当前战术继续交战。</small>
+    <button v-if="!defending && v.War < m.Arrive" class="row" @click="send({ Kind: 'recall' })">
+      撤回部队 <em>保留战损，不退行动点</em>
+    </button>
+  </template>
+
+  <template v-if="!active.length">
+    <h3>自动驻防</h3>
+    <div class="segments">
+      <button
+        v-for="(t, i) in tactics"
+        :key="t"
+        :class="{ on: me.DefenseOrder === i }"
+        @click="send({ Kind: 'tactic', Lane: 1, Tactic: i })"
+      >
+        {{ t }}
+      </button>
+    </div>
+    <small
+      >{{ doctrine[me.DefenseOrder] }} 接敌时从在营部队抽调最多 8 台。领地超过两处后，每多一处可调上限减 1
+      台，最低 4 台。</small
+    >
+  </template>
+  <h3>交战记录 <small>最近 8 场</small></h3>
+  <p v-if="!me.Battles?.length">首次交战后可在这里回看布防、交火和送修情况。</p>
+  <details
+    v-for="(r, i) in me.Battles"
+    :key="r.Time + '-' + r.Enemy + '-' + r.Kind + '-' + i"
+    class="recordCard"
+  >
+    <summary>
+      <span :class="{ danger: !r.Won }">{{ r.Defense ? '防守' : '进攻' }}{{ r.Won ? '胜利' : '失利' }}</span>
+      {{ r.Kind === 'pvp' ? '前哨站' : r.Kind === 'relay' ? '哨塔' : '敌营' }} · 送修 {{ sum(r.Damaged) }} 台
+      <small
+        >第 {{ 1 + Math.floor(r.Time / 86400) }} 天 {{ clock(r.Time) }} ·
+        {{ r.Enemy < 0 ? '野外守军' : v.Peers[r.Enemy].Name }} · ({{ r.At.X }}, {{ r.At.Y }})</small
+      >
+    </summary>
+    <div class="body">
+      <p>
+        参战 {{ sum(r.Troops) }} 台 · 交火 {{ r.Rounds.length - 1 }} 轮
+        <em v-if="r.Loot">· +{{ r.Loot }} 金属</em><br />{{ units(r.Troops) }}
+      </p>
+      <p v-if="sum(r.Damaged)">送修 · {{ units(r.Damaged) }}</p>
+      <p>
+        行军 {{ duration(r.Travel) }} · 过桥 {{ r.Bridges }} 格 · 破墙 {{ r.Breaches }} 格<br />
+        {{ r.Towers }} 座炮塔拦截 {{ r.Salvos }} 次<span v-if="r.Salvos">
+          · 出发 {{ duration(r.FirstShot) }} 后首发</span
+        >
+      </p>
+      <div class="turn" v-for="(round, j) in r.Rounds" :key="j">
+        <span>{{ j ? '第 ' + j + ' 轮' : '接敌前' }}</span>
+        <b>{{ tactics[round.Tactic[Number(r.Defense)]] }}</b>
+        <span
+          ><em>造成 {{ round.Damage[Number(r.Defense)] }}</em> · 承受 {{ receiving(round, r.Defense) }}</span
+        >
+      </div>
+      <p>攻方须在九轮内清除守军且仍有单位存活。建筑也计入守军。</p>
+    </div>
+  </details>
+</template>
+<style scoped>
+.recordCard {
+  background: #112732;
+  margin: 7px 0;
+  border: 1px solid #385460;
+}
+summary {
+  cursor: pointer;
+  padding: 10px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+summary span {
+  color: var(--mint);
+  margin: 0 6px 0 1px;
+  font-weight: 600;
+}
+summary .danger {
+  color: #ff9981;
+}
+summary small {
+  display: block;
+  margin-left: 17px;
+  font-size: 12px;
+}
+.body {
+  border-top: 1px solid #385460;
+  padding: 0 11px;
+}
+.body p {
+  font-size: 13px;
+}
+.turn {
+  display: grid;
+  grid-template-columns: 50px 46px 1fr;
+  font-size: 12px;
+  border-bottom: 1px solid #2b4552;
+  padding: 7px 0;
+  color: #bbd4db;
+}
+.turn span:last-child {
+  text-align: right;
+}
+h3 small {
+  float: right;
+  font-weight: normal;
+  font-size: 12px;
+}
+</style>
