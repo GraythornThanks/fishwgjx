@@ -15,6 +15,7 @@ import Chart from './Chart.vue'
 import Pact from './Pact.vue'
 import Records from './Records.vue'
 import Honor from './Honor.vue'
+import Spotlight from './Spotlight.vue'
 import { abilities } from './units'
 import { usePreview } from './preview'
 import Report from './Report.vue'
@@ -1001,6 +1002,7 @@ scaleWindow()
               <Icon name="uplink" :size="32" /><span>卫星扫描<small>实时侦察附近 10 格</small></span
               ><em>{{ me.ScanAt > v.War ? rest(me.ScanAt - v.War) + ' 后' : '选择位置 ›' }}</em>
             </button>
+            <Spotlight :v="v" :busy="busyPilot" @inspect="visit" @scout="moveTo(v.Spotlight)" />
             <h3>已发现的地点</h3>
             <small>今日探索与讨伐回收 {{ me.Bonus }} / 144 金属</small>
             <button class="row" v-for="s in discovered" :key="s.ID" @click="visit(s)">
@@ -1037,7 +1039,7 @@ scaleWindow()
               <Icon :name="siteArt(site, me.ID)" :size="51" /><span
                 >{{ site.Name
                 }}<small
-                  >{{ site.X }}, {{ site.Y }} ·
+                  >{{ site.ID === v.Spotlight.ID ? '本周焦点 · ' : '' }}{{ site.X }}, {{ site.Y }} ·
                   {{
                     (site.Area || 0) === v.Area ? '距机甲 ' + dist(me.Mech, site) + ' 格' : '跨海行动'
                   }}</small
@@ -1177,6 +1179,7 @@ scaleWindow()
               <Icon name="roster" />周榜、赛季与成就<em>›</em>
             </button>
             <Honor :v="v" @inspect="visit" />
+            <Spotlight :v="v" :busy="busyPilot" @inspect="visit" @scout="moveTo(v.Spotlight)" />
             <div v-if="organizing(v)" class="box">
               <b>战线整备 · {{ remaining(v) }} 后可继续扩张</b>
               <p v-if="me.ExchangeAt > v.War">换防冷却 {{ rest(me.ExchangeAt - v.War) }}</p>
@@ -1196,7 +1199,7 @@ scaleWindow()
             <p>点击其他阵营可循信号侦察，机甲不会主动开战。</p>
             <button
               class="row"
-              v-for="o in [...v.Peers].sort((a, b) => b.Score - a.Score)"
+              v-for="o in [...v.Peers].sort((a, b) => b.Score - a.Score || b.FocusHours - a.FocusHours)"
               :key="o.ID"
               @click="scout(o)"
             >
@@ -1208,7 +1211,9 @@ scaleWindow()
                   >{{ o.Online ? '在线' : o.Claimed ? '离线' : '待加入' }} · 进度 {{ o.Power }}
                   {{ o.Protected ? '· 保护中' : '' }}{{ !o.Home ? ' · 未定位' : '' }}</small
                 ></span
-              ><em>{{ o.Score }} 荣誉</em>
+              ><em
+                >{{ o.Score }} 荣誉<small>焦点 {{ o.FocusHours }} 时</small></em
+              >
             </button>
             <p v-if="Math.max(me.LastRaid, me.Shield) > v.War">
               {{ me.LastRaid > v.War ? '失地' : '停战' }}保护剩余

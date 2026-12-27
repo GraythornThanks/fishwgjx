@@ -1,17 +1,19 @@
 <script setup lang="ts">
 import { computed, shallowRef, ref, watch } from 'vue'
-import { colors, duration, type State } from './game'
+import { colors, duration, type Spotlight, type State } from './game'
 import { request } from './connection'
 
 interface Standing {
   ID: number
   Honor: number
+  FocusHours: number
   Rank: number
   Name: string
   Title: string
   Progress: number[]
 }
 interface Board {
+  Spotlight?: Spotlight
   Number: number
   From: number
   Until: number
@@ -52,7 +54,7 @@ const refreshKey = computed(() =>
     props.v.Me.Totals.Victories,
     props.v.Me.Totals.Defended,
     props.v.Me.Route?.length ? 'walking' : props.v.Me.Mech.X + ',' + props.v.Me.Mech.Y,
-    ...props.v.Peers.map((p) => [p.Name, p.Title, p.Claimed, p.Power, p.Score].join(':')),
+    ...props.v.Peers.map((p) => [p.Name, p.Title, p.Claimed, p.Power, p.Score, p.FocusHours].join(':')),
   ].join('|'),
 )
 watch(
@@ -82,6 +84,12 @@ const periods = computed(() => {
 })
 const current = computed(() => periods.value.find((b) => b.Number === period.value) || periods.value[0])
 const live = computed(() => current.value === periods.value[0])
+const showFocus = computed(() => {
+  const b = current.value
+  return (
+    !!b && (!!b.Spotlight || (section.value === 1 && (live.value || b.Rows.some((r) => r.FocusHours > 0))))
+  )
+})
 const day = (time: number) => 1 + Math.floor(time / 86400)
 const progress = (m: Medal) => book.value?.Career[m.Track] || 0
 const unlocked = (m: Medal) => progress(m) >= m.Goal
@@ -131,6 +139,10 @@ async function wear(id: number) {
         <span v-if="live">距结算 {{ remaining((current.Until - v.Time) / v.Speed) }}</span>
         <span v-else>第 {{ day(current.From) }}–{{ day(current.Until - 1) }} 天</span>
       </div>
+      <div v-if="current.Spotlight" class="notice">
+        {{ live ? '本周焦点' : '当周焦点' }} · {{ current.Spotlight.Name }}（{{ current.Spotlight.X }},
+        {{ current.Spotlight.Y }}）
+      </div>
       <div v-if="current.From > (current.Number - 1) * (section ? 2419200 : 604800)" class="notice">
         从第 {{ day(current.From) }} 天升级存档起统计，保留当周已有荣誉。
       </div>
@@ -149,7 +161,12 @@ async function wear(id: number) {
           >
           <em>{{ r.Honor }} 荣誉</em>
         </div>
-        <small v-if="r.Title" class="tag">{{ r.Title }}</small>
+        <small v-if="showFocus || r.Title" class="tag"
+          >{{ r.Title
+          }}<template v-if="showFocus"
+            >{{ r.Title ? ' · ' : '' }}焦点持有 {{ r.FocusHours }} 小时</template
+          ></small
+        >
         <div class="stats">
           <span v-for="(n, i) in r.Progress" :key="i" :title="units[i]"
             >{{ tracks[i] }}<b>{{ n }}</b></span
@@ -158,7 +175,10 @@ async function wear(id: number) {
       </div>
       <div class="notes">
         <b>成功修复信标 {{ current.Signals }} / {{ section === 0 ? 1 : 4 }}</b>
-        <p>按领地荣誉排名，同分并列。零分暂不排名。每 7 天归档周榜，每 4 周结算赛季，完整保留发展进度。</p>
+        <p>
+          按领地荣誉排名。同分看焦点完整持有小时，两项相同则并列，零分暂不排名。每周更换焦点，持有时间不受每日荣誉上限影响。赛季合计
+          4 周，结算后保留发展进度。
+        </p>
         <p>五项记录依次为胜场、建筑升级、勘探地块、科研升级和协作贡献。仅作纪念，不提高战力。</p>
       </div>
     </template>

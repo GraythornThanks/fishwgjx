@@ -103,7 +103,7 @@ const points = computed(() => {
       at: s,
       owner: s.Owner,
       icon: siteArt(s, me.ID),
-      detail: desc,
+      detail: s.ID === v.Spotlight.ID ? '焦点 · ' + desc : desc,
       site: s,
       alert: alert(s),
     })

@@ -276,6 +276,16 @@ function render() {
     const online = st.Relic && st.Inspected[me.ID]
     c.globalAlpha = st.Ready > v.War ? 0.55 : 1
     draw(siteArt(st, me.ID), st, online ? colors[me.ID] : col)
+    if (st.ID === v.Spotlight.ID) {
+      const x = st.X * 16 - 3,
+        y = st.Y * 16 - 9
+      p(x - 1, y - 1, 3, 13, ink)
+      p(x, y, 1, 11, '#ffebbb')
+      p(x + 1, y - 1, 10, 7, ink)
+      p(x + 1, y, 7, 5, '#f6b042')
+      p(x + 1, y, 7, 1, '#ffe895')
+      p(x + 8, y + 1, 2, 3, '#ffda79')
+    }
     if (st.Infested || (st.Kind === 'ruin' && !st.Inspected[me.ID]))
       badge(st.X * 16 + 8, st.Y * 16 - 10, col, false)
     else p(st.X * 16 + 2, st.Y * 16 + 15, 12, 2, online ? colors[me.ID] : col)

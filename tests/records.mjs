@@ -24,6 +24,8 @@ try {
   const period = p.getByLabel('选择排行时段')
   await period.selectOption('1')
   assert.equal(await p.locator('.book .standing').count(), 4)
+  assert.equal(await p.locator('.book .lead').count(), 1)
+  await period.selectOption('2')
   assert.equal(await p.locator('.book .lead').count(), 3)
   await btn(p, '赛季').click()
   await period.selectOption('2')

@@ -20,6 +20,22 @@ func TestBrowserFixture(t *testing.T) {
 		w.Keys[id] = randomCode(5)
 	}
 	switch os.Getenv("WGJX_FIXTURE_KIND") {
+	case "spotlight":
+		for id := range 2 {
+			p := &w.Players[id]
+			for _, target := range []int{3 + 6*id, 6 + 6*id} {
+				p.reveal(w.site(target).Point, 1)
+				run(t, w, p, Action{Kind: "dispatch", ID: target, Force: p.Troops})
+				step(w, Hour, true)
+				if w.site(target).Owner != id {
+					t.Fatal("spotlight station capture failed", target)
+				}
+			}
+		}
+		step(w, 16*Hour-w.Time, true)
+		if w.Players[0].Score != 24 || w.Players[1].Score != 24 || w.Players[0].FocusHours != 15 {
+			t.Fatal("spotlight standings")
+		}
 	case "exchange":
 		prepareExchange(t, w)
 	case "fronts":

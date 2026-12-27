@@ -56,7 +56,7 @@ func TestRankHistoryAndSeason(t *testing.T) {
 	}
 	step(w, 5*Hour, true)
 	before := w.records(0)
-	if len(before.CurrentWeek.Rows) != 3 || before.CurrentWeek.Rows[0].Rank != 1 || before.CurrentWeek.Rows[1].Rank != 1 || before.CurrentWeek.Rows[2].Rank != 3 {
+	if len(before.CurrentWeek.Rows) != 3 || before.CurrentWeek.Rows[0].Rank != 1 || before.CurrentWeek.Rows[1].Rank != 2 || before.CurrentWeek.Rows[2].Rank != 3 {
 		t.Fatal("competition ranks or unclaimed seats", before.CurrentWeek)
 	}
 	if a := boardSeat(t, before.CurrentWeek, 0); a.Progress[1] != 1 || a.Progress[2] == 0 || a.Progress[3] != 1 || a.Progress[4] != 2 || a.Title != "拓荒工程师" {
@@ -72,7 +72,7 @@ func TestRankHistoryAndSeason(t *testing.T) {
 	if len(first.Weeks) != 1 || len(first.Seasons) != 0 || first.CurrentWeek.Number != 2 || first.CurrentSeason.Number != 1 {
 		t.Fatal("initial boundaries")
 	}
-	if a := boardSeat(t, first.Weeks[0], 0); a.Honor != 168 || a.Progress[4] != 2 {
+	if a := boardSeat(t, first.Weeks[0], 0); a.Honor != 168 || a.FocusHours != 168 || a.Progress[4] != 2 {
 		t.Fatal("incorrect first week", a)
 	}
 	run(t, w, p, Action{Kind: "rename", Name: "新名字"})

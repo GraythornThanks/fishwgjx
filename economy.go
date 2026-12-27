@@ -153,6 +153,7 @@ func (w *World) finish(p *Player) bool {
 	return completed
 }
 func (w *World) hour() {
+	w.creditSpotlight(w.Time)
 	for i := range w.Players {
 		p := &w.Players[i]
 		if w.Time%(4*Hour) == 0 {
@@ -202,6 +203,7 @@ func (w *World) hour() {
 			p.log(w.Time, "上周荣誉 %d · 信标%s", p.Score, []string{"未完成，已返还捐献", "已修复，本周维修加速"}[w.TeamBuff])
 			p.Donations = 0
 			p.Score = 0
+			p.FocusHours = 0
 		}
 		w.Beacon = 0
 	}

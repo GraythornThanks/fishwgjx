@@ -11,7 +11,7 @@ import (
 // knows their own view, chart markers and public terrain. No grant, capture,
 // scouting, AP, travel or repair is injected into the world.
 type campaignRules struct {
-	waive, exchange bool
+	waive, exchange, priority bool
 }
 
 type operatorProfile struct {
@@ -90,7 +90,7 @@ func (bot *operatorProfile) visit(t *testing.T, w *World, id int, comeback bool)
 			}
 			best := 1000
 			for _, s := range view.Sites {
-				if s.Kind != "relay" || s.Owner != id || slices.ContainsFunc(view.Peers[:], func(o Peer) bool {
+				if bot.priority && s.ID == view.Spotlight.ID || s.Kind != "relay" || s.Owner != id || slices.ContainsFunc(view.Peers[:], func(o Peer) bool {
 					return o.Incoming != nil && o.Incoming.Kind == "relay" && o.Incoming.Target == s.ID
 				}) {
 					continue
@@ -152,6 +152,19 @@ func (bot *operatorProfile) visit(t *testing.T, w *World, id int, comeback bool)
 		slices.SortFunc(candidates, func(a, b Site) int {
 			return cmp.Or(cmp.Compare(priority(b), priority(a)), cmp.Compare(dist(a.Point, p.Home), dist(b.Point, p.Home)))
 		})
+		if bot.priority {
+			for _, s := range view.Sites {
+				if s.ID != view.Spotlight.ID || s.Owner == id {
+					continue
+				}
+				expected := s.Owner + 2
+				if s.Infested {
+					expected = -1
+				}
+				send(Action{ID: s.ID, ExpectedOwner: expected, Confirm: s.Owner >= 0})
+				break
+			}
+		}
 		if view.Land >= 2 && !view.Operation.Cleared[id] && p.Seen[view.Operation.At.idx()] != 0 {
 			send(Action{ID: view.Operation.Site, Operation: view.Operation.Number, Pilot: len(p.Route) == 0 && dist(p.Mech, view.Operation.At) <= 3})
 		}
@@ -187,6 +200,9 @@ func (bot *operatorProfile) visit(t *testing.T, w *World, id int, comeback bool)
 	}
 	// Scout the center and the four mainland sectors. The selected
 	// coordinates are fixed map destinations, independent of hidden units.
+	if bot.priority && p.Seen[view.Spotlight.idx()] == 0 && issue(Action{Kind: "explore", At: view.Spotlight.Point}) {
+		return
+	}
 	if p.Seen[view.Operation.At.idx()] == 0 && issue(Action{Kind: "explore", At: view.Operation.At}) {
 		return
 	}
@@ -214,11 +230,14 @@ func TestCompetitiveEightWeeks(t *testing.T) {
 		t.Skip("multiplayer campaigns")
 	}
 	for _, rules := range []campaignRules{{}, {exchange: true}, {waive: true}, {exchange: true, waive: true}} {
-		t.Run(fmt.Sprintf("exchange-%t/waive-%t", rules.exchange, rules.waive), func(t *testing.T) { competitiveRotations(t, rules) })
+		for _, priority := range []bool{false, true} {
+			rules.priority = priority
+			t.Run(fmt.Sprintf("focus-%t/exchange-%t/waive-%t", priority, rules.exchange, rules.waive), func(t *testing.T) { competitiveRotations(t, rules) })
+		}
 	}
 }
 func competitiveRotations(t *testing.T, rules campaignRules) {
-	var topCounts, shared [4]int
+	var topCounts, shared, solo, originalTies [4]int
 	var worstSpread, leaderless int
 
 	for rotation := range 4 {
@@ -306,12 +325,21 @@ func competitiveRotations(t *testing.T, rules campaignRules) {
 			}
 		}
 		for _, week := range w.Archive.Weeks {
-			n := 0
+			n, old := 0, 0
 			for _, row := range week.Rows {
+				if row.Honor > 0 && row.Honor == week.Rows[0].Honor {
+					old++
+				}
 				if row.Rank == 1 {
 					n++
 					shared[(row.ID+4-rotation)%4]++
 				}
+			}
+			if old > 0 {
+				originalTies[old-1]++
+			}
+			if n == 1 {
+				solo[(week.Rows[0].ID+4-rotation)%4]++
 			}
 			if n == 0 {
 				leaderless++
@@ -328,5 +356,8 @@ func competitiveRotations(t *testing.T, rules campaignRules) {
 		}
 		t.Logf("r%d gross%v honor%v losses%v land%v", rotation, grosses, honor, losses, holdings)
 	}
-	t.Logf("32 boards by number of tied leaders %v, first incl ties %v, no winner %d, max income spread %dbp", topCounts, shared, leaderless, worstSpread)
+	t.Logf("32 boards leaders per week %v, honor alone %v, solo %v, first incl ties %v, no winner %d, max income spread %dbp", topCounts, originalTies, solo, shared, leaderless, worstSpread)
+	if leaderless != 0 || topCounts[0] < 24 || topCounts[0] <= originalTies[0] || slices.Max(solo[:]) > 28 {
+		t.Errorf("too many ties or a single profile dominates in this scenario")
+	}
 }

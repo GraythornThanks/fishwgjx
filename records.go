@@ -72,11 +72,13 @@ func (p *Player) wearTitle(id int) (string, error) {
 }
 
 type Standing struct {
+	FocusHours      int
 	ID, Rank, Honor int
 	Name, Title     string
 	Progress        Progress
 }
 type Board struct {
+	Spotlight                    *Spotlight `json:",omitempty"`
 	Number, From, Until, Signals int
 	Rows                         []Standing
 }
@@ -103,6 +105,9 @@ func (b *Board) rank() {
 	sort.SliceStable(b.Rows, func(i, j int) bool {
 		a, c := b.Rows[i], b.Rows[j]
 		if a.Honor == c.Honor {
+			if a.FocusHours != c.FocusHours {
+				return a.FocusHours > c.FocusHours
+			}
 			return a.ID < c.ID
 		}
 		return a.Honor > c.Honor
@@ -114,13 +119,14 @@ func (b *Board) rank() {
 			continue
 		}
 		r.Rank = i + 1
-		if i > 0 && b.Rows[i-1].Honor == r.Honor {
+		if i > 0 && b.Rows[i-1].Honor == r.Honor && b.Rows[i-1].FocusHours == r.FocusHours {
 			r.Rank = b.Rows[i-1].Rank
 		}
 	}
 }
 func (w *World) weekBoard(n int) Board {
-	b := Board{Number: n, From: max(w.Archive.Since, (n-1)*Week), Until: n * Week}
+	signal := w.spotlight(n)
+	b := Board{Spotlight: &signal, Number: n, From: max(w.Archive.Since, (n-1)*Week), Until: n * Week}
 	if w.Beacon == 4 {
 		b.Signals = 1
 	}
@@ -133,7 +139,7 @@ func (w *World) weekBoard(n int) Board {
 		if w.Beacon == 4 {
 			delta[4] += p.Donations
 		}
-		b.Rows = append(b.Rows, Standing{ID: id, Honor: p.Score, Name: p.Name, Title: p.title(), Progress: delta})
+		b.Rows = append(b.Rows, Standing{ID: id, FocusHours: p.FocusHours, Honor: p.Score, Name: p.Name, Title: p.title(), Progress: delta})
 	}
 	b.rank()
 	return b
@@ -156,6 +162,7 @@ func (w *World) seasonBoard(latest Board) Board {
 					continue
 				}
 				v.Honor += a.Honor
+				v.FocusHours += a.FocusHours
 				for k, n := range a.Progress {
 					v.Progress[k] += n
 				}
@@ -204,7 +211,12 @@ func (w *World) checkRecords() error {
 	if !between(w.Archive.Since, 0, w.Time) || len(w.Archive.Weeks) > recentWeeks || len(w.Archive.Seasons) > recentSeasons {
 		return errors.New("赛季存档时间或长度异常")
 	}
+	hours := 0
 	for _, p := range w.Players {
+		hours += p.FocusHours
+		if !between(p.FocusHours, 0, w.Time%Week/Hour) || hours > w.Time%Week/Hour {
+			return errors.New("本周焦点计时异常")
+		}
 		if !between(p.TitleID, 0, len(medals)) {
 			return fmt.Errorf("席位 %d 称号异常", p.ID+1)
 		}
@@ -216,9 +228,17 @@ func (w *World) checkRecords() error {
 			if !between(b.Number, 1, last-1) || b.Until != b.Number*period || b.From < 0 || b.From >= b.Until || !between(b.Signals, 0, period/Week) || len(b.Rows) > 4 {
 				return errors.New("历史榜单时间异常")
 			}
+			if s := b.Spotlight; s != nil && (k != 0 || *s != w.spotlight(b.Number)) {
+				return errors.New("往期焦点记录异常")
+			}
 			last = b.Number
+			credited := 0
 			var used [4]bool
 			for _, r := range b.Rows {
+				credited += r.FocusHours
+				if !between(r.FocusHours, 0, period/Hour) || credited > period/Hour {
+					return errors.New("往期焦点计时异常")
+				}
 				if !between(r.ID, 0, 3) || used[r.ID] || !between(r.Rank, 0, 4) || !between(r.Honor, 0, 24*period/Day) {
 					return errors.New("历史排名或席位异常")
 				}

@@ -245,6 +245,10 @@ func decodeWorld(data []byte) (*World, int, error) {
 		// The first new conquest starts the consolidation clock.
 		w.Version = 15
 	}
+	if w.Version == 15 {
+		// Past standings retain the original ranks. Count only new hours.
+		w.Version = 16
+	}
 	if w.Version != saveVersion {
 		return nil, original, fmt.Errorf("无法识别存档版本 %d，原文件未改动", original)
 	}

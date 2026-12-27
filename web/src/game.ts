@@ -10,6 +10,10 @@ export interface Building extends Point {
   Zone: number
   Paid: number
 }
+export interface Spotlight extends Point {
+  ID: number
+  Name: string
+}
 export interface Site extends Point {
   Relic?: 'tunnel' | 'sensor'
   Area?: number
@@ -244,6 +248,7 @@ interface Player {
   Cooldown: number[]
   Aid: number
   Score: number
+  FocusHours: number
   Donations: number
   Discoveries: number
   Logs: { Time: number; Text: string }[]
@@ -262,6 +267,7 @@ export interface Peer {
   Name: string
   Power: number
   Score: number
+  FocusHours: number
   Shield: number
   Protected: boolean
   Online: boolean
@@ -276,6 +282,7 @@ export interface Siege {
   Fight: Combat | null
 }
 export interface State {
+  Spotlight: Spotlight
   ExpansionAt: number
   Leader: number
   Operation: {

@@ -60,6 +60,7 @@ func (s *server) run(stop <-chan struct{}) {
 }
 
 type Peer struct {
+	FocusHours                 int
 	Title                      string
 	ID, Power, Score, Shield   int
 	Name                       string
@@ -70,6 +71,7 @@ type Peer struct {
 	Incoming                   *March
 }
 type View struct {
+	Spotlight                                                                                       Spotlight
 	ExpansionAt                                                                                     int
 	Leader                                                                                          int
 	Operation                                                                                       OperationView
@@ -100,7 +102,7 @@ func (s *server) view(id int) View {
 	w := s.w
 	p := &w.Players[id]
 	sight := w.sight(p)
-	v := View{ExpansionAt: w.expansionAt(p), Leader: w.territorialLeader(), Operation: w.operationView(), Garrison: w.garrison(p), GuardLimit: w.guardLimit(p), Islands: w.charts(p), Area: p.Mech.area(), Frontier: w.Fronts[id], Boot: s.boot, Paused: s.failed, BackupWarning: s.backupWarning, Me: p, Rev: s.rev, Time: w.Time, War: w.War, Level: w.Level, Speed: s.speed, Rate: w.rate(p), Gap: w.gap(p), Land: w.lands(p), Population: p.population(), Capacity: p.capacity(), Beacon: w.Beacon, Buff: w.TeamBuff, Ally: w.ally(id), AlliedUntil: w.AlliedUntil}
+	v := View{Spotlight: w.spotlight(1 + w.Time/Week), ExpansionAt: w.expansionAt(p), Leader: w.territorialLeader(), Operation: w.operationView(), Garrison: w.garrison(p), GuardLimit: w.guardLimit(p), Islands: w.charts(p), Area: p.Mech.area(), Frontier: w.Fronts[id], Boot: s.boot, Paused: s.failed, BackupWarning: s.backupWarning, Me: p, Rev: s.rev, Time: w.Time, War: w.War, Level: w.Level, Speed: s.speed, Rate: w.rate(p), Gap: w.gap(p), Land: w.lands(p), Population: p.population(), Capacity: p.capacity(), Beacon: w.Beacon, Buff: w.TeamBuff, Ally: w.ally(id), AlliedUntil: w.AlliedUntil}
 	if p.March != nil && p.March.Enemy >= 0 {
 		me := *p
 		me.March = p.March.scoutingReport(sight)
@@ -145,7 +147,7 @@ func (s *server) view(id int) View {
 		if o.March != nil && (o.March.Enemy == id || i == id || o.March.Support != nil && o.March.Support.Owner == id) {
 			v.Fights[i] = w.Fights[i]
 		}
-		peer := Peer{Title: o.title(), ID: i, Name: o.Name, Online: s.online[i] > 0, Protected: w.protected(o), Claimed: w.Sessions[i] != "", Score: o.Score, Power: o.power(), Shield: max(o.Shield, o.LastRaid)}
+		peer := Peer{FocusHours: o.FocusHours, Title: o.title(), ID: i, Name: o.Name, Online: s.online[i] > 0, Protected: w.protected(o), Claimed: w.Sessions[i] != "", Score: o.Score, Power: o.power(), Shield: max(o.Shield, o.LastRaid)}
 		if i == id || p.Seen[o.Home.idx()] != 0 {
 			peer.Home = &o.Home
 		}
