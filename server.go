@@ -70,6 +70,7 @@ type Peer struct {
 	Incoming                   *March
 }
 type View struct {
+	Frontier                                                                                        Frontier
 	NextHonor                                                                                       int
 	TravelTime                                                                                      int
 	PactAt                                                                                          int
@@ -91,7 +92,7 @@ type View struct {
 func (s *server) view(id int) View {
 	w := s.w
 	p := &w.Players[id]
-	v := View{Boot: s.boot, Paused: s.failed, BackupWarning: s.backupWarning, Me: p, Rev: s.rev, Time: w.Time, War: w.War, Level: w.Level, Speed: s.speed, Rate: w.rate(p), Gap: w.gap(p), Land: w.lands(p), Population: p.population(), Capacity: p.capacity(), Beacon: w.Beacon, Buff: w.TeamBuff, Ally: w.ally(id), AlliedUntil: w.AlliedUntil}
+	v := View{Frontier: w.Fronts[id], Boot: s.boot, Paused: s.failed, BackupWarning: s.backupWarning, Me: p, Rev: s.rev, Time: w.Time, War: w.War, Level: w.Level, Speed: s.speed, Rate: w.rate(p), Gap: w.gap(p), Land: w.lands(p), Population: p.population(), Capacity: p.capacity(), Beacon: w.Beacon, Buff: w.TeamBuff, Ally: w.ally(id), AlliedUntil: w.AlliedUntil}
 	if p.March != nil && p.March.Support != nil {
 		me, m := *p, *p.March
 		m.Support = nil
@@ -243,7 +244,7 @@ func (s *server) socket(rw http.ResponseWriter, r *http.Request) {
 			}
 		case <-ticker.C:
 			s.mu.Lock()
-			animate := false
+			animate := s.w.Fronts[id].Siege != nil
 			for i := range s.w.Players {
 				m := s.w.Players[i].March
 				if len(s.w.Players[i].Route) > 0 || m != nil && (i == id || m.Enemy == id) && m.Arrive-s.w.War <= s.speed*2 {

@@ -30,17 +30,44 @@ func (q *frontier) Pop() any     { n := len(*q) - 1; x := (*q)[n]; *q = (*q)[:n]
 // building order, chooses the starting point. A defended wall is passable
 // only by a declared enemy at the contested front, with a breach delay.
 func (w *World) marchPath(p *Player, m *March) error {
+	var origins []Point
+	for _, b := range p.Buildings {
+		if b.Kind == "barracks" {
+			origins = append(origins, b.exit())
+		}
+	}
+	return w.findApproach(p.ID, origins, m)
+}
+
+func (w *World) findApproach(id int, origins []Point, m *March) error {
+	const structureDelay = 65
 	var penalty [N * N]int
 	grid := w.grid()
+	if m.Kind == "siege" {
+		// The landing zone and its entire approach lie inside the unbuildable buffer.
+		// Other players' undiscovered buildings cannot leak through a forecast.
+		for i, mask := range grid {
+			at := atIndex(i)
+			if !pass(at) || dist(at, w.Players[m.Enemy].Home) > 11 {
+				continue
+			}
+			grid[i] |= 1 << id
+			// A solid ring of non-wall structures can slow a wave but cannot
+			// make the headquarters immune. Only walls give a breach bonus.
+			if mask != 15 {
+				penalty[i] = structureDelay
+			}
+		}
+	}
 	if m.Enemy >= 0 {
 		for _, b := range w.Players[m.Enemy].Buildings {
-			if (b.Kind != "wall" && b.Kind != "gate") || b.Zone == 0 {
+			if (b.Kind != "wall" && b.Kind != "gate") || (b.Zone == 0 && m.Kind != "siege") {
 				continue
 			}
 			if !m.defendedBy(b) {
 				continue
 			}
-			grid[b.idx()] |= 1 << p.ID
+			grid[b.idx()] |= 1 << id
 			penalty[b.idx()] = max(14, 50-12*m.Force[3])
 		}
 	}
@@ -52,6 +79,9 @@ func (w *World) marchPath(p *Player, m *March) error {
 		st -= 2
 	}
 	base := pointGoal(m.TargetAt, m.Kind == "pvp")
+	if m.Kind == "siege" {
+		base = func(at Point) bool { return dist(m.TargetAt, at) == 2 }
+	}
 	var trace flood
 	var cost [N * N]int
 	for i := range trace.prev {
@@ -59,12 +89,8 @@ func (w *World) marchPath(p *Player, m *March) error {
 	}
 	q := make(frontier, 0, 128)
 	seq := 0
-	for _, b := range p.Buildings {
-		if b.Kind != "barracks" {
-			continue
-		}
-		pt := b.exit()
-		if !pt.valid() || grid[pt.idx()]&(1<<p.ID) == 0 {
+	for _, pt := range origins {
+		if !pt.valid() || grid[pt.idx()]&(1<<id) == 0 {
 			continue
 		}
 		i := pt.idx()
@@ -81,8 +107,10 @@ func (w *World) marchPath(p *Player, m *March) error {
 		if base(pt) {
 			m.Route = trace.path(pt)
 			travel := max(75, tile.cost)
-			if m.Enemy >= 0 {
+			if m.Enemy >= 0 && m.Kind != "siege" {
 				travel = max(600, travel)
+			} else if m.Kind == "siege" && m.Target == 0 {
+				travel += 600
 			}
 			m.Arrive = m.Start + travel
 			m.End = m.Arrive + 90
@@ -91,7 +119,7 @@ func (w *World) marchPath(p *Player, m *March) error {
 				if ground[r.Y][r.X] == '=' {
 					m.Bridges++
 				}
-				if penalty[r.idx()] > 0 {
+				if penalty[r.idx()] > 0 && penalty[r.idx()] != structureDelay {
 					m.Breaches++
 				}
 				m.Times[i] = m.Start + cost[r.idx()]*travel/max(1, tile.cost)
@@ -107,7 +135,7 @@ func (w *World) marchPath(p *Player, m *March) error {
 				continue
 			}
 			i := next.idx()
-			if grid[i]&(1<<p.ID) == 0 {
+			if grid[i]&(1<<id) == 0 {
 				continue
 			}
 			val := tile.cost + st + penalty[i]
@@ -134,6 +162,9 @@ func pointGoal(at Point, outpost bool) func(Point) bool {
 }
 
 func (m *March) defendedBy(b Building) bool {
+	if m.Kind == "siege" {
+		return b.Zone == 0 && b.Kind != "outpost"
+	}
 	if m.Kind == "pvp" {
 		return b.Zone == m.Target || b.ID == m.Target
 	}
@@ -143,7 +174,7 @@ func (m *March) defendedBy(b Building) bool {
 func (w *World) batteries(m *March) []Battery {
 	var hits []Battery
 	for _, b := range w.Players[m.Enemy].Buildings {
-		if b.Kind != "tower" || !m.defendedBy(b) {
+		if b.Kind != "tower" || b.RepairUntil > w.Time || !m.defendedBy(b) {
 			continue
 		}
 		var times [3]int
@@ -201,7 +232,11 @@ func (w *World) marchPlan(p *Player, a Action, preview bool) (*March, error) {
 		if s.Owner == p.ID {
 			return nil, errors.New("已由我方控制")
 		}
-		if a.ExpectedOwner != 0 && a.ExpectedOwner != s.Owner+2 {
+		expected := s.Owner + 2
+		if s.Infested {
+			expected = -1
+		}
+		if a.ExpectedOwner != 0 && a.ExpectedOwner != expected {
 			return nil, errors.New("控制者已变化，请重新确认")
 		}
 		if s.Ready > w.War {
@@ -211,6 +246,10 @@ func (w *World) marchPlan(p *Player, a Action, preview bool) (*March, error) {
 		m.Kind = s.Kind
 		m.Enemy = s.Owner
 		m.Resist = 80
+		m.Infested = s.Infested
+		if s.Infested {
+			m.Resist = 130
+		}
 		if s.Kind == "camp" {
 			m.Resist = campPower(s)
 		}
@@ -248,6 +287,9 @@ func (w *World) marchPlan(p *Player, a Action, preview bool) (*March, error) {
 	if m.Enemy >= 0 {
 		if !a.Confirm && !preview {
 			return nil, errors.New("进攻其他玩家前请确认")
+		}
+		if w.Fronts[m.Enemy].Siege != nil {
+			return nil, errors.New("对方正在抵御赤蚀军团，请稍后再试")
 		}
 		if w.protected(&w.Players[m.Enemy]) {
 			return nil, errors.New("对方当前受保护，暂不可进攻")

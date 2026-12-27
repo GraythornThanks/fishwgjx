@@ -142,7 +142,7 @@ function minimap() {
     ctx.fillRect(peer.Home.X * 2 - 3, peer.Home.Y * 2 - 3, 8, 8)
   }
   for (const s of v.Sites) {
-    ctx.fillStyle = s.Owner !== -1 ? colors[s.Owner] : s.Kind === 'camp' ? '#ff6852' : '#ffdb75'
+    ctx.fillStyle = s.Owner !== -1 ? colors[s.Owner] : s.Kind === 'camp' || s.Infested ? '#ff6852' : '#ffdb75'
     ctx.fillRect(s.X * 2 - 1, s.Y * 2 - 1, 4, 4)
   }
   ctx.fillStyle = '#fbffde'
@@ -250,10 +250,12 @@ function render() {
   }
   for (const st of v.Sites) {
     if (!show(st)) continue
-    const col = st.Owner === -1 ? (st.Kind === 'camp' ? '#ff8c61' : '#ffdd74') : colors[st.Owner]
+    const col =
+      st.Owner === -1 ? (st.Kind === 'camp' || st.Infested ? '#ff8c61' : '#ffdd74') : colors[st.Owner]
     c.globalAlpha = st.Ready > v.War || st.Inspected[me.ID] ? 0.55 : 1
     draw(st.Kind, st, col)
-    if (st.Kind === 'ruin' && !st.Inspected[me.ID]) badge(st.X * 16 + 8, st.Y * 16 - 10, col, false)
+    if (st.Infested || (st.Kind === 'ruin' && !st.Inspected[me.ID]))
+      badge(st.X * 16 + 8, st.Y * 16 - 10, col, false)
     else p(st.X * 16 + 2, st.Y * 16 + 15, 12, 2, col)
     c.globalAlpha = 1
   }
@@ -263,6 +265,13 @@ function render() {
       if (!show(b)) continue
       if (d?.id === b.ID) c.globalAlpha = 0.35
       draw(b.Kind, b, colors[peer.ID], b.Dir)
+      if ((b.RepairUntil || 0) > v.Time) {
+        const x = b.X * 16 + props.map.Catalog[b.Kind].Size * 8,
+          y = b.Y * 16 - 3
+        p(x - 5, y - 5, 11, 11, ink)
+        p(x - 1, y - 4, 3, 9, '#7bf5b7')
+        p(x - 4, y - 1, 9, 3, '#7bf5b7')
+      }
       if (b.Kind === 'mine') {
         for (let j = 0; j < 3; j++) {
           const k = (tick + j * 4) % 12
@@ -293,6 +302,7 @@ function render() {
     for (let i = 0; i < 4; i++) p(mx - 4 + i, my + i, 8 - 2 * i, 1, me.March?.Pilot ? '#ffaa74' : '#fff48a')
   const war = v.War + Math.min(1, (t - frameTime) / 1000) * v.Speed
   if (props.planned) drawMarch(c, v, props.planned, me.ID, war, t, true)
+  if (v.Frontier.Siege) drawMarch(c, v, v.Frontier.Siege.March, -1, war, t)
   if (me.March) drawMarch(c, v, me.March, me.ID, war, t)
   for (const peer of v.Peers) {
     if (peer.Incoming?.Route?.length) drawMarch(c, v, peer.Incoming, peer.ID, war, t)

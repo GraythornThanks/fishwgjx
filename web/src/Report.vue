@@ -67,6 +67,9 @@ const number = (n: number) => n.toLocaleString('en-US')
     </p>
     <p v-if="d.AidGranted || d.AidUsed">追赶补助新增 {{ d.AidGranted }} 份，已用 {{ d.AidUsed }} 份。</p>
     <p v-if="d.Discoveries || d.Honor">探索 {{ d.Discoveries }} 处 · 获得 {{ d.Honor }} 荣誉</p>
+    <p v-if="d.Repelled || d.Breached">
+      赤蚀军团来袭 · 守住 {{ d.Repelled }} 次，失守 {{ d.Breached }} 次。基地自动修复。
+    </p>
     <p v-if="d.Victories || d.Defeats || d.Defended || d.Captured || d.Lost">
       出征 {{ d.Victories }} 胜 {{ d.Defeats }} 负 · 守住 {{ d.Defended }} 次进攻<br />
       占领 {{ d.Captured }} 处 · 失守 {{ d.Lost }} 处

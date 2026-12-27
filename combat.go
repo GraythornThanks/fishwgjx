@@ -305,6 +305,9 @@ func (p *Player) modifiers() (fire, armor int) {
 	return
 }
 func (w *World) neutralGuard(m *March) Squad {
+	if m.Infested {
+		return Squad{2, 3, 2, 1, 2}
+	}
 	if m.Kind == "relay" {
 		return Squad{2, 3, 1, 0, 2}
 	}

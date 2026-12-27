@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	saveVersion = 5
+	saveVersion = 6
 	N           = 80
 	Hour        = 3600
 	Day         = 24 * Hour
@@ -55,7 +55,8 @@ var catalog = map[string]Spec{
 }
 
 type Building struct {
-	HeldSince int `json:"HeldSince,omitempty"`
+	RepairUntil int `json:"RepairUntil,omitempty"`
+	HeldSince   int `json:"HeldSince,omitempty"`
 	Point
 	ID        int
 	Kind      string
@@ -69,6 +70,7 @@ func (b Building) has(p Point) bool {
 }
 
 type Site struct {
+	Infested  bool `json:"Infested,omitempty"`
 	HeldSince int
 	Honor     int `json:"Honor,omitempty"`
 	Point
@@ -94,6 +96,7 @@ func (s Squad) count() int {
 }
 
 type March struct {
+	Infested                  bool `json:"Infested,omitempty"`
 	Pilot                     bool
 	Support                   *Support
 	Fire, Armor               int
@@ -155,6 +158,11 @@ type Player struct {
 	Seq                                                       int
 }
 type World struct {
+	// Presence is established by a live socket, never restored from a save.
+	watching   [4]bool
+	watchSince [4]int
+	Fronts     [4]Frontier
+
 	Archive                                           Archive
 	PactCandidates                                    [2]int
 	PactAt                                            int

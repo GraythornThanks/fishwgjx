@@ -32,7 +32,7 @@ export function drawMarch(
   preview = false,
 ) {
   const { p } = pen(c)
-  const tint = colors[id]
+  const tint = colors[id] || '#ff8665'
   const k = preview ? 0 : lead(m, war)
   const dt = (m.Times[k + 1] || m.Times[k]) - m.Times[k]
   const step = k + (dt && !preview ? clamp((war - m.Times[k]) / dt, 0, 1) : 0)
@@ -57,7 +57,7 @@ export function drawMarch(
   }
   const order = [2, 1, 0, 3, 4].filter((i) => m.Force[i] > 0)
   if (order.length === 1) while (order.length < Math.min(3, m.Force[order[0]])) order.push(order[0])
-  const encounter = v.Fights[id]
+  const encounter = id < 0 ? v.Frontier.Siege?.Fight : v.Fights[id]
   const fighting = war >= m.Arrive
   const roles =
     fighting && encounter

@@ -21,14 +21,16 @@ func (p *Player) record(r BattleRecord) {
 }
 
 func (w *World) nextCombat(p *Player) int {
-	m := p.March
+	return w.nextVolley(p.March, w.Fights[p.ID])
+}
+func (w *World) nextVolley(m *March, c *Combat) int {
 	if w.War < m.Arrive {
 		if idx, at := m.nextSalvo(); idx >= 0 {
 			return min(m.Arrive, max(w.War+1, at))
 		}
 		return m.Arrive
 	}
-	if c := w.Fights[p.ID]; c == nil {
+	if c == nil {
 		return min(w.War+1, m.End)
 	} else if !c.over() {
 		return min(m.End, m.Arrive+(c.Round+1)*volleySeconds)
@@ -53,11 +55,7 @@ func (w *World) fightStep(p *Player) {
 		var guard Squad
 		if m.Enemy >= 0 {
 			other := &w.Players[m.Enemy]
-			guard = w.garrison(other)
-			for i, n := range guard {
-				other.Troops[i] -= n
-				other.Guarding[i] += n
-			}
+			guard = w.callGuards(other)
 		}
 		c = w.prepareCombat(p, m, guard)
 		w.Fights[p.ID] = c
@@ -70,6 +68,14 @@ func (w *World) fightStep(p *Player) {
 	}
 }
 
+func (w *World) callGuards(p *Player) Squad {
+	guard := w.garrison(p)
+	for i, n := range guard {
+		p.Troops[i] -= n
+		p.Guarding[i] += n
+	}
+	return guard
+}
 func (w *World) cancelAttack(p *Player) {
 	w.returnAid(p.March)
 	if c := w.Fights[p.ID]; c != nil {
@@ -127,7 +133,12 @@ func (w *World) recoverUnit(p *Player, u Fighter, won bool) bool {
 }
 
 func (w *World) accountBattle(p *Player, c *Combat, won bool, loot int) {
-	m := p.March
+	w.recordBattle(p, p.March, c, won, loot)
+	w.Fights[p.ID] = nil
+	p.March = nil
+}
+
+func (w *World) recordBattle(p *Player, m *March, c *Combat, won bool, loot int) {
 	var report [4]BattleRecord
 	for i := range report {
 		r := &report[i]
@@ -189,8 +200,6 @@ func (w *World) accountBattle(p *Player, c *Combat, won bool, loot int) {
 		}
 		o.log(w.Time, "%s · 交火 %d 轮，参战 %d 台，送修 %d 台", result, c.Round, r.Troops.count(), r.Damaged.count())
 	}
-	w.Fights[p.ID] = nil
-	p.March = nil
 }
 
 func (w *World) tactics(p *Player, a Action) (string, error) {
@@ -199,6 +208,9 @@ func (w *World) tactics(p *Player, a Action) (string, error) {
 	}
 	if a.Lane == 1 {
 		p.DefenseOrder = a.Tactic
+		if raid := w.Fronts[p.ID].Siege; raid != nil && raid.Fight != nil {
+			raid.Fight.Orders[1] = a.Tactic
+		}
 		for i := range w.Players {
 			m := w.Players[i].March
 			if m != nil && m.Enemy == p.ID && w.Fights[i] != nil {

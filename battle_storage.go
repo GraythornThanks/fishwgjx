@@ -28,40 +28,60 @@ func (w *World) migrateMarch() {
 	}
 }
 
+func validApproach(m *March, war, limit int) bool {
+	if !between(m.Enemy, -1, 3) || !m.TargetAt.valid() || !between(m.Tactic, 0, 2) || !between(m.Force.count(), 1, limit) ||
+		!between(len(m.Route), 1, N*N) || len(m.Route) != len(m.Times) || m.Start < 0 || m.Start > war || m.Start > m.Arrive || m.Arrive >= m.End || m.End <= war || len(m.Batteries) > 2 ||
+		m.Enemy < 0 && len(m.Batteries) > 0 || len(m.Hits) > 6 {
+		return false
+	}
+	for k, pt := range m.Route {
+		if !pt.valid() || !between(m.Times[k], m.Start, m.Arrive) || k > 0 && m.Times[k] < m.Times[k-1] {
+			return false
+		}
+	}
+	for _, n := range m.Force {
+		if !between(n, 0, limit) {
+			return false
+		}
+	}
+	for _, b := range m.Batteries {
+		if !b.Point.valid() || !between(b.Shots, 1, 3) || !between(b.First, m.Start, m.Arrive) || b.First != b.At[0] {
+			return false
+		}
+		for j := range b.Shots {
+			if !between(b.At[j], m.Start, m.Arrive) || j > 0 && b.At[j] < b.At[j-1] {
+				return false
+			}
+		}
+	}
+	var taken [2]int
+	for _, hit := range m.Hits {
+		if !between(hit.Battery, 0, len(m.Batteries)-1) || !between(hit.Target, -1, m.Force.count()-1) || !between(hit.Damage, 0, 2000) || hit.At > war {
+			return false
+		}
+		b := m.Batteries[hit.Battery]
+		j := taken[hit.Battery]
+		if j >= b.Shots || hit.At != b.At[j] {
+			return false
+		}
+		taken[hit.Battery]++
+	}
+	return true
+}
+
 func (w *World) checkFights() error {
 	var reserved [4]Squad
+	if err := w.checkSieges(&reserved); err != nil {
+		return err
+	}
 	for i, c := range w.Fights {
 		m := w.Players[i].March
 		if m != nil {
 			if m.Pilot && (m.Enemy >= 0 || w.Players[i].PilotRepair > w.Time || len(w.Players[i].Route) > 0 || dist(w.Players[i].Mech, m.TargetAt) > 3) {
 				return fmt.Errorf("席位 %d 机甲参战记录异常", i+1)
 			}
-			if m.Enemy == i || !m.TargetAt.valid() || !between(m.Tactic, 0, 2) || !between(m.Force.count(), 1, 12) ||
-				len(m.Route) != len(m.Times) || m.Start > m.Arrive || m.Arrive >= m.End || len(m.Batteries) > 2 {
+			if m.Enemy == i || !validApproach(m, w.War, 12) {
 				return fmt.Errorf("席位 %d 进军参数异常", i+1)
-			}
-			for k, pt := range m.Route {
-				if !pt.valid() || !between(m.Times[k], m.Start, m.Arrive) || k > 0 && m.Times[k] < m.Times[k-1] {
-					return fmt.Errorf("席位 %d 出征路径异常", i+1)
-				}
-			}
-			for _, n := range m.Force {
-				if !between(n, 0, 12) {
-					return fmt.Errorf("席位 %d 编队异常", i+1)
-				}
-			}
-			if m.Enemy < 0 && len(m.Batteries) > 0 || len(m.Hits) > 6 {
-				return fmt.Errorf("席位 %d 迎击方异常", i+1)
-			}
-			for _, hit := range m.Hits {
-				if !between(hit.Battery, 0, len(m.Batteries)-1) || !between(hit.Target, -1, m.Force.count()-1) || !between(hit.Damage, 0, 2000) {
-					return fmt.Errorf("席位 %d 拦截伤害异常", i+1)
-				}
-			}
-			for _, b := range m.Batteries {
-				if !b.Point.valid() || !between(b.Shots, 1, 3) || !between(b.First, m.Start, m.Arrive) {
-					return fmt.Errorf("席位 %d 炮塔拦截记录异常", i+1)
-				}
 			}
 		}
 		if m != nil && m.Support != nil {
@@ -142,6 +162,14 @@ func validCombat(c *Combat) bool {
 	}
 	for _, u := range c.Units {
 		if !between(u.Owner, -1, 3) || !between(u.Role, 0, len(chassis)-1) || !between(u.Side, 0, 1) || !between(u.X, 0, 12) || !between(u.MaxHP, 1, 2000) || !between(u.HP, 0, u.MaxHP) || !between(u.Attack, 1, 2000) {
+			return false
+		}
+	}
+	if !between(c.Orders[0], 0, 2) || !between(c.Orders[1], 0, 2) || len(c.Shots) > 48 {
+		return false
+	}
+	for _, hit := range c.Shots {
+		if !between(hit.From, 0, len(c.Units)-1) || !between(hit.To, 0, len(c.Units)-1) || !between(hit.Damage, 0, 2000) {
 			return false
 		}
 	}

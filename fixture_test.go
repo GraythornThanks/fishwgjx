@@ -20,6 +20,9 @@ func TestBrowserFixture(t *testing.T) {
 		w.Keys[id] = randomCode(5)
 	}
 	switch os.Getenv("WGJX_FIXTURE_KIND") {
+	case "incursion":
+		step(w, raidCycle-35*60, true)
+		w.Players[0].reveal(w.site(6).Point, 2)
 	case "archive":
 		for i := range w.Players {
 			p := &w.Players[i]

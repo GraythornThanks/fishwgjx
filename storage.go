@@ -188,6 +188,10 @@ func decodeWorld(data []byte) (*World, int, error) {
 		w.beginRecords()
 		w.Version = 5
 	}
+	if w.Version == 5 {
+		// Frontier strength begins at zero. There are no retroactive raids.
+		w.Version = 6
+	}
 	if w.Version != saveVersion {
 		return nil, original, fmt.Errorf("无法识别存档版本 %d，原文件未改动", original)
 	}
@@ -208,7 +212,7 @@ func (w *World) validate() error {
 		return errors.New("互助盟约的席位无效")
 	}
 	for i, s := range w.Sites {
-		if !s.valid() || !between(s.HeldSince, 0, w.Time) || s.ID != i+1 || !between(s.Owner, -1, 3) {
+		if !s.valid() || s.Infested && (s.Kind != "relay" || s.Owner >= 0 || !borderSpot(s.ID)) || !between(s.HeldSince, 0, w.Time) || s.ID != i+1 || !between(s.Owner, -1, 3) {
 			return fmt.Errorf("地点 %d 异常", i+1)
 		}
 	}

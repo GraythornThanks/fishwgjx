@@ -22,7 +22,7 @@ type Action struct {
 
 func (w *World) locked(p *Player, zone int) bool {
 	if zone == 0 {
-		return false
+		return w.Fronts[p.ID].Siege != nil
 	}
 	for _, other := range w.Players {
 		m := other.March
@@ -33,6 +33,9 @@ func (w *World) locked(p *Player, zone int) bool {
 	return false
 }
 func (w *World) underAttack(p *Player, b Building) bool {
+	if b.Kind != "outpost" && p.zone(b.Point) == 0 && w.Fronts[p.ID].Siege != nil {
+		return true
+	}
 	for i := range w.Players {
 		m := w.Players[i].March
 		if m != nil && m.Enemy == p.ID && m.defendedBy(b) {
@@ -62,7 +65,7 @@ func (w *World) checkPlacement(p *Player, b Building) (int, error) {
 	} else if zone < 0 {
 		return 0, errors.New("超出领地，请先建前哨站")
 	}
-	if w.locked(p, zone) || w.underAttack(p, b) {
+	if (b.Kind != "outpost" && w.locked(p, zone)) || w.underAttack(p, b) {
 		return 0, errors.New("交战中，阵地已锁定")
 	}
 	if zone > 0 && (b.Kind == "hq" || b.Kind == "mine" || b.Kind == "barracks") {
@@ -177,6 +180,9 @@ func (w *World) edit(p *Player, a Action) (msg string, err error) {
 			return "", errors.New("建筑不存在")
 		}
 		kind = old.Kind
+		if old.RepairUntil > w.Time {
+			return "", errors.New("工事维修完成后可调整")
+		}
 		if w.underAttack(p, *old) {
 			return "", errors.New("该阵地正在交战")
 		}
@@ -357,6 +363,8 @@ func (w *World) command(p *Player, a Action) (string, error) {
 		return w.sendAid(p, a)
 	case "leavePact":
 		return w.leavePact(p, a)
+	case "defense":
+		return w.issueDefense(p, a.Index)
 	case "tactic":
 		return w.tactics(p, a)
 	case "dispatch":

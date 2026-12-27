@@ -3,6 +3,7 @@ package main
 // Ledger counts actual changes since this seat was created (or migrated).
 // A snapshot diff survives log rotation, midnight resets and long host outages.
 type Ledger struct {
+	Repelled, Breached                                                                              int
 	SignalParts                                                                                     int
 	PilotFights, PilotLosses                                                                        int
 	Assists                                                                                         int
@@ -14,6 +15,7 @@ type Ledger struct {
 
 func (a Ledger) since(b Ledger) Ledger {
 	d := Ledger{
+		Repelled: a.Repelled - b.Repelled, Breached: a.Breached - b.Breached,
 		SignalParts: a.SignalParts - b.SignalParts,
 		PilotFights: a.PilotFights - b.PilotFights, PilotLosses: a.PilotLosses - b.PilotLosses,
 		Assists: a.Assists - b.Assists,
@@ -45,6 +47,7 @@ type Bulletin struct {
 }
 
 func (w *World) leave(id int) {
+	w.watching[id] = false
 	if w.Players[id].Mission == "step" {
 		w.Players[id].stop()
 	}
@@ -56,6 +59,10 @@ func (w *World) leave(id int) {
 }
 
 func (w *World) resume(id int) {
+	if !w.watching[id] {
+		w.watching[id] = true
+		w.watchSince[id] = w.War
+	}
 	absence := w.Away[id]
 	if absence == nil {
 		return
@@ -65,7 +72,7 @@ func (w *World) resume(id int) {
 	d := p.Totals.since(absence.Totals)
 	elapsed := w.Time - absence.Time
 	// Brief connection interruptions must not bury the last real report.
-	if elapsed < 300 && d.Completed == [3]int{} && d.Repaired+d.Discoveries+d.Victories+d.Defeats+d.Lost+d.Defended+d.Assists+d.PilotFights+d.AidGranted+d.Refunded == 0 {
+	if elapsed < 300 && d.Completed == [3]int{} && d.Repelled+d.Breached+d.Repaired+d.Discoveries+d.Victories+d.Defeats+d.Lost+d.Defended+d.Assists+d.PilotFights+d.AidGranted+d.Refunded == 0 {
 		return
 	}
 	p.Report = &Bulletin{

@@ -205,6 +205,14 @@ func (w *World) advance(nowMS int64, speed int, running bool) {
 	left := elapsed / 1000
 	for left > 0 {
 		step := min(left, Hour-w.Time%Hour)
+		if running {
+			step = min(step, redInterval-w.War%redInterval)
+			for _, f := range w.Fronts {
+				if x := f.Siege; x != nil {
+					step = min(step, w.nextVolley(x.March, x.Fight)-w.War)
+				}
+			}
+		}
 		moving := running && w.walking()
 		if moving {
 			step = min(step, mechStep-w.War%mechStep)
@@ -271,6 +279,16 @@ func (w *World) advance(nowMS int64, speed int, running bool) {
 			p := &w.Players[i]
 			if running && p.March != nil {
 				w.fightStep(p)
+			}
+		}
+		if running {
+			for i := range w.Fronts {
+				if w.Fronts[i].Siege != nil {
+					w.siegeStep(&w.Players[i])
+				}
+			}
+			if w.War%redInterval == 0 {
+				w.redTurn()
 			}
 		}
 		for i := range w.Players {

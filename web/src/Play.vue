@@ -4,6 +4,7 @@ import Icon from './Icon.vue'
 import Field from './Field.vue'
 import Deployment from './Deployment.vue'
 import Front from './Front.vue'
+import Defense from './Defense.vue'
 import Pact from './Pact.vue'
 import Records from './Records.vue'
 import { abilities } from './units'
@@ -75,6 +76,7 @@ const mission = computed(
     ] || '移动',
 )
 const salvageValue = computed(() => Math.min(120, 144 - me.value.Bonus, 24000 - me.value.Metal))
+const siege = computed(() => props.v.Frontier.Siege)
 const incoming = computed(() => props.v.Peers.find((a) => a.Incoming))
 const assistance = computed(() => props.v.Alerts?.find((a) => a.Ready) || props.v.Alerts?.[0])
 const aidText = computed(() => {
@@ -105,6 +107,7 @@ const title: Record<string, string> = {
   info: '指挥官',
   battle: '编队出征',
   front: '前线指挥',
+  defense: '基地防御',
   enemy: '前线侦察',
   beacon: '中央信标',
 }
@@ -186,6 +189,7 @@ const {
       me.value.Seq,
       me.value.Metal >= cost.value,
       covers(me.value.Mech),
+      !!siege.value,
       ...props.v.Peers.map((o) => [o.Buildings, o.Incoming?.Target, covers(o.Mech)]),
     ])
   }),
@@ -457,12 +461,15 @@ scaleWindow()
           </button>
         </div>
         <div class="alerts" v-if="!draft">
+          <button v-if="siege" class="danger" @click="show('front')">
+            赤蚀来袭 · {{ rest(siege.March.End - v.War) }}
+          </button>
           <button v-if="incoming" class="danger" @click="show('front')">
             {{ incoming.Name }} 来袭 · {{ rest(incoming.Incoming!.End - v.War) }}
           </button>
           <button v-if="assistance" @click="show('front')">{{ aidText }}</button>
           <button
-            v-if="unread && !incoming && !assistance && !me.Route?.length && !me.March"
+            v-if="unread && !siege && !incoming && !assistance && !me.Route?.length && !me.March"
             @click="show('report')"
             class="bulletin"
           >
@@ -514,13 +521,13 @@ scaleWindow()
             @click="show(id)"
           >
             <Icon :name="id" :size="30" />{{ title[id]
-            }}<i v-if="id === 'logs' && (incoming || assistance || unread)" class="dot"></i>
+            }}<i v-if="id === 'logs' && (siege || incoming || assistance || unread)" class="dot"></i>
           </button>
         </div>
         <div class="dock narrow">
           <button v-for="id in smallNav" :key="id" @click="show(id)">
             <Icon :name="id === 'jobs' ? 'upgrade' : id" :size="21" />{{ title[id]
-            }}<i v-if="id === 'more' && (incoming || assistance || unread)" class="dot"></i>
+            }}<i v-if="id === 'more' && (siege || incoming || assistance || unread)" class="dot"></i>
           </button>
         </div>
         <button class="speed" @click="show('info')">
@@ -537,18 +544,22 @@ scaleWindow()
       </button>
       <button
         class="last"
-        @click="show(incoming || assistance ? 'front' : unread ? 'report' : me.March ? 'front' : 'logs')"
+        @click="
+          show(siege || incoming || assistance ? 'front' : unread ? 'report' : me.March ? 'front' : 'logs')
+        "
       >
         {{
-          incoming
-            ? '⚠ ' + incoming.Name + ' 正在进攻'
-            : assistance
-              ? aidText
-              : unread
-                ? headline
-                : me.March
-                  ? '部队出征中 · ' + rest(me.March.End - v.War)
-                  : me.Logs[0].Text
+          siege
+            ? '赤蚀来袭 · ' + rest(siege.March.End - v.War)
+            : incoming
+              ? '⚠ ' + incoming.Name + ' 正在进攻'
+              : assistance
+                ? aidText
+                : unread
+                  ? headline
+                  : me.March
+                    ? '部队出征中 · ' + rest(me.March.End - v.War)
+                    : me.Logs[0].Text
         }}
       </button>
     </div>
@@ -600,6 +611,9 @@ scaleWindow()
                 >
               </div>
               <p>{{ hint[selectedBuilding.Kind] }}</p>
+              <p v-if="(selectedBuilding.RepairUntil || 0) > v.Time" class="danger">
+                自动修复中 · {{ rest(selectedBuilding.RepairUntil! - v.Time) }} 后恢复
+              </p>
               <template v-if="tab === 'base'">
                 <button
                   class="row"
@@ -623,6 +637,15 @@ scaleWindow()
                   训练部队
                 </button>
                 <button
+                  class="row"
+                  v-if="selectedBuilding.Kind === 'hq' || selectedBuilding.Kind === 'tower'"
+                  @click="show('defense')"
+                >
+                  <Icon name="tower" :size="30" /><span>基地防御<small>查看火力覆盖与赤蚀攻势</small></span
+                  ><em>{{ siege ? '交战中' : '挑战 ›' }}</em>
+                </button>
+                <button
+                  :disabled="(selectedBuilding.RepairUntil || 0) > v.Time"
                   v-if="selectedBuilding.Kind !== 'outpost'"
                   class="row"
                   @click="startBuild(selectedBuilding.Kind, selectedBuilding)"
@@ -694,6 +717,9 @@ scaleWindow()
             <div v-if="lane === 2">
               <p>兵位 {{ v.Population }} / {{ v.Capacity }} · 每支出征队伍最多 12 台</p>
               <button class="row" @click="show('front')">前线指挥与自动驻防 <em>›</em></button>
+              <button class="row" @click="show('defense')">
+                基地防御 <em>{{ siege ? '交战中' : '赤蚀军团 ›' }}</em>
+              </button>
               <div class="box" v-if="me.March">
                 <b
                   >{{ v.War < me.March.Arrive ? '正在行军' : '交战中' }} · 还需
@@ -808,9 +834,11 @@ scaleWindow()
                       ? '恢复中'
                       : s.Kind === 'camp'
                         ? '讨伐'
-                        : s.Kind === 'relay'
-                          ? '争夺'
-                          : '查看'
+                        : s.Infested
+                          ? '赤蚀驻军'
+                          : s.Kind === 'relay'
+                            ? '争夺'
+                            : '查看'
               }}</em>
             </button>
             <button class="row" @click="show('roster')">其他玩家与中央信标 <em>›</em></button>
@@ -869,7 +897,9 @@ scaleWindow()
                 {{
                   site.Owner >= 0
                     ? '控制者 · ' + v.Peers[site.Owner].Name
-                    : '预计守军战力 ' + (site.Kind === 'relay' ? 80 : site.Name === '赤蚀前锋' ? 140 : 95)
+                    : site.Infested
+                      ? '赤蚀军团驻守 · 夺回后阻止本区袭击'
+                      : '预计守军战力 ' + (site.Kind === 'relay' ? 80 : site.Name === '赤蚀前锋' ? 140 : 95)
                 }}
               </p>
               <button
@@ -902,6 +932,14 @@ scaleWindow()
             @path="plannedMarch = $event"
             @close="close"
           />
+          <Defense
+            v-else-if="tab === 'defense'"
+            :v="v"
+            :map="map"
+            :send="send"
+            @front="show('front')"
+            @path="plannedMarch = $event"
+          />
           <Front v-else-if="tab === 'front'" :v="v" :send="send" @locate="visitFront" />
           <template v-else-if="tab === 'report' && me.Report">
             <Report :report="me.Report" :pending="me.PendingRefund" />
@@ -911,6 +949,9 @@ scaleWindow()
           <template v-else-if="tab === 'logs'">
             <button class="row" @click="show('front')">
               <Icon name="army" />前线指挥与战斗回顾 <em>›</em>
+            </button>
+            <button class="row" @click="show('defense')">
+              <Icon name="tower" />基地防御<em>{{ siege ? '交战中' : '挑战 ›' }}</em>
             </button>
             <button v-if="me.Report" class="row" @click="show('report')">
               <Icon name="logs" />{{ headline }}<em>›</em>
@@ -994,6 +1035,9 @@ scaleWindow()
               · 追赶折扣 {{ Math.min(50, v.Gap * 5) }}% · 补助 {{ me.Aid }}
             </p>
             <p v-if="me.PendingRefund">待退 {{ me.PendingRefund }} 金属，有空位后自动入库。</p>
+            <button class="row" @click="show('defense')">
+              <Icon name="tower" />基地防御<em>{{ siege ? '交战中' : '挑战 ›' }}</em>
+            </button>
             <button v-if="me.Report" class="row" @click="show('report')">{{ headline }} <em>›</em></button>
             <h3>操作指南</h3>
             <p>点击地面自动寻路，WASD 逐格移动。按住拖动地图，滚轮缩放。H 返回基地，空格定位机甲。</p>

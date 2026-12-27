@@ -1,6 +1,6 @@
 import { ref, shallowRef, watch, type ComputedRef } from 'vue'
 import { request } from './connection'
-import type { Point } from './game'
+import type { March, Point } from './game'
 
 export interface Preview {
   OK: boolean
@@ -9,6 +9,18 @@ export interface Preview {
   Cost: number
   Refund: number
   Count: number
+}
+
+export interface Plan extends Preview {
+  March: March | null
+  Forecast: {
+    PilotDown: boolean
+    Guard: number[]
+    Won: boolean
+    Rounds: number
+    Active: number
+    Damaged: number
+  } | null
 }
 
 // Debounce continuous wall drags. Cancel pending requests and ignore a late

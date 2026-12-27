@@ -31,6 +31,11 @@ func (w *World) preview(id int, a Action) Preview {
 	p.Seen = slices.Clone(p.Seen)
 	var err error
 	switch a.Kind {
+	case "defense":
+		v.March, err = w.defensePlan(p, a.Index)
+		if err == nil {
+			v.Forecast = w.defenseForecast(p, v.March)
+		}
 	case "dispatch":
 		v.March, err = w.marchPlan(&w.Players[id], a, true)
 		if err == nil && v.March.Enemy < 0 {

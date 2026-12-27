@@ -1,21 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { type State, type Site, type March, duration, sum, dist } from './game'
-import { usePreview, type Preview } from './preview'
+import { usePreview, type Plan } from './preview'
 import { abilities, doctrine, tactics, roles } from './units'
 import Icon from './Icon.vue'
 
-interface Plan extends Preview {
-  March: March | null
-  Forecast: {
-    PilotDown: boolean
-    Guard: number[]
-    Won: boolean
-    Rounds: number
-    Active: number
-    Damaged: number
-  } | null
-}
 const props = defineProps<{
   v: State
   site?: Site
@@ -27,7 +16,10 @@ const emit = defineEmits<{ close: []; path: [m?: March] }>()
 const me = computed(() => props.v.Me)
 const target = props.site?.ID || 0
 const enemy = ref(props.site?.Owner ?? props.owner)
-const changed = computed(() => !!props.site && props.site.Owner !== enemy.value)
+const infested = ref(!!props.site?.Infested)
+const changed = computed(
+  () => !!props.site && (props.site.Owner !== enemy.value || !!props.site.Infested !== infested.value),
+)
 const tactic = ref(0)
 const pilot = ref(false)
 const pilotReason = computed(() => {
@@ -62,7 +54,7 @@ const order = computed(() => {
     ID: target,
     Enemy: enemy.value,
     Index: props.base,
-    ExpectedOwner: target ? enemy.value + 2 : 0,
+    ExpectedOwner: target ? (infested.value ? -1 : enemy.value + 2) : 0,
     Force: squad.value,
     Tactic: tactic.value,
     Confirm: enemy.value >= 0,
@@ -77,6 +69,7 @@ const condition = computed(() =>
     me.value.Special,
     me.value.Lv.join('/'),
     props.site?.Owner,
+    props.site?.Infested,
     Number((props.site?.Ready || 0) > props.v.War),
     props.v.Level,
     props.v.Ally,
@@ -96,6 +89,7 @@ onBeforeUnmount(() => emit('path', undefined))
 async function dispatch() {
   if (changed.value && props.site) {
     enemy.value = props.site.Owner
+    infested.value = !!props.site.Infested
     refresh()
     return
   }
@@ -138,7 +132,7 @@ async function dispatch() {
           <div v-if="march.Pilot" class="pilot" :class="{ danger: prediction.PilotDown }">
             {{ prediction.PilotDown ? '机甲预计返航维修' : '机甲预计可继续探索' }}
           </div>
-          <small>{{ guard }}</small>
+          <small>{{ march.Infested ? '赤蚀驻军 · ' : '' }}{{ guard }}</small>
         </template>
         <p v-else class="danger">
           进攻{{ v.Peers[enemy].Name }}会发出预警并解除自身停战护盾。对方守军和援军在接敌时确定。

@@ -6,15 +6,25 @@ import { roles, tactics, doctrine } from './units'
 const props = defineProps<{ v: State; send: (cmd: Record<string, unknown>) => Promise<boolean> }>()
 const emit = defineEmits<{ locate: [pt: Point] }>()
 const me = computed(() => props.v.Me)
-const active = computed(() =>
-  props.v.Peers.flatMap((peer) => {
-    const m = peer.ID === me.value.ID ? me.value.March : peer.Incoming
-    return m ? [{ m, seat: peer.ID, defending: peer.ID !== me.value.ID, fight: props.v.Fights[peer.ID] }] : []
-  }),
-)
+const active = computed(() => {
+  const siege = props.v.Frontier.Siege
+  return [
+    ...(siege ? [{ m: siege.March, seat: -1, defending: true, fight: siege.Fight }] : []),
+    ...props.v.Peers.flatMap((peer) => {
+      const m = peer.ID === me.value.ID ? me.value.March : peer.Incoming
+      return m
+        ? [{ m, seat: peer.ID, defending: peer.ID !== me.value.ID, fight: props.v.Fights[peer.ID] }]
+        : []
+    }),
+  ]
+})
 const rest = (seconds: number) => duration(seconds / props.v.Speed)
 const target = (m: March) =>
-  m.Kind === 'pvp' ? '前哨站' : props.v.Sites.find((s) => s.ID === m.Target)?.Name || '野外据点'
+  m.Kind === 'siege'
+    ? '指挥中心'
+    : m.Kind === 'pvp'
+      ? '前哨站'
+      : props.v.Sites.find((s) => s.ID === m.Target)?.Name || '野外据点'
 const units = (s: number[]) =>
   s
     .map((n, i) => (n ? roles[i] + ' × ' + n : ''))
@@ -23,7 +33,7 @@ const units = (s: number[]) =>
 const receiving = (r: Round, defending: boolean) => r.Damage[defending ? 0 : 1]
 const setting = (m: March, defending: boolean) => (defending ? me.value.DefenseOrder : m.Tactic)
 const title = (m: March) =>
-  m.Enemy >= 0 ? props.v.Peers[m.Enemy].Name : m.Kind === 'camp' ? '赤蚀军团' : '中立守军'
+  m.Enemy >= 0 ? props.v.Peers[m.Enemy].Name : m.Kind === 'camp' || m.Infested ? '赤蚀军团' : '中立守军'
 </script>
 
 <template>
@@ -73,7 +83,7 @@ const title = (m: March) =>
   <template v-for="{ m, seat, defending, fight } in active" :key="seat">
     <button class="row" @click="emit('locate', m.TargetAt)">
       <span :class="{ danger: defending }"
-        >{{ defending ? v.Peers[seat].Name + '来袭' : '进攻 · ' + title(m) }}
+        >{{ seat < 0 ? '赤蚀军团来袭' : defending ? v.Peers[seat].Name + '来袭' : '进攻 · ' + title(m) }}
         <small>{{ target(m) }} ({{ m.TargetAt.X }}, {{ m.TargetAt.Y }})</small>
       </span>
       <em>查看地图 ›</em>
@@ -142,10 +152,15 @@ const title = (m: March) =>
       <span :class="{ danger: !r.Won }"
         >{{ r.Assisted ? '增援' : r.Defense ? '防守' : '进攻' }}{{ r.Won ? '胜利' : '失利' }}</span
       >
-      {{ r.Kind === 'pvp' ? '前哨站' : r.Kind === 'relay' ? '哨塔' : '敌营' }} · 送修 {{ sum(r.Damaged) }} 台
+      {{
+        r.Kind === 'siege' ? '基地防御' : r.Kind === 'pvp' ? '前哨站' : r.Kind === 'relay' ? '哨塔' : '敌营'
+      }}
+      · 送修 {{ sum(r.Damaged) }} 台
       <small
         >第 {{ 1 + Math.floor(r.Time / 86400) }} 天 {{ clock(r.Time) }} ·
-        {{ r.Enemy < 0 ? '野外守军' : v.Peers[r.Enemy].Name }} · ({{ r.At.X }}, {{ r.At.Y }})</small
+        {{ r.Kind === 'siege' ? '赤蚀军团' : r.Enemy < 0 ? '野外守军' : v.Peers[r.Enemy].Name }} · ({{
+          r.At.X
+        }}, {{ r.At.Y }})</small
       >
     </summary>
     <div class="body">

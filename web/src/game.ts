@@ -3,6 +3,7 @@ export interface Point {
   Y: number
 }
 export interface Building extends Point {
+  RepairUntil?: number
   ID: number
   Kind: string
   Dir: number
@@ -10,6 +11,7 @@ export interface Building extends Point {
   Paid: number
 }
 export interface Site extends Point {
+  Infested?: boolean
   Honor?: number
   HeldSince: number
   ID: number
@@ -92,6 +94,7 @@ export interface AidAlert {
   Plan: Support | null
 }
 export interface March {
+  Infested?: boolean
   Pilot: boolean
   Support: Support | null
   TargetAt: Point
@@ -118,6 +121,8 @@ interface Task {
   End: number
 }
 export interface Ledger {
+  Repelled: number
+  Breached: number
   SignalParts: number
   PilotFights: number
   PilotLosses: number
@@ -225,7 +230,12 @@ export interface Peer {
   Buildings: Building[] | null
   Incoming: March | null
 }
+export interface Siege {
+  March: March
+  Fight: Combat | null
+}
 export interface State {
+  Frontier: { Strength: number; ChallengeAt: number; Siege: Siege | null }
   NextHonor: number
   TravelTime: number
   Alerts: AidAlert[] | null
