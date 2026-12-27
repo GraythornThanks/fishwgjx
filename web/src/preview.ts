@@ -20,6 +20,29 @@ export interface LayoutPiece extends Point {
 export interface LayoutQuote extends Preview {
   Layout?: LayoutPiece[]
 }
+export interface HomeChange extends Point {
+  Kind: string
+  ID: number
+  Dir: number
+  Reason?: string
+}
+interface HomeResult {
+  Guns: Point[] | null
+  Route: Point[]
+  Damaged: number
+  Salvos: number
+  Travel: number
+  Won: boolean
+}
+export interface HomeQuote extends Preview {
+  Home?: {
+    Changes: HomeChange[] | null
+    Skipped: number
+    Current: HomeResult | null
+    Proposed: HomeResult | null
+    Note?: string
+  }
+}
 
 export interface Plan extends Preview {
   March: March | null

@@ -9,6 +9,7 @@ import (
 )
 
 type Action struct {
+	BaseSeq                                int    `json:",omitempty"`
 	ExpectedThreat                         int    `json:",omitempty"`
 	Waypoints                              stops  `json:",omitzero"`
 	Exchange                               int    `json:",omitempty"`
@@ -374,6 +375,10 @@ func (w *World) command(p *Player, a Action) (string, error) {
 		return w.navigate(p, a)
 	case "salvage":
 		return w.salvage(p, a.ID, a.Confirm)
+	case "saveHome":
+		return w.saveHome(p, a)
+	case "applyHome":
+		return w.applyHome(p, a, nil)
 	case "layout":
 		return w.saveLayout(p, a)
 	case "rebuild":

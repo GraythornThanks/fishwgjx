@@ -297,6 +297,7 @@ export interface Siege {
   Fight: Combat | null
 }
 export interface State {
+  HomePlans: { Rev: number; SavedAt: number; Count: number }[]
   Duel: {
     ID: number
     Host: number

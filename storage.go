@@ -300,6 +300,9 @@ func decodeWorld(data []byte) (*World, int, error) {
 	if w.Version == 22 {
 		w.Version = 23
 	}
+	if w.Version == 23 {
+		w.Version = 24
+	}
 	if w.Version != saveVersion {
 		return nil, original, fmt.Errorf("无法识别存档版本 %d，原文件未改动", original)
 	}
@@ -348,6 +351,11 @@ func (w *World) validate() error {
 		}
 		if err := p.checkLayouts(); err != nil {
 			return err
+		}
+		for j, plan := range w.HomePlans[i] {
+			if !w.validHomePlan(p, plan) {
+				return fmt.Errorf("席位 %d 第 %d 份家园方案异常", i+1, j+1)
+			}
 		}
 		if !p.Formation.valid(p.guardSlots()) || !validSquad(p.TrainGoal, p.capacity()) {
 			return fmt.Errorf("席位 %d 训练或编队计划异常", i+1)

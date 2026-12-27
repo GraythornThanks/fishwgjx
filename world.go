@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	saveVersion = 23
+	saveVersion = 24
 	N           = 128
 	Hour        = 3600
 	Day         = 24 * Hour
@@ -185,6 +185,7 @@ type Player struct {
 	Seq                                                       int
 }
 type World struct {
+	HomePlans [4][3]HomePlan
 	Duels     [4]*Duel
 	InviteAt  [4][4]int
 	Replays   [4][]BattleReplay

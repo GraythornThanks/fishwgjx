@@ -11,6 +11,7 @@ type blockedTile struct {
 }
 
 type Preview struct {
+	Home                *HomePreview  `json:",omitempty"`
 	Route               []Point       `json:",omitempty"`
 	Layout              []LayoutPiece `json:"Layout,omitempty"`
 	Forecast            *Forecast
@@ -60,6 +61,9 @@ func (w *World) preview(id int, a Action) Preview {
 			}
 		}
 		_, err = sim.edit(p, a)
+	case "applyHome":
+		v.Count = 0
+		_, err = sim.applyHome(p, a, &v)
 	case "rebuild":
 		v.Count = 0
 		_, err = sim.rebuild(p, a, &v)

@@ -7,6 +7,7 @@ import Field from './Field.vue'
 import { layers, overlay, inspectTile, type Layer } from './layers'
 import Relic from './Relic.vue'
 import Layouts from './Layouts.vue'
+import HomePlans from './HomePlans.vue'
 import Operation from './Operation.vue'
 import Roster from './Roster.vue'
 import Deployment from './Deployment.vue'
@@ -170,6 +171,7 @@ const title: Record<string, string> = {
   duel: '野外约战',
   formation: '编队与改训',
   layouts: '前哨蓝图',
+  homes: '家园布防方案',
   operation: '联合行动',
   defense: '基地防御',
   atlas: '外岛航线',
@@ -962,6 +964,9 @@ scaleWindow()
             <button class="row" @click="toggleLayers" aria-label="地图图层">
               <Icon name="radar" />地图图层<em>领地、火力与视野 ›</em>
             </button>
+            <button class="row" @click="show('homes')">
+              <Icon name="hq" :size="34" />家园布防方案 <em>保存与切换 ›</em>
+            </button>
             <button class="row" v-if="me.Buildings.some((b) => b.Kind === 'outpost')" @click="openPlans()">
               <Icon name="outpost" :size="34" />前哨蓝图 <em>保存与复建 ›</em>
             </button>
@@ -1019,6 +1024,9 @@ scaleWindow()
                 >
                   <Icon name="tower" :size="30" /><span>基地防御<small>查看火力覆盖与赤蚀攻势</small></span
                   ><em>{{ siege ? '交战中' : '挑战 ›' }}</em>
+                </button>
+                <button v-if="selectedBuilding.Kind === 'hq'" class="row" @click="show('homes')">
+                  家园布防方案 <em>保存与切换 ›</em>
                 </button>
                 <button
                   :disabled="(selectedBuilding.RepairUntil || 0) > v.Time"
@@ -1375,6 +1383,15 @@ scaleWindow()
             :send="send"
             @close="close"
           />
+          <HomePlans
+            v-else-if="tab === 'homes'"
+            :v="v"
+            :map="map"
+            :send="send"
+            @defense="show('defense')"
+            @locate="visitFront"
+            @interact="flash('')"
+          />
           <Layouts
             @interact="flash('')"
             v-else-if="tab === 'layouts'"
@@ -1406,6 +1423,7 @@ scaleWindow()
           <Roster v-else-if="tab === 'formation'" :v="v" :send="send" @back="show('army')" />
           <Defense
             @formation="show('formation')"
+            @homes="show('homes')"
             v-else-if="tab === 'defense'"
             :v="v"
             :map="map"

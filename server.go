@@ -73,6 +73,7 @@ type Peer struct {
 	Incoming                   *March
 }
 type View struct {
+	HomePlans                                                                                       [3]HomeSlot
 	Duel                                                                                            *DuelView
 	InField                                                                                         bool
 	Sight                                                                                           coverage
@@ -111,7 +112,8 @@ func (s *server) view(id int) View {
 	p := &w.Players[id]
 	sight := w.sight(p)
 	v := View{
-		Duel: w.duelView(id), InField: inField(p.Mech),
+		HomePlans: w.homeSlots(id),
+		Duel:      w.duelView(id), InField: inField(p.Mech),
 		Sight: sight, Boot: s.boot, Paused: s.failed, BackupWarning: s.backupWarning, Rev: s.rev,
 		Time: w.Time, War: w.War, Level: w.Level, Speed: s.speed,
 		Me: p, Rate: w.rate(p), Gap: w.gap(p), Land: w.lands(p),
