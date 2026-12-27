@@ -9,6 +9,7 @@ import (
 )
 
 type Action struct {
+	Pilot                                  bool
 	Tactic, ExpectedOwner, ExpectedArrival int
 	Request                                string
 	Seat                                   int
@@ -240,6 +241,12 @@ func (w *World) edit(p *Player, a Action) (msg string, err error) {
 	return msg, nil
 }
 func (w *World) command(p *Player, a Action) (string, error) {
+	switch a.Kind {
+	case "step", "move", "scout", "survey", "home", "stop", "explore", "salvage":
+		if err := w.pilotAvailable(p); err != nil {
+			return "", err
+		}
+	}
 	switch a.Kind {
 	case "rename":
 		n := strings.TrimSpace(a.Name)

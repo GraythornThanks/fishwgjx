@@ -88,6 +88,7 @@ func (s Squad) count() int {
 }
 
 type March struct {
+	Pilot                     bool
 	Support                   *Support
 	Fire, Armor               int
 	Hits                      []Interception
@@ -104,6 +105,7 @@ type March struct {
 }
 type Recovery struct{ Index, Count, End int }
 type Player struct {
+	PilotRepair                                               int
 	Avoid                                                     []int
 	ScoutSeat                                                 int
 	RecallAt                                                  int

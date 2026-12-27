@@ -334,6 +334,9 @@ func (p *Player) reserveGuard(limit int) (reserve Squad) {
 
 func (w *World) prepareCombat(p *Player, m *March, guard Squad) *Combat {
 	c := m.attackers(p)
+	if m.Pilot {
+		c.add(pilot, 0, p.ID, m.Fire, m.Armor)
+	}
 	if m.Enemy < 0 {
 		lv := max(0, w.Level-2)
 		c.deploy(w.neutralGuard(m), 1, -1, 100+3*lv, 100+2*lv)
@@ -372,6 +375,7 @@ func (w *World) prepareCombat(p *Player, m *March, guard Squad) *Combat {
 }
 
 type Forecast struct {
+	PilotDown               bool
 	Guard                   Squad
 	Won                     bool
 	Rounds, Active, Damaged int
@@ -383,6 +387,10 @@ func (w *World) forecast(p *Player, m *March) *Forecast {
 	r := &Forecast{Guard: w.neutralGuard(m), Won: c.tookPoint(), Rounds: c.Round}
 	for _, u := range c.Units {
 		if u.Side != 0 {
+			continue
+		}
+		if u.Role == pilot {
+			r.PilotDown = !r.Won || u.HP == 0
 			continue
 		}
 		if u.HP > 0 {

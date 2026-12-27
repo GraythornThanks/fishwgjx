@@ -71,6 +71,7 @@ const number = (n: number) => n.toLocaleString('en-US')
       出征 {{ d.Victories }} 胜 {{ d.Defeats }} 负 · 守住 {{ d.Defended }} 次进攻<br />
       占领 {{ d.Captured }} 处 · 失守 {{ d.Lost }} 处
     </p>
+    <p v-if="d.PilotFights">机甲参战 {{ d.PilotFights }} 次，返航维修 {{ d.PilotLosses }} 次</p>
     <p v-if="d.Assists">为盟友增援 {{ d.Assists }} 次</p>
     <p v-if="report.Paused">其中 {{ elapsed(report.Paused) }} 主机暂停战事。采矿、发展与维修照常结算。</p>
     <small>以上均按世界时间统计，收益已自动入库。</small>

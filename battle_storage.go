@@ -33,6 +33,9 @@ func (w *World) checkFights() error {
 	for i, c := range w.Fights {
 		m := w.Players[i].March
 		if m != nil {
+			if m.Pilot && (m.Enemy >= 0 || w.Players[i].PilotRepair > w.Time || len(w.Players[i].Route) > 0 || dist(w.Players[i].Mech, m.TargetAt) > 3) {
+				return fmt.Errorf("席位 %d 机甲参战记录异常", i+1)
+			}
 			if m.Enemy == i || !m.TargetAt.valid() || !between(m.Tactic, 0, 2) || !between(m.Force.count(), 1, 12) ||
 				len(m.Route) != len(m.Times) || m.Start > m.Arrive || m.Arrive >= m.End || len(m.Batteries) > 2 {
 				return fmt.Errorf("席位 %d 进军参数异常", i+1)
@@ -87,7 +90,14 @@ func (w *World) checkFights() error {
 			return fmt.Errorf("席位 %d 交火状态异常", i+1)
 		}
 		var attackers, support Squad
+		pilots := 0
 		for _, u := range c.Units {
+			if u.Role == pilot {
+				if u.Owner != i || u.Side != 0 {
+					return fmt.Errorf("席位 %d 机甲来源异常", i+1)
+				}
+				pilots++
+			}
 			if u.Owner < 0 || u.Role >= len(units) {
 				continue
 			}
@@ -102,7 +112,7 @@ func (w *World) checkFights() error {
 				attackers[u.Role]++
 			}
 		}
-		if attackers != m.Force || m.Support != nil && m.Support.Force != support {
+		if (pilots == 1) != m.Pilot || pilots > 1 || attackers != m.Force || m.Support != nil && m.Support.Force != support {
 			return fmt.Errorf("席位 %d 出征单位不一致", i+1)
 		}
 	}

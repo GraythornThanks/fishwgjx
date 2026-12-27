@@ -285,7 +285,12 @@ function render() {
   draw('mech', point(pos.X - 0.125, pos.Y - 0.12), colors[me.ID])
   const mx = pos.X * 16 + 8,
     my = pos.Y * 16 - 10 + (tick % 2)
-  for (let i = 0; i < 4; i++) p(mx - 4 + i, my + i, 8 - 2 * i, 1, '#fff48a')
+  if (me.PilotRepair > v.Time) {
+    p(mx - 4, my, 9, 9, ink)
+    p(mx - 1, my + 1, 3, 7, '#7bf5b7')
+    p(mx - 3, my + 3, 7, 3, '#7bf5b7')
+  } else
+    for (let i = 0; i < 4; i++) p(mx - 4 + i, my + i, 8 - 2 * i, 1, me.March?.Pilot ? '#ffaa74' : '#fff48a')
   const war = v.War + Math.min(1, (t - frameTime) / 1000) * v.Speed
   if (props.planned) drawMarch(c, v, props.planned, me.ID, war, t, true)
   if (me.March) drawMarch(c, v, me.March, me.ID, war, t)

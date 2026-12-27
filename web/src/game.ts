@@ -49,6 +49,8 @@ export interface Combat {
   Round: number
 }
 export interface BattleRecord {
+  Pilot: boolean
+  PilotDown: boolean
   Time: number
   Enemy: number
   Kind: string
@@ -88,6 +90,7 @@ export interface AidAlert {
   Plan: Support | null
 }
 export interface March {
+  Pilot: boolean
   Support: Support | null
   TargetAt: Point
   Times: number[]
@@ -113,6 +116,8 @@ interface Task {
   End: number
 }
 export interface Ledger {
+  PilotFights: number
+  PilotLosses: number
   Assists: number
   Mined: number
   Overflow: number
@@ -144,6 +149,7 @@ export interface Bulletin {
   Changes: Ledger
 }
 interface Player {
+  PilotRepair: number
   Mission: string
   RecallAt: number
   NoPactUntil: number

@@ -61,7 +61,7 @@ export function drawMarch(
   const fighting = war >= m.Arrive
   const roles =
     fighting && encounter
-      ? [...new Set(encounter.Units.filter((u) => u.Side === 0 && u.HP > 0).map((u) => u.Role))]
+      ? [...new Set(encounter.Units.filter((u) => u.Side === 0 && u.HP > 0 && u.Role < 5).map((u) => u.Role))]
       : order
   for (let j = Math.min(roles.length - 1, Math.floor(step), 3); j >= 0; j--) {
     const at = along(m, step - j)

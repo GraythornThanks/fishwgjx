@@ -1,13 +1,20 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { type State, type Site, type March, duration, sum } from './game'
+import { type State, type Site, type March, duration, sum, dist } from './game'
 import { usePreview, type Preview } from './preview'
 import { abilities, doctrine, tactics, roles } from './units'
 import Icon from './Icon.vue'
 
 interface Plan extends Preview {
   March: March | null
-  Forecast: { Guard: number[]; Won: boolean; Rounds: number; Active: number; Damaged: number } | null
+  Forecast: {
+    PilotDown: boolean
+    Guard: number[]
+    Won: boolean
+    Rounds: number
+    Active: number
+    Damaged: number
+  } | null
 }
 const props = defineProps<{
   v: State
@@ -22,6 +29,18 @@ const target = props.site?.ID || 0
 const enemy = ref(props.site?.Owner ?? props.owner)
 const changed = computed(() => !!props.site && props.site.Owner !== enemy.value)
 const tactic = ref(0)
+const pilot = ref(false)
+const pilotReason = computed(() => {
+  if (!props.site || props.site.Owner >= 0) return '仅限野外守军'
+  if (me.value.PilotRepair > props.v.Time) return '机甲正在维修'
+  if (me.value.Route?.length) return '请等机甲停下'
+  if (dist(me.value.Mech, props.site) > 3) return '先派机甲到目标 3 格内'
+  return ''
+})
+watch(pilotReason, (reason) => {
+  if (reason) pilot.value = false
+})
+
 const squad = ref<number[]>([])
 const submitting = ref(false)
 const total = computed(() => sum(squad.value))
@@ -38,6 +57,7 @@ const order = computed(() => {
   if (!total.value) return
   return {
     Kind: 'dispatch',
+    Pilot: pilot.value,
     Seat: me.value.ID + 1,
     ID: target,
     Enemy: enemy.value,
@@ -51,6 +71,7 @@ const order = computed(() => {
 const condition = computed(() =>
   [
     me.value.Troops.join('/'),
+    pilotReason.value,
     me.value.Seq,
     me.value.AP,
     me.value.Special,
@@ -114,6 +135,9 @@ async function dispatch() {
             {{ prediction.Won ? '预计取胜' : '预计失利' }} · {{ prediction.Rounds }} 轮 · 预计送修
             {{ prediction.Damaged }} 台
           </div>
+          <div v-if="march.Pilot" class="pilot" :class="{ danger: prediction.PilotDown }">
+            {{ prediction.PilotDown ? '机甲预计返航维修' : '机甲预计可继续探索' }}
+          </div>
           <small>{{ guard }}</small>
         </template>
         <p v-else class="danger">
@@ -132,6 +156,19 @@ async function dispatch() {
       </button>
     </div>
     <small>{{ doctrine[tactic] }}</small>
+    <button
+      class="row"
+      v-if="site && site.Owner < 0"
+      :disabled="!!pilotReason"
+      :aria-pressed="pilot"
+      @click="pilot = !pilot"
+    >
+      <Icon name="mech" :size="31" />
+      <span
+        >机甲协同参战<small>{{ pilotReason || '不占兵位，战败或被击毁后返航维修 ' + rest(300) }}</small></span
+      >
+      <em>{{ pilot ? '已加入' : pilotReason ? '未就绪' : '加入' }}</em>
+    </button>
     <div class="row number" v-for="(u, i) in v.Train" :key="i">
       <Icon :name="'unit-' + i" :size="29" />
       <span
@@ -165,6 +202,13 @@ async function dispatch() {
   </div>
 </template>
 <style scoped>
+.pilot:not(.danger) {
+  font-size: 13px;
+  color: var(--mint);
+}
+.row[aria-pressed='true'] {
+  background: #194341;
+}
 .deployFooter {
   position: sticky;
   bottom: -1px;

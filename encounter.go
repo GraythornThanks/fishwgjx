@@ -3,6 +3,7 @@ package main
 import "errors"
 
 type BattleRecord struct {
+	Pilot, PilotDown                                           bool
 	Time, Enemy                                                int
 	Defense, Won, Assisted                                     bool
 	Kind                                                       string
@@ -155,6 +156,10 @@ func (w *World) accountBattle(p *Player, c *Combat, won bool, loot int) {
 		r.Rounds = c.Summary
 	}
 	for _, u := range c.Units {
+		if u.Role == pilot && u.Owner == p.ID {
+			w.pilotOutcome(p, &report[p.ID], u)
+			continue
+		}
 		if u.Owner < 0 || u.Role >= len(units) {
 			continue
 		}

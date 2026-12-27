@@ -245,3 +245,30 @@ func (w *World) walk() bool {
 	}
 	return changed
 }
+
+func (w *World) pilotAvailable(p *Player) error {
+	if p.March != nil && p.March.Pilot {
+		return errors.New("机甲正在参战，可继续建设和指挥军队")
+	}
+	if p.PilotRepair > w.Time {
+		return errors.New("机甲正在指挥中心维修，可继续建设和指挥军队")
+	}
+	return nil
+}
+
+// The pilot never occupies an army slot. It joins at contact on site,
+// independently of the units on their way from the barracks.
+func (w *World) pilotOutcome(p *Player, r *BattleRecord, u Fighter) {
+	r.Pilot = true
+	p.Totals.PilotFights++
+	if r.Won && u.HP > 0 {
+		p.log(w.Time, "机甲协同作战完成，仍在原地待命")
+		return
+	}
+	p.Totals.PilotLosses++
+	p.stop()
+	p.Mech = p.hqExit()
+	p.PilotRepair = w.Time + 300
+	r.PilotDown = true
+	p.log(w.Time, "机甲受损，已返回指挥中心，5 分钟后可再次行动")
+}

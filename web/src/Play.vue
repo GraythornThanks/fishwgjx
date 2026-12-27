@@ -56,6 +56,13 @@ const headline = computed(() => {
   return '离线简报 · 金属 ' + (delta > 0 ? '+' : '') + delta.toLocaleString('en-US')
 })
 const managed = computed(() => me.value.Auto.some(Boolean) || me.value.AutoPatrol)
+const busyPilot = computed(() =>
+  me.value.March?.Pilot
+    ? '机甲已在前线待命'
+    : me.value.PilotRepair > props.v.Time
+      ? '机甲维修中 · 剩余 ' + rest(me.value.PilotRepair - props.v.Time)
+      : '',
+)
 const coverage = computed(() => {
   const seen = atob(me.value.Seen)
   return ((100 * seen.replaceAll('\x00', '').length) / seen.length).toFixed(1) + '%'
@@ -279,6 +286,7 @@ function tap(a: Point) {
     show('explore')
     return
   }
+  if (busyPilot.value) return props.flash(busyPilot.value)
   props.send({ Kind: 'move', At: a })
 }
 async function doClose(action: Record<string, unknown>) {
@@ -358,7 +366,7 @@ function key(e: KeyboardEvent) {
   const i = ['s', 'a', 'd', 'w', 'arrowdown', 'arrowleft', 'arrowright', 'arrowup'].indexOf(key)
   if (i >= 0) {
     e.preventDefault()
-    if (document.hidden || (e.repeat && me.value.Mission === 'step')) return
+    if (busyPilot.value || document.hidden || (e.repeat && me.value.Mission === 'step')) return
     if (performance.now() - lastKey > 120) {
       lastKey = performance.now()
       field.value?.locate()
@@ -747,9 +755,10 @@ scaleWindow()
                 }}<small>行动点 {{ me.AP }} / 6 · 每 4 小时恢复 1 点</small></span
               >
             </div>
+            <p v-if="busyPilot" class="danger">{{ busyPilot }}。基地与军队仍可操作。</p>
             <div class="segments">
               <button @click="centerOn('locate')">定位机甲</button
-              ><button @click="pilot({ Kind: 'home' })">机甲回家</button>
+              ><button :disabled="!!busyPilot" @click="pilot({ Kind: 'home' })">机甲回家</button>
             </div>
             <button class="row" v-if="me.Route?.length" @click="send({ Kind: 'stop' })">
               停止{{ mission }} <em>剩余 {{ me.Route.length }} 格 · {{ rest(v.TravelTime) }}</em>
@@ -757,14 +766,14 @@ scaleWindow()
             <button
               v-if="v.Level >= 4"
               class="row"
-              :disabled="me.RecallAt > v.War"
+              :disabled="!!busyPilot || me.RecallAt > v.War"
               @click="pilot({ Kind: 'home', Enable: true })"
             >
               快速返航<em>{{
                 me.RecallAt > v.War ? rest(me.RecallAt - v.War) + ' 后可用' : '冷却 1 小时'
               }}</em>
             </button>
-            <button class="row" @click="pilot({ Kind: 'survey' })">
+            <button class="row" :disabled="!!busyPilot" @click="pilot({ Kind: 'survey' })">
               <Icon name="explore" :size="32" />
               <span>勘探未知区域<small>前往最近的未知地块，抵达后停下</small></span
               ><em>{{ coverage }}</em>
@@ -810,6 +819,7 @@ scaleWindow()
               </p>
               <button
                 v-if="!site.Inspected[me.ID] && dist(me.Mech, site) <= 2"
+                :disabled="!!busyPilot"
                 class="primary"
                 @click="doClose({ Kind: 'salvage', ID: site.ID, Confirm: !salvageValue })"
               >
@@ -818,12 +828,12 @@ scaleWindow()
               <template v-else-if="!site.Inspected[me.ID]">
                 <button
                   class="primary"
-                  :disabled="!salvageValue || me.SearchTarget === site.ID"
+                  :disabled="!!busyPilot || !salvageValue || me.SearchTarget === site.ID"
                   @click="doClose({ Kind: 'explore', Enable: true, ID: site.ID })"
                 >
                   {{ me.SearchTarget === site.ID ? '机甲已出发' : '前往并自动搜寻' }}
                 </button>
-                <button class="row" @click="moveTo(site)">派遣机甲前往</button>
+                <button class="row" :disabled="!!busyPilot" @click="moveTo(site)">派遣机甲前往</button>
               </template>
               <small v-if="!site.Inspected[me.ID] && !salvageValue"
                 >仓满或今日回收已达上限。可稍后再来。</small
@@ -861,7 +871,9 @@ scaleWindow()
                       : '编队出征'
                 }}
               </button>
-              <button class="row" @click="moveTo(site)">机甲前往侦察</button>
+              <button class="row" :disabled="!!busyPilot" @click="moveTo(site)">机甲前往侦察</button>
+              <small v-if="busyPilot">{{ busyPilot }}</small>
+              <small v-else-if="site.Owner < 0">机甲停在 3 格内时，可在编队中选择协同参战。</small>
             </template>
           </template>
           <Steward v-else-if="tab === 'auto'" :v="v" :send="send" @close="close" />

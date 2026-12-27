@@ -92,6 +92,7 @@ const title = (m: March) =>
       {{ m.Hits?.length || 0 }} 次<br />{{ units(m.Force) }}
     </p>
     <p v-else>尚未进入侦察视野，来袭兵力未知。驻防部队将在接敌时自动出动。</p>
+    <p v-if="m.Pilot"><em>机甲协同参战</em> · 战败或被击毁时自动返航</p>
     <p v-if="m.Support">
       <em>{{ v.Peers[m.Support.Owner].Name }}派出 {{ sum(m.Support.Force) }} 台援军</em> ·
       {{ m.Support.Arrive > v.War ? rest(m.Support.Arrive - v.War) + ' 后抵达' : '已抵达' }}
@@ -152,6 +153,7 @@ const title = (m: March) =>
         参战 {{ sum(r.Troops) }} 台 · 交火 {{ r.Rounds.length - 1 }} 轮
         <em v-if="r.Loot">· +{{ r.Loot }} 金属</em><br />{{ units(r.Troops) }}
       </p>
+      <p v-if="r.Pilot">机甲协同参战 · {{ r.PilotDown ? '已返航维修' : '原地待命' }}</p>
       <p v-if="sum(r.Damaged)">送修 · {{ units(r.Damaged) }}</p>
       <p>
         行军 {{ duration(r.Travel) }} · 过桥 {{ r.Bridges }} 格 · 破墙 {{ r.Breaches }} 格<br />

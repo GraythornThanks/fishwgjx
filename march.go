@@ -227,6 +227,19 @@ func (w *World) marchPlan(p *Player, a Action, preview bool) (*March, error) {
 		m.Target = a.Index
 		m.Enemy = a.Enemy
 	}
+	if a.Pilot {
+		if m.Enemy >= 0 {
+			return nil, errors.New("机甲只可协助讨伐中立据点和敌营")
+		}
+		if err := w.pilotAvailable(p); err != nil {
+			return nil, err
+		}
+		if len(p.Route) > 0 || dist(p.Mech, m.TargetAt) > 3 {
+			return nil, errors.New("机甲须停在目标 3 格内才能参战")
+		}
+		m.Pilot = true
+		m.Power += 12
+	}
 	for i := range w.Players {
 		if other := w.Players[i].March; other != nil && (m.Kind == "pvp") == (other.Kind == "pvp") && other.Target == m.Target {
 			return nil, errors.New("目标已在交战中")

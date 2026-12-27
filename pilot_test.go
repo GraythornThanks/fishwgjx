@@ -155,3 +155,89 @@ func TestDirectionStopsOnDisconnect(t *testing.T) {
 		t.Fatal("an explicit destination must survive disconnect")
 	}
 }
+
+func TestPilotJoinsAtContact(t *testing.T) {
+	for _, full := range []bool{false, true} {
+		w := startWorld()
+		p := &w.Players[0]
+		for i := range w.Keys {
+			w.Keys[i] = randomCode(5)
+		}
+		site := w.site(2)
+		a := Action{Kind: "dispatch", ID: site.ID, Force: Squad{1}, Pilot: true}
+		if full {
+			a.Force = p.Troops
+		}
+		if w.preview(p.ID, a).OK {
+			t.Fatal("remote pilot")
+		}
+		p.Mech = site.Point
+		run(t, w, p, Action{Kind: "survey"})
+		if w.preview(0, a).OK {
+			t.Fatal("pilot still moving")
+		}
+		run(t, w, p, Action{Kind: "stop"})
+		plan := w.preview(0, a)
+		if !plan.OK || plan.Forecast == nil || plan.Forecast.Won != full {
+			t.Fatal("preview", plan.Reason, plan.Forecast)
+		}
+		before := p.population()
+		run(t, w, p, a)
+		if !p.March.Pilot || p.population() != before {
+			t.Fatal("counts as an army slot")
+		}
+		if _, err := w.command(p, Action{Kind: "home"}); err == nil {
+			t.Fatal("pilot in two places")
+		}
+		run(t, w, p, Action{Kind: "build", Item: "mine", At: p.Veins[1]})
+		step(w, p.March.Arrive-w.War, true)
+		w = roundTripWorld(t, w)
+		p = &w.Players[0]
+		found := false
+		for _, u := range w.Fights[0].Units {
+			if u.Role == pilot && u.Owner == 0 {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatal("pilot not on battlefield")
+		}
+		step(w, p.March.End-w.War, true)
+		r := p.Battles[0]
+		if !r.Pilot || r.Won != plan.Forecast.Won || r.PilotDown != plan.Forecast.PilotDown || r.Damaged.count() != plan.Forecast.Damaged || p.population() != before || p.Totals.PilotFights != 1 {
+			t.Fatal("unexpected pilot settlement")
+		}
+		if !full {
+			if !r.PilotDown || p.PilotRepair != w.Time+300 || p.Mech != p.hqExit() {
+				t.Fatal("no recovery")
+			}
+			run(t, w, p, Action{Kind: "enqueue", Lane: 0, Index: 0})
+			step(w, 299, false)
+			if _, err := w.command(p, Action{Kind: "survey"}); err == nil {
+				t.Fatal("interrupted repair")
+			}
+			step(w, 1, false)
+			run(t, w, p, Action{Kind: "survey"})
+		}
+		roundTripWorld(t, w)
+	}
+}
+
+func TestPilotConsentAndRecall(t *testing.T) {
+	w := startWorld()
+	p := &w.Players[0]
+	site := w.site(3)
+	p.Mech = site.Point
+	a := Action{Kind: "dispatch", ID: site.ID, Force: p.Troops, Pilot: true, Confirm: true}
+	site.Owner = 1
+	if _, err := w.command(p, a); err == nil {
+		t.Fatal("pilot PvP")
+	}
+	site.Owner = -1
+	run(t, w, p, a)
+	run(t, w, p, Action{Kind: "recall"})
+	run(t, w, p, Action{Kind: "survey"})
+	if p.PilotRepair != 0 || p.Totals.PilotFights != 0 {
+		t.Fatal("recall wrongly counted")
+	}
+}
