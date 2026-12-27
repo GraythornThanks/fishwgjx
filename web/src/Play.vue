@@ -142,6 +142,16 @@ const slot = (lane: number, index: number) => (lane === 2 ? props.v.Train[index]
 const lane = ref(0),
   tab = ref(''),
   panel = ref<HTMLElement>()
+const editingQueue = ref(false)
+async function changeQueue(kind: 'prioritize' | 'cancel', index: number, item: number) {
+  if (editingQueue.value || me.value.Queues[lane.value]?.[index] !== item) return
+  editingQueue.value = true
+  try {
+    await props.send({ Kind: kind, Lane: lane.value, Index: index, ID: item + 1 })
+  } finally {
+    editingQueue.value = false
+  }
+}
 const selected = ref(0),
   owner = ref(0),
   siteID = ref(0),
@@ -765,18 +775,21 @@ scaleWindow()
                 >{{ v.LaneStatus[lane] }} · {{ me.Auto[lane] ? '托管开启' : '手动安排' }}</template
               >
             </div>
-            <div class="row queueItem" v-for="(idx, j) in me.Queues[lane]" :key="j">
+            <!-- A pointer-down on a queue row must never retarget after a remote reorder. -->
+            <div class="row queueItem" v-for="(idx, j) in me.Queues[lane]" :key="lane + '-' + idx + '-' + j">
               <span>等待 {{ j + 1 }} · {{ slot(lane, idx).Name }}</span>
               <button
                 v-if="j > 0"
                 :aria-label="'置顶' + slot(lane, idx).Name"
-                @click="send({ Kind: 'prioritize', Lane: lane, Index: j, ID: idx + 1 })"
+                :disabled="editingQueue"
+                @click="changeQueue('prioritize', j, idx)"
               >
                 置顶
               </button>
               <button
                 :aria-label="'取消' + slot(lane, idx).Name"
-                @click="send({ Kind: 'cancel', Lane: lane, Index: j, ID: idx + 1 })"
+                :disabled="editingQueue"
+                @click="changeQueue('cancel', j, idx)"
               >
                 取消
               </button>
