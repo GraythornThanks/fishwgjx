@@ -44,6 +44,7 @@ const props = defineProps<{
   v: State
   map: MapData
   live: boolean
+  notice: string
   send: (cmd: Record<string, unknown>) => Promise<boolean>
   flash: (s: string) => void
 }>()
@@ -268,8 +269,10 @@ function close() {
   marker.value = null
 }
 function centerOn(target: 'home' | 'locate') {
+  if (tiny.value) return props.flash('放大窗口即可查看地图')
   close()
-  field.value?.[target]()
+  focusMode.value = false
+  nextTick(() => field.value?.[target]())
 }
 function show(page: string) {
   props.flash('')
@@ -477,10 +480,20 @@ scaleWindow()
         <Icon name="metal" :size="29" /><strong>{{ me.Metal.toLocaleString('en-US') }}</strong
         ><em>+{{ v.Rate }}/时</em>
       </button>
-      <button class="stat energy" @click="show('explore')" title="行动点，每 4 小时恢复 1 点">
+      <button
+        class="stat energy"
+        @click="show('explore')"
+        :aria-label="'行动点 ' + me.AP + ' / 6，打开探索'"
+        title="行动点，每 4 小时恢复 1 点"
+      >
         <Icon name="energy" /><b>{{ me.AP }}<small>/6</small></b>
       </button>
-      <button class="stat" @click="show('army')" title="部队与兵位">
+      <button
+        class="stat strength"
+        @click="show('army')"
+        :aria-label="'兵位 ' + v.Population + ' / ' + v.Capacity + '，打开部队'"
+        title="部队与兵位"
+      >
         <Icon name="army" /><b
           >{{ v.Population }}<small>/{{ v.Capacity }}</small></b
         >
@@ -490,14 +503,26 @@ scaleWindow()
       <button class="offline" v-else-if="v.Paused || v.BackupWarning" @click="show('info')">
         {{ v.Paused ? '存档暂停' : '备份异常' }}
       </button>
-      <button v-else class="autoTop" @click="show('auto')">
-        <i class="dot" :class="{ off: !managed }"></i>{{ managed ? policies[me.Focus] + '托管' : '手动' }}
+      <button
+        v-else
+        class="autoTop"
+        @click="show('auto')"
+        :aria-label="managed ? policies[me.Focus] + '托管' : '手动'"
+      >
+        <i class="dot" :class="{ off: !managed }"></i
+        ><span
+          ><template v-if="managed"
+            ><span class="policy">{{ policies[me.Focus] }}</span
+            >托管</template
+          ><template v-else>手动</template></span
+        >
       </button>
       <button class="peers" @click="show('roster')">
         <Icon name="roster" :size="24" />{{ v.Peers.filter((p) => p.Online).length }}/4
       </button>
-      <button class="quick" :disabled="tiny" @click="switchGlance">
-        <Icon name="glance" :size="19" />{{ glance ? (tiny ? '速览' : '地图') : '速览' }}
+      <button v-if="tiny" class="quick" @click="show('more')"><Icon name="more" :size="19" />更多</button>
+      <button v-else class="quick" @click="switchGlance">
+        <Icon name="glance" :size="19" />{{ glance ? '地图' : '速览' }}
       </button>
       <button class="help" aria-label="帮助" @click="show('info')">?</button>
     </header>
@@ -641,7 +666,8 @@ scaleWindow()
     <div class="shade" v-if="tab" @click.self="close">
       <aside @contextmenu.prevent="close">
         <div class="bar">
-          <h2>{{ title[tab] }}</h2>
+          <h2 :class="{ visuallyHidden: notice.length > 12 }">{{ title[tab] }}</h2>
+          <span v-if="notice" class="ack" role="status">{{ notice }}</span>
           <button aria-label="关闭" @click="close">×</button>
         </div>
         <div class="content" ref="panel">
@@ -655,8 +681,8 @@ scaleWindow()
                 <Icon :name="id === 'info' ? 'mech' : id" />{{ title[id] }}
               </button>
             </div>
-            <button class="row" @click="centerOn('home')">返回基地</button
-            ><button class="row" @click="centerOn('locate')">定位机甲</button>
+            <button v-if="!tiny" class="row" @click="centerOn('home')">返回基地</button
+            ><button v-if="!tiny" class="row" @click="centerOn('locate')">定位机甲</button>
           </template>
           <template v-if="tab === 'build'">
             <p>选择建筑后在地图上选址。拖动可以连续建墙。</p>
@@ -1185,5 +1211,6 @@ scaleWindow()
         </div>
       </aside>
     </div>
+    <div v-if="notice && !tab" class="toast" role="status">{{ notice }}</div>
   </main>
 </template>
