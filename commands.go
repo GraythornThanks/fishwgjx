@@ -9,6 +9,9 @@ import (
 )
 
 type Action struct {
+	Exchange                               int    `json:",omitempty"`
+	ExchangeSince                          int    `json:",omitempty"`
+	ConfirmExchange                        bool   `json:",omitempty"`
 	WaiveUntil                             int    `json:",omitempty"`
 	Flank                                  bool   `json:",omitempty"`
 	Omit                                   string `json:"Omit,omitempty"`

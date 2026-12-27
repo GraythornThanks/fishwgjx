@@ -102,6 +102,7 @@ func (w *World) resolve(p *Player, c *Combat) {
 		p.Totals.Victories++
 		if m.Kind == "relay" || m.Kind == "pvp" {
 			p.Totals.Captured++
+			w.consolidate(p, m)
 		}
 	} else {
 		p.Totals.Defeats++

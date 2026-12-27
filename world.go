@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	saveVersion = 14
+	saveVersion = 15
 	N           = 128
 	Hour        = 3600
 	Day         = 24 * Hour
@@ -103,6 +103,7 @@ func (s Squad) count() int {
 }
 
 type March struct {
+	Exchange                  int  `json:",omitempty"`
 	LaunchOrder               int  `json:",omitempty"`
 	Flank                     bool `json:",omitempty"`
 	Operation                 int  `json:"Operation,omitempty"`
@@ -125,6 +126,7 @@ type March struct {
 }
 type Recovery struct{ Index, Count, End int }
 type Player struct {
+	LastExpansion, ExchangeAt                                 int
 	HonorToday                                                HonorSources
 	ResearchLead                                              int
 	Layouts                                                   [2][]Building

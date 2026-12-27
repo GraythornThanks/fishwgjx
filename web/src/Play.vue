@@ -7,6 +7,7 @@ import Layouts from './Layouts.vue'
 import Operation from './Operation.vue'
 import Roster from './Roster.vue'
 import Deployment from './Deployment.vue'
+import { expansionBlock, organizing, remaining } from './expansion'
 import Front from './Front.vue'
 import Defense from './Defense.vue'
 import Atlas from './Atlas.vue'
@@ -191,12 +192,13 @@ const discovered = computed(() =>
 )
 const unavailable = computed(() => {
   const s = sector.value
-  if (!s) return ''
+  const block = site.value?.Kind === 'relay' ? expansionBlock(props.v, site.value) : ''
+  if (!s) return block
   const age = props.v.War - s.OpenedAt
   if (age < 86400) return '探索期 · ' + rest(86400 - age) + ' 后可争夺'
   if (age < 3 * 86400 && s.Owned && site.value?.Owner !== me.value.ID)
     return '本岛暂限一处 · ' + rest(3 * 86400 - age) + ' 后解锁'
-  return ''
+  return block
 })
 const scanning = ref(false)
 function mark() {
@@ -795,8 +797,13 @@ scaleWindow()
                   拆除 · 返还 {{ Math.floor(selectedBuilding.Paid / 2) }} 金属
                 </button>
               </template>
-              <button v-else-if="selectedBuilding.Kind === 'outpost'" class="primary" @click="depart">
-                进攻前哨站
+              <button
+                v-else-if="selectedBuilding.Kind === 'outpost'"
+                class="primary"
+                @click="depart"
+                :disabled="organizing(v)"
+              >
+                {{ expansionBlock(v) || '进攻前哨站' }}
               </button>
               <p v-else>家园受保护，只能争夺野外前哨站与哨塔。</p>
             </template>
@@ -1085,7 +1092,9 @@ scaleWindow()
                       ? '部队出征中'
                       : site.Ready > v.War
                         ? '恢复中 · ' + rest(site.Ready - v.War)
-                        : '编队出征'
+                        : site.Kind === 'relay' && organizing(v)
+                          ? '选择换防设施'
+                          : '编队出征'
                 }}
               </button>
               <button class="row" :disabled="!!busyPilot" @click="moveTo(site)">机甲前往侦察</button>
@@ -1168,6 +1177,15 @@ scaleWindow()
               <Icon name="roster" />周榜、赛季与成就<em>›</em>
             </button>
             <Honor :v="v" @inspect="visit" />
+            <div v-if="organizing(v)" class="box">
+              <b>战线整备 · {{ remaining(v) }} 后可继续扩张</b>
+              <p v-if="me.ExchangeAt > v.War">换防冷却 {{ rest(me.ExchangeAt - v.War) }}</p>
+              <p v-else>可选一处己方设施，换防中立设施或领地明显领先者的设施。获胜后原设施归还中立守军。</p>
+              <small
+                >领地有 3、4、5 处及以上时，距上次攻占需满 24、48、72
+                个开服世界小时。建造、讨伐和协防照常。</small
+              >
+            </div>
             <div v-if="v.Leader >= 0" class="box">
               {{ v.Leader === me.ID ? '我方领地领先' : v.Peers[v.Leader].Name + '领地领先' }}<br />
               <small

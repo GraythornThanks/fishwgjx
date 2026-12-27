@@ -241,6 +241,10 @@ func decodeWorld(data []byte) (*World, int, error) {
 		// start time and target to break simultaneous combat ties.
 		w.Version = 14
 	}
+	if w.Version == 14 {
+		// The first new conquest starts the consolidation clock.
+		w.Version = 15
+	}
 	if w.Version != saveVersion {
 		return nil, original, fmt.Errorf("无法识别存档版本 %d，原文件未改动", original)
 	}
@@ -269,6 +273,9 @@ func (w *World) validate() error {
 	var occupied [N * N]bool
 	for i := range w.Players {
 		p := &w.Players[i]
+		if !between(p.LastExpansion, 0, w.War) || !between(p.ExchangeAt, 0, w.War+Day) {
+			return fmt.Errorf("席位 %d 战线整备时间无效", i+1)
+		}
 		if !p.HonorToday.valid(p, w) {
 			return fmt.Errorf("席位 %d 今日荣誉明细不符", i+1)
 		}
@@ -368,6 +375,9 @@ func (w *World) validate() error {
 				valid = valid && m.Enemy == -1
 			} else {
 				valid = valid && w.site(m.Target) != nil && (m.Kind == "camp" || m.Kind == "relay") && w.site(m.Target).Kind == m.Kind && w.site(m.Target).Owner == m.Enemy
+			}
+			if m.Exchange != 0 {
+				valid = valid && m.Kind == "relay" && w.exchangeFree(p, m.Exchange)
 			}
 			if m.Flank {
 				valid = valid && m.Enemy >= 0 && !m.Pilot && flankRange(m.Route[0], m.TargetAt) && m.Arrive-m.Start >= 600

@@ -20,6 +20,8 @@ func TestBrowserFixture(t *testing.T) {
 		w.Keys[id] = randomCode(5)
 	}
 	switch os.Getenv("WGJX_FIXTURE_KIND") {
+	case "exchange":
+		prepareExchange(t, w)
 	case "fronts":
 		coArrival(t, w, [4]int{2, 0, 1, 3}, [3]Squad{})
 		step(w, 420, true)

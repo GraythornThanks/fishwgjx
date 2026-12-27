@@ -307,7 +307,12 @@ func (w *World) marchPlan(p *Player, a Action, preview bool) (*March, error) {
 		m.Power += 12
 	}
 	for i := range w.Players {
-		if other := w.Players[i].March; other != nil && m.Kind != "carrier" && (m.Kind == "pvp") == (other.Kind == "pvp") && other.Target == m.Target {
+		other := w.Players[i].March
+		if other == nil || m.Kind == "carrier" {
+			continue
+		}
+		same := (m.Kind == "pvp") == (other.Kind == "pvp") && m.Target == other.Target
+		if same || m.Kind == "relay" && other.Exchange == m.Target {
 			return nil, errors.New("目标已在交战中")
 		}
 	}
@@ -335,6 +340,9 @@ func (w *World) marchPlan(p *Player, a Action, preview bool) (*March, error) {
 		if !preview && a.WaiveUntil != w.shieldUntil(p) {
 			return nil, errors.New("请核对当前保护期限，确认解除自身保护后再进攻")
 		}
+	}
+	if err := w.expansionPlan(p, a, m, preview); err != nil {
+		return nil, err
 	}
 	if a.Flank {
 		if err := w.flankPlan(p, a.At, m); err != nil {

@@ -4,6 +4,7 @@ import { type State, type Site, type March, type Point, duration, sum, dist } fr
 import { usePreview, type Plan } from './preview'
 import { abilities, doctrine, tactics, roles } from './units'
 import Icon from './Icon.vue'
+import { exchangeChoices, expansionBlock, organizing, remaining } from './expansion'
 
 const props = defineProps<{
   v: State
@@ -22,12 +23,19 @@ const infested = ref(!!props.site?.Infested)
 const changed = computed(
   () => !!props.site && (props.site.Owner !== enemy.value || !!props.site.Infested !== infested.value),
 )
+const trading = computed(() => props.site?.Kind === 'relay' && organizing(props.v) && !changed.value)
+const unavailable = computed(() => (trading.value ? expansionBlock(props.v, props.site) : ''))
+const options = computed(() => (trading.value && !unavailable.value ? exchangeChoices(props.v) : []))
+const pledge = ref('')
+const keyOf = (s: Site) => s.ID + '-' + s.HeldSince
+const chosen = computed(() => options.value.find((s) => keyOf(s) === pledge.value))
+const staleTrade = computed(() => !!pledge.value && !chosen.value)
 const protection = computed(() => {
   const until = Math.max(me.value.Shield, me.value.LastRaid)
   return enemy.value >= 0 && !changed.value && until > props.v.War ? until : 0
 })
 const waived = ref(false)
-watch([protection, enemy, changed], () => (waived.value = false), { flush: 'sync' })
+watch([protection, enemy, changed, pledge], () => (waived.value = false), { flush: 'sync' })
 const needsWaiver = computed(() => protection.value > 0 && !waived.value)
 const shieldName = computed(() => (me.value.LastRaid > props.v.War ? '失地保护' : '停战保护'))
 const tactic = ref(0)
@@ -82,10 +90,12 @@ function applyPreset() {
 if (hasPreset.value) applyPreset()
 else fill()
 const order = computed(() => {
-  if (!total.value || expired.value) return
+  if (!total.value || expired.value || (trading.value && !chosen.value) || staleTrade.value) return
   return {
     Kind: 'dispatch',
     Operation: operation,
+    Exchange: chosen.value?.ID,
+    ExchangeSince: chosen.value?.HeldSince,
     Pilot: pilot.value,
     Flank: !!flank.value,
     At: flank.value,
@@ -133,12 +143,32 @@ const guard = computed(() =>
 )
 watch(march, (m) => emit('path', m || undefined))
 onBeforeUnmount(() => emit('path', undefined))
+const confirmText = computed(() => {
+  if (expired.value || tooLate.value) return '结束编队'
+  if (staleTrade.value) return '换防已变化 · 重新预检'
+  if (changed.value) return '控制者已变化 · 重新预检'
+  if (failed.value || result.value?.Reason) return '重新预检'
+  if (trading.value && !chosen.value) return unavailable.value ? '暂时无法出征' : '请先选择换出设施'
+  const action = trading.value
+    ? protection.value
+      ? '解除保护并换防进攻'
+      : enemy.value >= 0
+        ? '确认换防进攻'
+        : '确认换防出征'
+    : protection.value
+      ? '解除保护并确认进攻'
+      : enemy.value >= 0
+        ? '确认进攻'
+        : '派出部队'
+  return action + ' · 1 行动点'
+})
 async function dispatch() {
   if (expired.value || tooLate.value) {
     emit('close')
     return
   }
-  if (changed.value && props.site) {
+  if ((changed.value || staleTrade.value) && props.site) {
+    pledge.value = ''
     flank.value = undefined
     enemy.value = props.site.Owner
     infested.value = !!props.site.Infested
@@ -152,7 +182,8 @@ async function dispatch() {
   if (!order.value || !result.value?.OK || submitting.value || needsWaiver.value) return
   submitting.value = true
   try {
-    if (await props.send({ ...order.value, WaiveUntil: protection.value })) emit('close')
+    if (await props.send({ ...order.value, WaiveUntil: protection.value, ConfirmExchange: !!chosen.value }))
+      emit('close')
     else {
       waived.value = false
       refresh()
@@ -170,10 +201,23 @@ async function dispatch() {
       ><em>{{ total }} / 12 台</em>
     </div>
     <small v-if="missing" class="danger">常用编队缺 {{ missing }} 台。请核对在营数量和出征名单。</small>
+    <div v-if="trading && !unavailable" class="trade box">
+      <b>换防 · {{ remaining(v) }} 后可直接扩张</b>
+      <select v-model="pledge" aria-label="选择换出的设施">
+        <option value="">选择换出的设施</option>
+        <option v-for="s in options" :key="keyOf(s)" :value="keyOf(s)">
+          {{ s.Name }} ({{ s.X }}, {{ s.Y }}) · {{ s.Honor }} 荣誉 / 时
+        </option>
+      </select>
+      <small>胜利后原设施归还中立守军，24 个开服世界小时后可再次换防。撤军或战败保留原设施。</small>
+    </div>
     <div class="box route" aria-live="polite">
       <span class="danger" v-if="expired || tooLate">{{
         expired ? '母舰已换防，请重新选择联合行动。' : '即将换防，来不及完成交火，请等下一轮。'
       }}</span>
+      <span v-else-if="staleTrade" class="danger">整备时间或设施状态已变化，请重新预检。</span>
+      <span v-else-if="unavailable" class="danger">{{ unavailable }}</span>
+      <span v-else-if="trading && !chosen">换防不会增加领地总数。先选择愿意交出的设施。</span>
       <template v-else-if="march">
         <div>
           <b v-if="march.Flank">侧翼 · </b><b>{{ march.Route.length - 1 }} 格</b> · 行军
@@ -273,29 +317,50 @@ async function dispatch() {
         <small>确认进攻后，其他玩家就能争夺你的领地。撤军也不会恢复保护。</small>
       </span>
     </label>
-    <div class="deployFooter">
+    <div class="deployFooter" :class="{ withTrade: trading }">
+      <small v-if="chosen" class="pledge">胜利后交出{{ chosen.Name }} ({{ chosen.X }}, {{ chosen.Y }})</small>
       <button
         class="primary"
         :disabled="
           submitting ||
-          (!(expired || tooLate) && (!total || (!failed && !result) || (result?.OK && needsWaiver)))
+          (!(expired || tooLate || changed || staleTrade) &&
+            (!total || (!failed && !result) || (result?.OK && needsWaiver)))
         "
         @click="dispatch"
       >
-        {{
-          expired || tooLate
-            ? '结束编队'
-            : changed
-              ? '控制者已变化 · 重新预检'
-              : failed || result?.Reason
-                ? '重新预检'
-                : (protection ? '解除保护并确认进攻' : enemy >= 0 ? '确认进攻' : '派出部队') + ' · 1 行动点'
-        }}
+        {{ confirmText }}
       </button>
     </div>
   </div>
 </template>
 <style scoped>
+.trade b,
+.pledge {
+  color: var(--gold);
+  display: block;
+  font-size: 13px;
+}
+.trade select {
+  color: inherit;
+  display: block;
+  width: 100%;
+  font: inherit;
+  font-size: 14px;
+  min-height: 44px;
+  background: #183743;
+  border: 1px solid #517579;
+  padding: 6px;
+  margin: 7px 0;
+}
+.trade small {
+  display: block;
+  line-height: 1.45;
+}
+.pledge {
+  padding: 0 0 5px;
+  text-align: center;
+}
+
 .pilot:not(.danger) {
   font-size: 13px;
   color: var(--mint);
@@ -335,6 +400,9 @@ async function dispatch() {
 }
 .deployFooter button {
   margin: 0;
+}
+.formation:has(.withTrade) :is(button:not(.primary), select) {
+  scroll-margin-bottom: 86px;
 }
 .formation {
   scroll-margin-bottom: 65px;

@@ -114,6 +114,7 @@ export interface AidAlert {
   Plan: Support | null
 }
 export interface March {
+  Exchange?: number
   Flank?: boolean
   Operation?: number
   Threat?: number
@@ -184,6 +185,8 @@ export interface Bulletin {
   Changes: Ledger
 }
 interface Player {
+  LastExpansion: number
+  ExchangeAt: number
   HonorToday: { Prior?: number; Points: number[] }
   TitleID: number
   Daily: number
@@ -273,6 +276,7 @@ export interface Siege {
   Fight: Combat | null
 }
 export interface State {
+  ExpansionAt: number
   Leader: number
   Operation: {
     Number: number
