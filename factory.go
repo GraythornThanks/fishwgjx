@@ -46,8 +46,8 @@ func distance(a, b int) int {
 	return x*x + y*y
 }
 
-var terminals = [4]int{cell(2, 2), cell(24, 2), cell(2, 14), cell(24, 14)}
-var spawn = [4]int{cell(4, 3), cell(22, 3), cell(4, 13), cell(22, 13)}
+var terminals = [maxPlayers]int{cell(2, 2), cell(24, 2), cell(2, 14), cell(24, 14), cell(2, 5), cell(24, 5), cell(2, 11), cell(24, 11)}
+var spawn = [maxPlayers]int{cell(4, 3), cell(22, 3), cell(4, 13), cell(22, 13), cell(5, 1), cell(21, 1), cell(5, 15), cell(21, 15)}
 
 // All clients paint the same occluded light cones that the host uses for
 // detection. Routes and ray endpoints are immutable, computed only at boot.
@@ -62,7 +62,7 @@ type Item struct {
 }
 type Plan struct {
 	Grid                   [height]string
-	Desks, Spawns          [4]int
+	Desks, Spawns          [maxPlayers]int
 	Routes                 [guards][]PatrolFrame
 	Catalog                []Item
 	TickMS, Pace, AlertMax int
@@ -206,7 +206,7 @@ type Runner struct {
 	Smokes, Pulses             int
 	Hidden, Stunned, Protected int
 	Locked, Installed          bool
-	Raided                     [4]bool
+	Raided                     [maxPlayers]bool
 	Messages                   []string
 	Serial                     int
 }
@@ -234,7 +234,7 @@ type Factory struct {
 	Last   int64
 	Tick   int
 	Down   [guards]int
-	Agents [4]Runner
+	Agents [maxPlayers]Runner
 	Rev    int
 }
 
@@ -442,13 +442,23 @@ func (m *Match) act(id int, o Order) string {
 	return ""
 }
 
+// Use net equity, so buying gold or borrowing for a position cannot
+// temporarily lower a player's wealth. Preview and settlement share this rule.
+func (m *Match) loot(id, target int) (amount, bps int) {
+	q := m.prices()
+	gap := m.Books[target].value(q) - m.Books[id].value(q)
+	// Equal wealth: 25%. A $1,000 gap changes that by 15 percentage points.
+	bps = min(4000, max(1000, 2500+gap*1500/100000))
+	return min(32000, m.Books[target].availableProfit()) * bps / 10000, bps
+}
+
 // A desk interaction is resolved atomically. Only a sale chosen at the
 // terminal can affect another book. Neither sale proceeds nor gold transfer.
 func (m *Match) raid(id int, o Order) string {
 	f := &m.Floor
 	a := &f.Agents[id]
 	v := f.near(a.Cell)
-	if v < 0 || v == id || o.Target != v+1 {
+	if !m.active(v) || v == id || o.Target != v+1 {
 		return "请先走到对方工位旁"
 	}
 	if a.Raided[v] {
@@ -459,7 +469,7 @@ func (m *Match) raid(id int, o Order) string {
 		return "该工位暂时受保护"
 	}
 	victim := &m.Books[v]
-	amount := min(8000, victim.availableProfit()/4)
+	amount, _ := m.loot(id, v)
 	stock, n := 0, 0
 	if o.Kind == "steal" {
 		if amount == 0 {
@@ -529,10 +539,11 @@ type Actor struct{ Cell, Alert, Hidden, Stunned, Hits, Kills int }
 type FactoryView struct {
 	Tick, Partial                 int
 	Down                          [guards]int
-	Players                       [4]Actor
+	Players                       [maxPlayers]Actor
 	Self                          Runner
 	Profit                        int
 	Nearby, Stealable, Protection int
+	StealBps                      int
 	Stock                         [3]int
 }
 
@@ -551,10 +562,13 @@ func (m *Match) factoryView(id int, watching bool) FactoryView {
 	v.Self = f.Agents[id]
 	v.Profit = m.Books[id].availableProfit()
 	v.Nearby = f.near(v.Self.Cell)
+	if !m.active(v.Nearby) {
+		v.Nearby = -1
+	}
 	if i := v.Nearby; i >= 0 && i != id {
 		v.Protection = f.Agents[i].Protected
 		if !v.Self.Raided[i] {
-			v.Stealable = min(8000, m.Books[i].availableProfit()/4)
+			v.Stealable, v.StealBps = m.loot(id, i)
 			for j := range v.Stock {
 				v.Stock[j] = (m.Books[i].Held[j] + 3) / 4
 			}

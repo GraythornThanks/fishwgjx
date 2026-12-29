@@ -195,12 +195,19 @@ func decodeWorld(data []byte) (*World, int, error) {
 				w.Players[i] = prior.Players[i]
 			}
 		}
-	case 30, saveVersion:
+	case 30, 31, saveVersion:
 		if err := json.Unmarshal(data, &w); err != nil {
 			return nil, 0, err
 		}
-		if raw.Version == 30 {
+		if raw.Version < saveVersion {
 			w.Version = saveVersion
+			for i := baseSeats; i < maxPlayers; i++ {
+				w.Players[i].Name = corners[i]
+				w.Market.Books[i] = Wallet{Cash: startCash}
+				w.Market.Floor.Agents[i].home(i)
+			}
+		}
+		if raw.Version == 30 {
 			w.Market.Floor = newFactory()
 			if w.Market.Phase == "live" {
 				w.Market.Floor.Last = time.Now().UnixMilli()

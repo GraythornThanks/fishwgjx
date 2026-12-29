@@ -173,7 +173,14 @@ func (s *server) sessionInfo(r *http.Request) reply {
 			free++
 		}
 	}
-	return answer(200, map[string]any{"username": name, "available": free, "closed": s.w.RegistrationClosed, "bind": s.w.legacySeat(browserDigest(r)) >= 0})
+	adminURL := ""
+	if s.admin != nil && s.admin.listener != nil {
+		host, _, _ := net.SplitHostPort(r.RemoteAddr)
+		if addr, ok := s.admin.listener.Addr().(*net.TCPAddr); ok && net.ParseIP(host).IsLoopback() {
+			adminURL = "http://" + addr.String() + "/admin"
+		}
+	}
+	return answer(200, map[string]any{"username": name, "adminURL": adminURL, "available": free, "closed": s.w.RegistrationClosed, "bind": s.w.legacySeat(browserDigest(r)) >= 0})
 }
 
 func sessionCookie(r *http.Request, token string, age int) *http.Cookie {
@@ -291,7 +298,7 @@ func (s *server) authenticate(r *http.Request, c credentials, register bool) rep
 				}
 			}
 			if id < 0 {
-				return failure(409, "四个位置均已注册，请登录或选择单人练习")
+				return failure(409, "8 个工位已满，请登录或选择单人练习")
 			}
 		}
 		created.Revision = s.w.Accounts[id].Revision + 1

@@ -9,7 +9,10 @@ import (
 // Money is always in cents. The gold trading unit is 0.1 g, so even the
 // smallest round-trip is exact. Shares are positions, never spendable tokens.
 const (
-	saveVersion  = 31
+	saveVersion  = 32
+	maxPlayers   = 8
+	baseSeats    = 4
+	maxLeverage  = 3
 	defaultSpeed = 1
 	maxSpeed     = 15
 	startCash    = 1_000_000
@@ -26,14 +29,14 @@ func between(v, low, high int) bool { return low <= v && v <= high }
 
 type World struct {
 	Version, Speed     int
-	Accounts           [4]account
+	Accounts           [maxPlayers]account
 	RegistrationClosed bool
-	Players            [4]Player
+	Players            [maxPlayers]Player
 	Market             Match
 }
 type Player struct{ Name string }
 
-var corners = [4]string{"西北", "东北", "西南", "东南"}
+var corners = [maxPlayers]string{"西北", "东北", "西南", "东南", "西北副位", "东北副位", "西南副位", "东南副位"}
 var bots = [4]string{"小满", "阿鹅", "瓜瓜", "小白"}
 
 type Instrument struct {
@@ -66,34 +69,39 @@ var news = [...]Signal{
 
 type Quote [4]int
 type Fill struct {
+	MarginCall                     bool `json:",omitempty"`
+	Leverage                       int  `json:",omitempty"`
+	Loan                           int  `json:",omitempty"`
 	Forced                         bool `json:",omitempty"`
 	Step, Asset, Units, Price, Fee int
 	Side                           string
 }
 type Wallet struct {
-	Realized   int // net stock profits after trading fees, theft and purchases
-	Cash       int
-	Held, Cost [4]int
-	Seq        int
-	Fills      []Fill
+	Loans, Leverage [4]int
+	Realized        int // net stock profits after trading fees, theft and purchases
+	Cash            int
+	Held, Cost      [4]int
+	Seq             int
+	Fills           []Fill
 }
 type Result struct {
-	Raids  [4]int
-	Equity [4]int
-	Points [4]int // half points keep ties exact
+	Raids  [maxPlayers]int
+	Equity [maxPlayers]int
+	Points [maxPlayers]int // half points keep ties exact
 }
 type Match struct {
 	Floor                       Factory
 	Number, Round, Step, Signal int
 	Phase                       string
 	Until                       int64
-	Human, Confirmed            [4]bool
-	Books                       [4]Wallet
+	Human, Confirmed            [maxPlayers]bool
+	Books                       [maxPlayers]Wallet
 	Quotes                      []Quote
-	Score                       [4]int
+	Score                       [maxPlayers]int
 	Results                     []Result
 }
 type Order struct {
+	Leverage                              int
 	To                                    *int
 	Serial, Target                        int
 	Item                                  string
@@ -153,7 +161,7 @@ func (m *Match) interval() int64 {
 	return officeMS
 }
 
-func (m *Match) begin(now int64, speed int, human [4]bool) {
+func (m *Match) begin(now int64, speed int, human [maxPlayers]bool) {
 	m.Human = human
 	m.Floor.Last = now
 	m.planBots(rand.IntN)
@@ -164,7 +172,7 @@ func (m *Match) prices() Quote { return m.Quotes[len(m.Quotes)-1] }
 func (b *Wallet) value(q Quote) int {
 	total := b.Cash
 	for i, n := range b.Held {
-		total += q[i] * n
+		total += q[i]*n - b.Loans[i]
 	}
 	return total
 }
@@ -176,45 +184,117 @@ func fee(asset, amount int) int {
 }
 
 func (b *Wallet) trade(q Quote, step, asset, units int, side string) error {
-	if !between(asset, 0, 3) || !between(units, 1, 100_000) {
+	return b.order(q, step, asset, units, side, 1)
+}
+
+// Each stock has a single financing rate until sold out. The loan pays the
+// broker directly and is never credited to the spendable dollar balance.
+func (b *Wallet) order(q Quote, step, asset, units int, side string, leverage int) error {
+	if !between(asset, 0, gold) || !between(units, 1, 100000) {
 		return errors.New("请选择品种和有效数量")
 	}
+	if leverage == 0 {
+		leverage = 1
+	} // earlier clients send an unleveraged order
+	if !between(leverage, 1, maxLeverage) || asset == gold && leverage != 1 {
+		return errors.New("股票支持 1 至 3 倍杠杆，黄金仅支持现货")
+	}
 	price := q[asset]
-	amount := units * price
+	amount := price * units
 	cost := fee(asset, amount)
+	held := b.Held[asset]
+	loan := 0
 	switch side {
 	case "buy":
-		if cap := assetsList[asset].Cap; cap > 0 && units+b.Held[asset] > cap {
-			return fmt.Errorf("单只股票最多持有 %d 股", cap)
+		if held > 0 && leverage != max(1, b.Leverage[asset]) {
+			return errors.New("请先清仓，再更换这只股票的杠杆")
 		}
-		if amount+cost > b.Cash {
+		if cap := assetsList[asset].Cap * leverage; cap > 0 && units+held > cap {
+			return fmt.Errorf("当前杠杆下最多持有 %d 股", cap)
+		}
+		margin := (amount + leverage - 1) / leverage
+		if margin+cost > b.Cash {
 			return errors.New("可用美元不足")
 		}
+		loan = amount - margin
 		b.Held[asset] += units
 		b.Cost[asset] += amount + cost
-		b.Cash -= amount + cost
+		b.Cash -= margin + cost
+		b.Loans[asset] += loan
+		b.Leverage[asset] = leverage
 	case "sell":
-		if units > b.Held[asset] {
+		if units > held {
 			return errors.New("可卖数量不足")
 		}
-		basis := b.Cost[asset] * units / b.Held[asset]
+		leverage = max(1, b.Leverage[asset])
+		// Apportion both debt and basis on every exit, including a raid.
+		// The final sale consumes all rounding remainders.
+		loan = b.Loans[asset] * units / held
+		basis := b.Cost[asset] * units / held
 		b.Cost[asset] -= basis
-		if asset != gold {
-			b.Realized += amount - cost - basis
-		}
+		b.Loans[asset] -= loan
 		b.Held[asset] -= units
-		b.Cash += amount - cost
+		if b.Held[asset] == 0 {
+			b.Leverage[asset] = 0
+		}
+		// Positions are isolated. Even a gap cannot consume other assets.
+		proceeds := max(0, amount-cost-loan)
+		b.Cash += proceeds
+		if asset != gold {
+			b.Realized += proceeds - (basis - loan)
+		}
 	default:
 		return errors.New("请选择买入或卖出")
 	}
 	b.Seq++
-	b.Fills = append([]Fill{{Step: step + 1, Asset: asset, Units: units, Price: price, Fee: cost, Side: side}}, b.Fills[:min(len(b.Fills), 11)]...)
+	fill := Fill{Step: min(steps, step+1), Asset: asset, Units: units, Price: price, Fee: cost, Side: side, Leverage: leverage, Loan: loan}
+	b.Fills = append([]Fill{fill}, b.Fills[:min(len(b.Fills), 11)]...)
 	return nil
+}
+
+// Check every new quote, including the closing one, before scoring or
+// accepting more orders. Only the affected position is liquidated.
+func (m *Match) checkMargin() {
+	q := m.prices()
+	for i := range m.Books {
+		b := &m.Books[i]
+		for stock := range gold {
+			debt := b.Loans[stock]
+			if debt == 0 {
+				continue
+			}
+			gross := q[stock] * b.Held[stock]
+			remaining := gross - fee(stock, gross) - debt
+			if 2*remaining > b.Cost[stock]-debt {
+				continue
+			}
+			if err := b.trade(q, m.Step, stock, b.Held[stock], "sell"); err != nil {
+				continue
+			}
+			b.Fills[0].MarginCall = true
+			m.Floor.Agents[i].note(assetsList[stock].Name + "保证金不足，已自动平仓。")
+		}
+	}
+}
+
+// Four permanent corner desks keep practice and small games unchanged.
+// Secondary desks only participate when their owners ready up.
+func (m *Match) active(id int) bool {
+	return id >= 0 && id < maxPlayers && (id < baseSeats || m.Human[id])
+}
+func (m *Match) participants() int {
+	n := 0
+	for i := range m.Human {
+		if m.active(i) {
+			n++
+		}
+	}
+	return n
 }
 
 func (m *Match) planBots(random draw) {
 	for i, human := range m.Human {
-		if !human {
+		if !human && m.active(i) {
 			m.automate(i, random)
 		}
 	}
@@ -272,17 +352,21 @@ func (m *Match) automate(id int, random draw) {
 	}
 }
 
-// With four seats there are six comparisons. Each is worth one point split
-// evenly on a tie. The winning margin never buys more points or buying power.
+// Every pair of active desks shares one point. Empty desks never affect rank.
 func (m *Match) settle() {
 	var r Result
 	q := m.prices()
 	for i := range m.Books {
-		r.Equity[i] = m.Books[i].value(q)
+		if m.active(i) {
+			r.Equity[i] = m.Books[i].value(q)
+		}
 	}
 	for i, v := range r.Equity {
+		if !m.active(i) {
+			continue
+		}
 		for j, u := range r.Equity {
-			if i == j {
+			if i == j || !m.active(j) {
 				continue
 			}
 			if v > u {
@@ -304,7 +388,7 @@ func (m *Match) advance(now int64, speed int, random draw) bool {
 	changed := false
 	for m.Until > 0 && now >= m.Until {
 		changed = true
-		m.Confirmed = [4]bool{}
+		m.Confirmed = [maxPlayers]bool{}
 		if m.Phase == "break" {
 			m.Round++
 			m.openRound(random)
@@ -325,6 +409,7 @@ func (m *Match) advance(now int64, speed int, random draw) bool {
 		}
 		m.Quotes = append(m.Quotes, q)
 		m.Step++
+		m.checkMargin()
 		if m.Step == steps {
 			m.settle()
 			if m.Round == rounds {
@@ -388,17 +473,24 @@ func (w *World) validate() error {
 	if len(m.Results) != completed {
 		return errors.New("成绩记录异常")
 	}
-	var scores [4]int
+	nActive := m.participants()
+	var scores [maxPlayers]int
 	for _, r := range m.Results {
 		sum := 0
 		for i, n := range r.Points {
-			if !between(r.Raids[i], 0, 3) || !between(n-2*r.Raids[i], 0, 6) || r.Equity[i] <= 0 {
+			if !m.active(i) {
+				if n != 0 || r.Equity[i] != 0 || r.Raids[i] != 0 {
+					return errors.New("空工位不应参与计分")
+				}
+				continue
+			}
+			if !between(r.Raids[i], 0, nActive-1) || !between(n-2*r.Raids[i], 0, 2*(nActive-1)) || r.Equity[i] <= 0 {
 				return errors.New("结算记录异常")
 			}
 			scores[i] += n
 			sum += n - 2*r.Raids[i]
 		}
-		if sum != 12 {
+		if sum != nActive*(nActive-1) {
 			return errors.New("局分合计异常")
 		}
 	}
@@ -413,6 +505,11 @@ func (w *World) validate() error {
 		}
 	}
 	for i, b := range m.Books {
+		for other, hit := range m.Floor.Agents[i].Raided {
+			if hit && (!m.active(i) || !m.active(other)) {
+				return errors.New("无效的工位入侵记录")
+			}
+		}
 		if m.Confirmed[i] && (!m.Human[i] || m.Phase != "live") {
 			return errors.New("确认状态异常")
 		}
@@ -420,7 +517,11 @@ func (w *World) validate() error {
 			return errors.New("交易账户异常")
 		}
 		for j, n := range b.Held {
-			if !between(n, 0, 100000) || j != gold && n > assetsList[j].Cap || b.Cost[j] < 0 || n == 0 && b.Cost[j] != 0 {
+			l, loan := b.Leverage[j], b.Loans[j]
+			if !between(l, 0, maxLeverage) || loan < 0 || (l > 1) != (loan > 0) || j == gold && l > 1 || n == 0 && (loan != 0 || l != 0) || n > 0 && b.Cost[j] <= loan {
+				return errors.New("融资记录异常")
+			}
+			if !between(n, 0, 100000) || j != gold && n > assetsList[j].Cap*max(1, l) || b.Cost[j] < 0 || n == 0 && b.Cost[j] != 0 {
 				return errors.New("持仓异常")
 			}
 		}

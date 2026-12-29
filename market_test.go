@@ -72,12 +72,12 @@ func TestTradingBoundsAndConversion(t *testing.T) {
 func TestRankingAndReset(t *testing.T) {
 	random := seeded()
 	m := newMatch(1, random)
-	m.begin(10, 1, [4]bool{true, true, true, true})
+	m.begin(10, 1, [maxPlayers]bool{true, true, true, true})
 	for i, v := range []int{2_000_000, 800000, 800000, 900000} {
 		m.Books[i].Cash = v
 	}
 	m.advance(10+steps*officeMS, 1, random)
-	if m.Phase != "break" || m.Score != [4]int{6, 1, 1, 4} {
+	if m.Phase != "break" || m.Score != [maxPlayers]int{6, 1, 1, 4} {
 		t.Fatal(m.Score)
 	}
 	m.advance(m.Until, 1, random)
@@ -135,7 +135,7 @@ func TestSharedTable(t *testing.T) {
 		send(i, o, 200)
 	}
 	send(3, start, 200)
-	if s.w.Market.Human != [4]bool{true, true, true, true} {
+	if s.w.Market.Human != [maxPlayers]bool{true, true, true, true} {
 		t.Fatal("corners not occupied")
 	}
 	i := 0
@@ -155,7 +155,7 @@ func TestSharedTable(t *testing.T) {
 			t.Fatal("leaked", field)
 		}
 	}
-	if r.Body.Len() > 2600 {
+	if r.Body.Len() > 4096 {
 		t.Fatalf("snapshot %d bytes", r.Body.Len())
 	}
 	if requestJSON(s, "state?since="+d.Tag, nil, cookies[1]).Code != 204 {
@@ -209,7 +209,7 @@ func TestAccountUpgradeAndAdmin(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "world.db")
 		s := testHost(t, path)
 		session := requestJSON(s, "register", testCredentials(0), nil).Result().Cookies()[0]
-		b, err := json.Marshal(map[string]any{"Accounts": s.w.Accounts, "Players": s.w.Players, "Version": version, "Level": 99, "Metal": 999999})
+		b, err := json.Marshal(map[string]any{"Accounts": s.w.Accounts[:baseSeats], "Players": s.w.Players[:baseSeats], "Version": version, "Level": 99, "Metal": 999999})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -273,10 +273,10 @@ func TestBalanceSimulation(t *testing.T) {
 	var firstUnique, overtaken, retained int
 	for n := 0; n < samples; n++ {
 		m := newMatch(n+1, rng)
-		m.begin(1, 1, [4]bool{true, true, true, true})
+		m.begin(1, 1, [maxPlayers]bool{true, true, true, true})
 		for m.Phase != "done" {
 			if m.Phase == "live" {
-				for i := range m.Books {
+				for i := range baseSeats {
 					b := &m.Books[i]
 					q := m.prices()
 					if m.Step == 0 || rng(4) == 0 {
@@ -307,14 +307,14 @@ func TestBalanceSimulation(t *testing.T) {
 				}
 			}
 		}
-		best := slices.Max(m.Score[:])
+		best := slices.Max(m.Score[:baseSeats])
 		leaders := 0
-		for _, s := range m.Score {
+		for _, s := range m.Score[:baseSeats] {
 			if s == best {
 				leaders++
 			}
 		}
-		for i, s := range m.Score {
+		for i, s := range m.Score[:baseSeats] {
 			if s == best {
 				wins[i] += 1 / float64(leaders)
 			}
@@ -339,7 +339,7 @@ func TestBalanceSimulation(t *testing.T) {
 func TestOfficeTiming(t *testing.T) {
 	s := testHost(t, ":memory:")
 	m := newMatch(1, seeded())
-	m.begin(100, 1, [4]bool{true, false, true, false})
+	m.begin(100, 1, [maxPlayers]bool{true, false, true, false})
 	if m.Until != 180100 {
 		t.Fatal("office clock", m.Until)
 	}
@@ -359,7 +359,7 @@ func TestOfficeTiming(t *testing.T) {
 		t.Fatal("advanced before everyone agreed")
 	}
 	act(0, "confirm", true)
-	if m.Step != 1 || m.Until != 180300 || m.Confirmed != [4]bool{} {
+	if m.Step != 1 || m.Until != 180300 || m.Confirmed != [maxPlayers]bool{} {
 		t.Fatal("confirmation not settled cleanly")
 	}
 	act(0, "confirm", false)

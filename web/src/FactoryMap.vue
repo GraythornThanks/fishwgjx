@@ -136,7 +136,7 @@ watch([() => props.zoom, () => me.value.Cell], async ([on]) => {
         <rect width="1080" height="680" fill="url(#tiles)" />
         <g fill="#e5e5e5" opacity=".48">
           <rect
-            v-for="(p, i) in plan.Desks"
+            v-for="(p, i) in plan.Desks.slice(0, 4)"
             :key="i"
             :x="i % 2 ? 840 : 40"
             :y="i > 1 ? 520 : 40"
@@ -189,7 +189,9 @@ watch([() => props.zoom, () => me.value.Cell], async ([on]) => {
           <use href="#box" x="543" y="393" />
           <path d="m518 354 22-13 22 13" fill="none" stroke="#e5e5e5" stroke-width="5" />
         </g>
-        <g v-for="(desk, i) in plan.Desks" :key="desk" :transform="at(desk)">
+      </g>
+      <template v-for="(desk, i) in plan.Desks" :key="desk">
+        <g v-if="props.desk.Seats[i].Active" :transform="at(desk)" class="terminal">
           <use href="#terminal" />
           <g :transform="i % 2 ? 'translate(48 -12)' : 'translate(-48 -12)'">
             <rect
@@ -207,7 +209,7 @@ watch([() => props.zoom, () => me.value.Cell], async ([on]) => {
             </text>
           </g>
         </g>
-      </g>
+      </template>
       <g v-for="(g, i) in guards" :key="'beam' + i">
         <polygon
           v-if="floor.Down[i] <= tick"
@@ -265,7 +267,7 @@ watch([() => props.zoom, () => me.value.Cell], async ([on]) => {
       </g>
       <g v-for="(p, i) in floor.Players" :key="'p' + i">
         <g
-          v-if="desk.Seats[i].Name"
+          v-if="desk.Seats[i].Active && desk.Seats[i].Name"
           class="actor"
           :style="{ transform: 'translate(' + point(p.Cell)[0] + 'px,' + point(p.Cell)[1] + 'px)' }"
         >

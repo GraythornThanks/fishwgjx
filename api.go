@@ -200,7 +200,7 @@ func (s *server) execute(m *Match, id int, o Order, practice bool, now int64) st
 		if !available {
 			return "本场已经开始"
 		}
-		seats := [4]bool{true}
+		seats := [maxPlayers]bool{true}
 		if !practice {
 			seats = s.ready
 			count := 0
@@ -214,7 +214,7 @@ func (s *server) execute(m *Match, id int, o Order, practice bool, now int64) st
 			if !seats[id] || count < 2 {
 				return "至少两位玩家准备后可以开场"
 			}
-			s.ready = [4]bool{}
+			s.ready = [maxPlayers]bool{}
 		}
 		if m.Phase == "done" {
 			*m = newMatch(m.Number+1, rand.IntN)
@@ -247,7 +247,7 @@ func (s *server) execute(m *Match, id int, o Order, practice bool, now int64) st
 			return message
 		}
 		if first {
-			m.begin(now, s.speed, [4]bool{true})
+			m.begin(now, s.speed, [maxPlayers]bool{true})
 		}
 	case "trade":
 		if m.Confirmed[id] {
@@ -261,11 +261,11 @@ func (s *server) execute(m *Match, id int, o Order, practice bool, now int64) st
 		if o.Seq != b.Seq+1 || o.Asset == nil {
 			return "委托已变动，请刷新后重试"
 		}
-		if err := b.trade(m.prices(), m.Step, *o.Asset, o.Units, o.Side); err != nil {
+		if err := b.order(m.prices(), m.Step, *o.Asset, o.Units, o.Side, o.Leverage); err != nil {
 			return err.Error()
 		}
 		if first {
-			m.begin(now, s.speed, [4]bool{true})
+			m.begin(now, s.speed, [maxPlayers]bool{true})
 		}
 	default:
 		return "未知操作"
@@ -277,6 +277,7 @@ func (s *server) execute(m *Match, id int, o Order, practice bool, now int64) st
 // full rival books, trade records, or random draws for the next period.
 // A nearby runner only sees the amounts eligible for their raid.
 type SeatView struct {
+	Active                        bool
 	Name                          string
 	Online, Ready, Bot, Confirmed bool
 	Equity, Score                 int
@@ -290,7 +291,7 @@ type Desk struct {
 	Assets                                 [4]Instrument
 	Signal                                 Signal
 	Quotes                                 []Quote
-	Seats                                  [4]SeatView
+	Seats                                  [maxPlayers]SeatView
 	Wallet                                 Wallet
 	Results                                []Result
 }
@@ -311,7 +312,17 @@ func (s *server) view(m *Match, id int, demo bool, tag string) Desk {
 		d.Wallet = m.Books[id]
 	}
 	for i, b := range m.Books {
-		seat := SeatView{Equity: b.value(m.prices()), Score: m.Score[i]}
+		seat := SeatView{Active: m.active(i), Equity: b.value(m.prices()), Score: m.Score[i]}
+		if !seat.Active && !demo && m.Phase == "waiting" {
+			seat.Active = s.w.reserved(i)
+		}
+		if !seat.Active {
+			if !demo && m.Phase == "done" {
+				seat.Ready = s.ready[i] && s.online(i)
+			}
+			d.Seats[i] = seat
+			continue
+		}
 		if demo {
 			seat.Name = "我"
 			seat.Bot = i != 0

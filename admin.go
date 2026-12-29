@@ -164,6 +164,7 @@ func (a *adminConsole) api(w http.ResponseWriter, r *http.Request) {
 	writeReply(w, out)
 }
 
+const administrator = "admin"
 const adminCookieName = "wgjx_admin"
 const adminLifetime = 3600
 
@@ -227,9 +228,9 @@ func (a *adminConsole) handle(r *http.Request, req adminRequest) reply {
 		if r.URL.Path == "/api/admin/password" {
 			check = req.Current
 		}
-		if subtle.ConstantTimeCompare(passwordHash(check, a.password.Salt), a.password.Hash) != 1 {
+		if subtle.ConstantTimeCompare(passwordHash(check, a.password.Salt), a.password.Hash) != 1 || r.URL.Path == "/api/admin/login" && req.Username != administrator {
 			a.attempts.count++
-			return failure(401, "管理密码错误")
+			return failure(401, "管理员账号或密码错误")
 		}
 		a.attempts = authAttempts{}
 	}

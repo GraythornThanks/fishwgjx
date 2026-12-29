@@ -19,8 +19,8 @@ type server struct {
 	boot     string
 	stop     <-chan struct{}
 	demo     map[string]*practiceRoom
-	seen     [4]time.Time
-	ready    [4]bool
+	seen     [maxPlayers]time.Time
+	ready    [maxPlayers]bool
 	attempts map[string]authAttempts
 	hashing  int
 	mu       sync.Mutex

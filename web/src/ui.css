@@ -1295,3 +1295,20 @@ svg {
     font-size: 17px;
   }
 }
+@media (max-width: 700px) {
+  .nav .admin-link span {
+    display: none;
+  }
+}
+@media (max-width: 420px) {
+  .nav .admin-link svg {
+    display: block;
+    width: 17px;
+    height: 17px;
+  }
+}
+@media (max-width: 365px) {
+  .nav .admin-link {
+    display: none;
+  }
+}

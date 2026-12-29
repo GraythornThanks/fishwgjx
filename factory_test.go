@@ -28,11 +28,12 @@ func TestFactoryRoutes(t *testing.T) {
 	}
 	random := seeded()
 	m := newMatch(1, random)
-	m.begin(1, 1, [4]bool{true, true, true, true})
+	m.begin(1, 1, [maxPlayers]bool{true, true, true, true})
 	// One complete cycle for the 14- and 24-step patrols at three ticks per step.
 	const cycle = 504
 	for id, home := range spawn {
-		var success [4]int
+		var success [maxPlayers]int
+		total := 0
 		for target, desk := range terminals {
 			if target == id {
 				continue
@@ -52,11 +53,15 @@ func TestFactoryRoutes(t *testing.T) {
 					success[target]++
 				}
 			}
-			if !between(success[target], 50, 330) {
+			total += success[target]
+			if !between(success[target], 50, 486) || id < baseSeats && target < baseSeats && success[target] > 330 {
 				t.Fatalf("route %d to %d too easy or hard: %d/%d", id, target, success[target], cycle)
 			}
 		}
-		if total := success[0] + success[1] + success[2] + success[3]; !between(total, 440, 530) {
+		if !between(total, 1200, 1510) {
+			t.Fatalf("unbalanced eight-player routes %d: %d", id, total)
+		}
+		if firstFour := success[0] + success[1] + success[2] + success[3]; id < baseSeats && !between(firstFour, 440, 530) {
 			t.Fatalf("unbalanced corner %d: %d", id, total)
 		}
 		t.Logf("seat %d direct route successes per %d offsets: %v", id+1, cycle, success)
@@ -68,7 +73,7 @@ func TestFactoryRoutes(t *testing.T) {
 
 func factoryMatch() Match {
 	m := newMatch(1, seeded())
-	m.begin(1, 1, [4]bool{true, true, true, true})
+	m.begin(1, 1, [maxPlayers]bool{true, true, true, true})
 	return m
 }
 
@@ -137,11 +142,11 @@ func TestRaidRequiresProximityAndConservesMoney(t *testing.T) {
 		t.Fatal("remote access")
 	}
 	a.Cell = terminals[1]
-	if m.factoryView(0, true).Stealable != 0 || m.factoryView(0, false).Stealable != 8000 {
+	if m.factoryView(0, true).Stealable != 0 || m.factoryView(0, false).Stealable != 9920 {
 		t.Fatal("proximity visibility")
 	}
-	if m.act(0, grab) != "" || a.Cell != spawn[0] || v.availableProfit() != 32000 || b.availableProfit() != 8000 || v.Cash+b.Cash != 2*startCash+40000 {
-		t.Fatal("theft must transfer at most $80")
+	if m.act(0, grab) != "" || a.Cell != spawn[0] || v.availableProfit() != 30080 || b.availableProfit() != 9920 || v.Cash+b.Cash != 2*startCash+40000 {
+		t.Fatal("missing $99.20 transfer at 31%")
 	}
 	f.Agents[2].Cell = terminals[1]
 	if m.act(2, grab) == "" {
@@ -155,11 +160,11 @@ func TestRaidRequiresProximityAndConservesMoney(t *testing.T) {
 		t.Fatal("repeat raid")
 	}
 	v.Realized = 3203
-	if m.act(2, grab) != "" || m.Books[2].Realized != 800 {
-		t.Fatal("quarter rounded up or blocked")
+	if m.act(2, grab) != "" || m.Books[2].Realized != 945 {
+		t.Fatal("wrong relative share or blocked")
 	}
 	m.settle()
-	if m.Results[0].Raids != [4]int{1, 0, 1, 0} || m.Score != [4]int{6, 6, 4, 0} {
+	if m.Results[0].Raids != [maxPlayers]int{1, 0, 1, 0} || m.Score != [maxPlayers]int{6, 6, 4, 0} {
 		t.Fatal("scoring", m.Results)
 	}
 }
@@ -240,7 +245,7 @@ func TestDeskUpgradePreservesPositions(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "market.db")
 	s := testHost(t, path)
 	user := requestJSON(s, "register", testCredentials(0), nil).Result().Cookies()[0]
-	s.w.Market.begin(time.Now().UnixMilli(), 1, [4]bool{true})
+	s.w.Market.begin(time.Now().UnixMilli(), 1, [maxPlayers]bool{true})
 	if err := s.w.Market.Books[0].trade(s.w.Market.prices(), 0, 0, 20, "buy"); err != nil {
 		t.Fatal(err)
 	}

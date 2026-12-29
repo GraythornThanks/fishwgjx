@@ -39,6 +39,7 @@ type Sheet = keyof typeof sheets
 const sheet = ref<Sheet>('help')
 const isPractice = ref(true)
 const signedIn = ref(false)
+const adminURL = ref('')
 const q = computed(() => desk.value!.Quotes.at(-1)!)
 const prior = computed(() => desk.value!.Quotes.at(-2)!)
 const countdown = computed(() =>
@@ -47,12 +48,15 @@ const countdown = computed(() =>
     : Math.floor(seconds.value / 60) + ':' + String(seconds.value % 60).padStart(2, '0'),
 )
 const confirmed = computed(() => desk.value!.Seats.filter((s) => s.Confirmed).length)
-const humans = computed(() => desk.value!.Seats.filter((s) => !s.Bot).length)
+const humans = computed(() => desk.value!.Seats.filter((s) => s.Active && !s.Bot).length)
 const selected = computed(() => desk.value!.Assets[asset.value])
 const leader = computed(() => Math.max(...desk.value!.Seats.map((s) => s.Score)))
 const quantities = computed(() => desk.value!.Wallet.Held.flatMap((n, i) => (n ? [i] : [])))
 const podium = computed(() =>
-  desk.value!.Seats.map((p, i) => ({ ...p, id: i })).sort((a, b) => b.Score - a.Score),
+  desk
+    .value!.Seats.map((p, i) => ({ ...p, id: i }))
+    .filter((p) => p.Active)
+    .sort((a, b) => b.Score - a.Score),
 )
 let timeout: number,
   messageTimer: number,
@@ -193,6 +197,7 @@ async function openDesk() {
     const [session, layout] = await Promise.all([request<Session>('session'), request<Plan>('factory')])
     plan.value = layout
     signedIn.value = !!session.username
+    adminURL.value = session.adminURL
     isPractice.value = !signedIn.value || location.pathname === '/practice'
     await refresh(true)
   } catch (e) {
@@ -221,6 +226,15 @@ onBeforeUnmount(() => {
         <h1>这次真存定期了</h1>
       </div>
       <div class="nav">
+        <a
+          class="admin-link"
+          v-if="adminURL"
+          :href="adminURL"
+          target="_blank"
+          rel="noopener"
+          aria-label="账号管理"
+          ><Glyph name="shield" /><span>账号管理</span></a
+        >
         <button :disabled="!desk" @click="show('help')"><Glyph name="help" />规则</button>
         <a v-if="!signedIn" href="/login" class="login"><Glyph name="users" />登录联机</a>
         <template v-else>
@@ -385,7 +399,7 @@ onBeforeUnmount(() => {
           <div class="rules">
             <h3>从工位出发</h3>
             <p>
-              每个角落有一台编号电脑。点地面或目标工位自动寻路，也能用 WASD
+              每个角落最多两台编号电脑。点地面或目标工位自动寻路，也能用 WASD
               和方向键逐格走。路线只绕开障碍，白帽子要自己躲。空格停步。
             </p>
             <h3>避开巡逻</h3>
@@ -395,13 +409,14 @@ onBeforeUnmount(() => {
             </p>
             <h3>到对方电脑旁二选一</h3>
             <p>
-              偷走对方可花收益的 25%，最多
-              $80。或者卖掉对方一只股票的四分之一，向上取整，款项仍归对方。不能动黄金。成功后回到起点，对方获得
+              双方净资产相同时可偷对方可花收益的 25%。对手每比你富 $100，比例提高 1.5
+              个百分点，反之降低。最低 10%，最高 40%，只计算前 $320
+              可花收益。或者卖掉对方一只股票的四分之一，向上取整，扣费还款后余款归对方。不能动黄金。成功后回到起点，对方获得
               20 秒保护。每局对同一工位只能成功一次。
             </p>
             <h3>用股票利润买道具</h3>
             <p>
-              按 B 打开行情。每局本金 $10,000，单股限仓折合开盘价 $4,000。整股买卖各收 0.1%
+              按 B 打开行情。每局本金 $10,000，1 倍时单股限仓折合开盘价 $4,000。整股买卖各收 0.1%
               手续费，向上取整到美分。美元与黄金按 0.1
               克免手续费互换。消息只影响下一次涨跌的概率。所有报价和资金均为虚构。
             </p>
@@ -409,14 +424,19 @@ onBeforeUnmount(() => {
               净卖股利润加上偷到的收益，减去买道具的花费和被偷的金额，最多可用当前美元余额。按 1
               使用烟雾弹，按 2 使用脉冲器。工位锁安装后自动生效。
             </p>
+            <h3>股票杠杆</h3>
+            <p>
+              首次买入可选 1、2、3 倍，可买股数上限按倍数增加。2 倍支付一半本金，3
+              倍支付三分之一，手续费按全额收取。黄金不能加杠杆。卖出按比例还款，清仓后可换倍数。每次报价后，若扣费还款后的持仓净值不超过初始自付成本的一半，系统自动卖清该股。净资产和偷取比例都扣除融资欠款。
+            </p>
             <h3>三局比总分</h3>
             <p>
-              每局 8 轮。净资产每超过一人得 1 分，平手各 0.5 分。每成功潜入一个不同工位再得 1 分，每局最多 6
-              分。下局重置资金、道具和位置，总分并列可共享第一。
+              每局 8 轮。净资产每超过一人得 1 分，平手各 0.5 分。每成功潜入一个不同工位再得 1
+              分，每局最高分为对手人数的两倍。下局重置资金、道具和位置，总分并列可共享第一。
             </p>
             <p>
-              2 至 4
-              人联机，未准备的位置由电脑补齐。电脑只交易，真人可互相潜入。全员结束本轮可提前更新报价，超时保留仓位。练习可单独快进。打开交易页不会暂停巡逻。
+              2 至 8
+              人联机，前四个工位的空缺由电脑补齐，其他工位按准备情况开放。电脑只交易，真人可互相潜入。全员结束本轮可提前更新报价，超时保留仓位。练习可单独快进。打开交易页不会暂停巡逻。
             </p>
           </div>
         </template>
@@ -424,14 +444,20 @@ onBeforeUnmount(() => {
           <div class="line">
             <span>可用美元</span><b>{{ usd(desk.Wallet.Cash) }}</b>
           </div>
+          <div class="line" v-if="desk.Wallet.Loans.some(Boolean)">
+            <span>融资欠款</span><b>{{ usd(desk.Wallet.Loans.reduce((a, b) => a + b, 0)) }}</b>
+          </div>
           <p v-if="!quantities.length">当前全部持有美元。选择股票或黄金即可交易。</p>
           <button class="line holding" v-for="i in quantities" :key="i" @click="openHolding(i)">
             <AssetIcon :id="i" />
             <div>
-              {{ desk.Assets[i].Name }}<small>{{ qty(desk.Wallet.Held[i], i) }}</small>
+              {{ desk.Assets[i].Name }}<b v-if="desk.Wallet.Loans[i]"> · {{ desk.Wallet.Leverage[i] }}×</b
+              ><small>{{ qty(desk.Wallet.Held[i], i) }}</small>
+              <small v-if="desk.Wallet.Loans[i]">待还 {{ usd(desk.Wallet.Loans[i]) }}</small>
             </div>
             <div>
-              {{ usd(desk.Wallet.Held[i] * q[i])
+              {{ desk.Wallet.Loans[i] ? '净值 ' : ''
+              }}{{ usd(desk.Wallet.Held[i] * q[i] - desk.Wallet.Loans[i])
               }}<small :class="desk.Wallet.Held[i] * q[i] >= desk.Wallet.Cost[i] ? 'gain' : 'loss'"
                 >浮盈亏 {{ usd(desk.Wallet.Held[i] * q[i] - desk.Wallet.Cost[i]) }}</small
               >
@@ -450,8 +476,20 @@ onBeforeUnmount(() => {
               }}<small>第 {{ fill.Step }} 轮 · {{ price(fill.Price, fill.Asset) }}</small>
             </div>
             <div>
-              {{ fill.Forced ? '被卖出' : fill.Side === 'buy' ? '买入' : '卖出' }}
-              {{ qty(fill.Units, fill.Asset) }}<small>手续费 {{ usd(fill.Fee) }}</small>
+              {{
+                fill.MarginCall
+                  ? '自动平仓'
+                  : fill.Forced
+                    ? '被卖出'
+                    : fill.Side === 'buy'
+                      ? '买入'
+                      : '卖出'
+              }}
+              {{ qty(fill.Units, fill.Asset)
+              }}<small v-if="fill.Loan"
+                >{{ fill.Leverage }}× · {{ fill.Side === 'buy' ? '借入' : '还款' }}
+                {{ usd(fill.Loan) }}</small
+              ><small>手续费 {{ usd(fill.Fee) }}</small>
             </div>
           </div>
         </template>
@@ -469,7 +507,7 @@ onBeforeUnmount(() => {
             {{
               desk.Phase === 'break'
                 ? '本局已收盘，下一局本金重置。'
-                : '每局资产排名最多 3 分，成功潜入每个不同工位再得 1 分。'
+                : '每超过一名对手得 1 分，成功潜入每个不同工位再得 1 分。'
             }}
           </p>
           <div class="line result">

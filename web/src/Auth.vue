@@ -49,9 +49,9 @@ async function submit() {
     <form class="sheet" @submit.prevent="submit" @input="error = ''">
       <div class="lineup"><Mascot v-for="i in 4" :seat="i - 1" :key="i" /></div>
       <h1>{{ info?.bind ? '绑定旧账号' : register ? '注册联机账号' : '登录联机' }}</h1>
-      <p>{{ info?.bind ? '原有位置会为你保留。' : '这次真存定期了 · 2 至 4 人联机' }}</p>
+      <p>{{ info?.bind ? '原有位置会为你保留。' : '这次真存定期了 · 2 至 8 人联机' }}</p>
       <p v-if="register && !info?.bind && (info?.closed || info?.available === 0)">
-        {{ info.closed ? '管理员已暂停注册。' : '四个账号均已注册，请使用已有账号登录。' }}
+        {{ info.closed ? '管理员已暂停注册。' : '8 个工位已满，请使用已有账号登录。' }}
       </p>
       <template v-else>
         <label
@@ -85,6 +85,7 @@ async function submit() {
         <button type="button" class="text-button" @click="toggle" v-if="!info?.bind">
           {{ register ? '已有账号，登录' : '注册账号' }}
         </button>
+        <a v-if="info?.adminURL" :href="info.adminURL">管理员登录</a>
         <a href="/">返回工厂</a>
       </div>
     </form>

@@ -1,5 +1,6 @@
 export type Asset = { Name: string; Symbol: string; Open: number; Cap: number }
 export type Seat = {
+  Active: boolean
   Name: string
   Bot: boolean
   Online: boolean
@@ -10,6 +11,9 @@ export type Seat = {
 }
 export type Fill = {
   Forced?: boolean
+  MarginCall?: boolean
+  Loan?: number
+  Leverage?: number
   Step: number
   Asset: number
   Units: number
@@ -37,10 +41,24 @@ export type Desk = {
   Signal: { News: string; Hint: string }
   Quotes: number[][]
   Seats: Seat[]
-  Wallet: { Cash: number; Held: number[]; Cost: number[]; Seq: number; Fills: Fill[] | null }
+  Wallet: {
+    Loans: number[]
+    Leverage: number[]
+    Cash: number
+    Held: number[]
+    Cost: number[]
+    Seq: number
+    Fills: Fill[] | null
+  }
   Results: { Equity: number[]; Points: number[]; Raids: number[] }[] | null
 }
-export type Session = { username: string; available: number; closed: boolean; bind: boolean }
+export type Session = {
+  adminURL: string
+  username: string
+  available: number
+  closed: boolean
+  bind: boolean
+}
 export const gold = 3
 const money = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 export const usd = (cents: number) => (cents < 0 ? '−' : '') + '$' + money.format(Math.abs(cents) / 100)
@@ -103,6 +121,7 @@ export type Factory = {
   Profit: number
   Nearby: number
   Stealable: number
+  StealBps: number
   Protection: number
   Stock: number[]
 }

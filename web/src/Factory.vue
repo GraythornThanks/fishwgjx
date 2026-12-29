@@ -19,6 +19,8 @@ const you = computed(() => floor.value.Self)
 const me = computed(() => props.desk.Seats[props.desk.Me])
 const target = computed(() => floor.value.Nearby)
 const enemy = computed(() => target.value >= 0 && target.value !== props.desk.Me)
+const players = computed(() => props.desk.Seats.map((s, i) => ({ ...s, id: i })).filter((s) => s.Active))
+const groups = computed(() => [0, 1, 2, 3].map((c) => players.value.filter((s) => s.id % 4 === c)))
 const live = computed(() => props.desk.Phase === 'live')
 const canPlay = computed(
   () =>
@@ -175,30 +177,37 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <div class="workshop">
-    <div class="scene">
-      <div v-for="(seat, i) in desk.Seats" :key="i" class="operator" :class="'slot-' + i">
-        <Mascot :seat="i" />
-        <div class="identity">
-          <b :title="seat.Name">{{ i + 1 }} · {{ seat.Name || '空位' }}</b>
-          <span>{{ seat.Name ? usd(seat.Equity) : '等待同事' }}</span>
-        </div>
-        <div class="points">
-          <b>{{ seat.Score / 2 }} 分</b>
-          <small>{{
-            seat.Ready
-              ? '已准备'
-              : seat.Confirmed
-                ? '已确认'
-                : i === desk.Me && !desk.Watching
-                  ? '自己'
-                  : seat.Bot
-                    ? '电脑'
-                    : !seat.Name
-                      ? '可加入'
-                      : seat.Online
-                        ? '在线'
-                        : '离线'
-          }}</small>
+    <div class="scene" :class="{ crowded: players.length > 4 }">
+      <div v-for="(group, corner) in groups" :key="corner" class="corner" :class="'slot-' + corner">
+        <div
+          v-for="seat in group"
+          :key="seat.id"
+          class="operator"
+          :class="{ mine: seat.id === desk.Me && !desk.Watching }"
+        >
+          <Mascot :seat="corner" />
+          <div class="identity">
+            <b :title="seat.Name">{{ seat.id + 1 }} · {{ seat.Name || '空位' }}</b>
+            <span>{{ seat.Name ? usd(seat.Equity) : '等待同事' }}</span>
+          </div>
+          <div class="points">
+            <b>{{ seat.Score / 2 }} 分</b>
+            <small>{{
+              seat.Ready
+                ? '已准备'
+                : seat.Confirmed
+                  ? '已确认'
+                  : seat.id === desk.Me && !desk.Watching
+                    ? '自己'
+                    : seat.Bot
+                      ? '电脑'
+                      : !seat.Name
+                        ? '可加入'
+                        : seat.Online
+                          ? '在线'
+                          : '离线'
+            }}</small>
+          </div>
         </div>
       </div>
       <div class="station">
@@ -259,14 +268,23 @@ onBeforeUnmount(() => {
             <p v-if="you.Raided[target]">本局已得分，换一个工位。</p>
             <p v-else-if="remaining(floor.Protection)">工位保护剩余 {{ remaining(floor.Protection) }} 秒</p>
             <template v-else>
-              <p v-if="floor.Stock.some(Boolean) || floor.Stealable">选一项，成功后返回起点并得 1 分</p>
+              <p v-if="floor.Stealable">
+                {{
+                  floor.StealBps === 2500
+                    ? '双方实力相当'
+                    : floor.StealBps > 2500
+                      ? '你的净资产较低'
+                      : '你的净资产较高'
+                }}，最多可偷 {{ usd(Math.floor((32000 * floor.StealBps) / 10000)) }}
+              </p>
+              <p v-else-if="floor.Stock.some(Boolean)">成功后返回起点并得 1 分</p>
               <button
                 v-if="floor.Stealable"
                 class="loot"
                 :disabled="blocked"
                 @click="send('steal', { Target: target + 1 })"
               >
-                偷取收益 {{ usd(floor.Stealable) }}
+                偷取收益 {{ usd(floor.Stealable) }} · {{ floor.StealBps / 100 }}%
               </button>
               <template v-for="(n, i) in floor.Stock" :key="i">
                 <button
@@ -296,17 +314,18 @@ onBeforeUnmount(() => {
           <div class="field-status" v-else>
             <div class="progress">
               <h3>潜入工位</h3>
-              <b>{{ floor.Players[desk.Me].Hits }} / 3</b>
+              <b>{{ floor.Players[desk.Me].Hits }} / {{ players.length - 1 }}</b>
             </div>
-            <div class="targets">
+            <div class="targets" :class="{ many: players.length > 4 }">
               <button
-                v-for="(other, i) in desk.Seats"
+                v-for="{ id: i, Name: name } in players"
                 :key="i"
+                :title="name"
                 :class="{ complete: you.Raided[i] }"
                 @click="move(i === desk.Me ? plan.Spawns[i] : plan.Desks[i])"
                 :disabled="blocked"
               >
-                {{ i === desk.Me ? '自己' : you.Raided[i] ? '✓ ' + (i + 1) + ' 号' : i + 1 + ' 号' }}
+                {{ i === desk.Me ? '自己' : you.Raided[i] ? '✓ ' + (i + 1) : i + 1 + ' 号' }}
               </button>
             </div>
             <p>潜到其他工位，偷取利润或卖出对手的股票。</p>
@@ -439,8 +458,8 @@ onBeforeUnmount(() => {
 .slot-3 {
   grid-area: se;
 }
-.slot-1,
-.slot-3 {
+.slot-1 .operator,
+.slot-3 .operator {
   flex-direction: row-reverse;
   text-align: right;
 }
@@ -893,6 +912,108 @@ kbd {
   }
   .inventory button {
     font-size: 10px;
+  }
+}
+
+.corner {
+  min-width: 0;
+}
+.targets.many {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.crowded .legend span {
+  display: none;
+}
+.crowded .operator {
+  padding: 2px 4px;
+  gap: 7px;
+}
+.crowded .operator .mascot {
+  width: 25px;
+}
+.crowded .operator .identity,
+.crowded .points {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-direction: row;
+}
+.crowded .identity b,
+.crowded .identity span,
+.crowded .points b {
+  font-size: 12px;
+}
+.crowded .identity span,
+.crowded .points b {
+  white-space: nowrap;
+}
+.crowded .points {
+  padding: 0 5px;
+}
+.crowded .operator.mine .identity b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 1050px) {
+  .crowded .operator .mascot {
+    display: none;
+  }
+  .crowded .operator {
+    gap: 3px;
+  }
+  .crowded .operator .identity,
+  .crowded .points {
+    gap: 3px;
+  }
+  .crowded .identity b,
+  .crowded .identity span,
+  .crowded .points b,
+  .crowded .points small {
+    font-size: 11px;
+  }
+  .crowded .points {
+    padding: 0 3px;
+  }
+}
+@media (max-width: 800px) {
+  .targets.many {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 3px;
+  }
+  .targets.many button {
+    font-size: 11px;
+    letter-spacing: -0.4px;
+    white-space: nowrap;
+    min-height: 33px;
+  }
+  .crowded .points {
+    flex-direction: column;
+    gap: 0;
+  }
+  .crowded .identity {
+    flex-wrap: wrap;
+  }
+  .crowded .operator .identity {
+    display: block;
+  }
+  .crowded .operator {
+    padding: 2px 4px;
+    gap: 6px;
+  }
+  .crowded .points small {
+    display: block;
+    font-size: 10px;
+  }
+  .crowded .operator .mascot {
+    display: block;
+    width: 22px;
+  }
+}
+@media (max-width: 375px) {
+  .crowded .operator .mascot {
+    display: none;
   }
 }
 </style>

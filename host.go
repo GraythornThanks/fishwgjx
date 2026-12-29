@@ -32,7 +32,7 @@ func parseHost(exe string, args []string, stderr io.Writer) (hostOptions, error)
 	flags.BoolVar(&opts.check, "check", false, "只读检查 -db 指定的存档后退出")
 	flags.StringVar(&opts.restore, "restore-from", "", "从备份恢复到 -db 指定的新文件并打开")
 	flags.Bool("require-code", false, "兼容旧启动脚本，所有玩家均需注册或登录")
-	flags.IntVar(&opts.setAccount, "set-account", 0, "停服后为已分配的位置设置账号和新密码（1 至 4），完成后退出")
+	flags.IntVar(&opts.setAccount, "set-account", 0, "停服后为已分配的位置设置账号和新密码（1 至 8），完成后退出")
 	flags.StringVar(&opts.username, "username", "", "与 -set-account 一同指定登录用户名")
 	if err := flags.Parse(args); err != nil {
 		return opts, err
@@ -51,8 +51,8 @@ func parseHost(exe string, args []string, stderr io.Writer) (hostOptions, error)
 			opts.speed = *speed
 		}
 	})
-	if !between(opts.setAccount, 0, 4) {
-		return opts, errors.New("请指定 1 至 4 号席位")
+	if !between(opts.setAccount, 0, maxPlayers) {
+		return opts, errors.New("请指定 1 至 8 号席位")
 	}
 	opts.username = strings.TrimSpace(opts.username)
 	if (opts.setAccount != 0) != (opts.username != "") || opts.setAccount != 0 && (opts.restore != "" || opts.speed != 0 || !validUsername(opts.username)) {

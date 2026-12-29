@@ -116,7 +116,7 @@ try {
   await until(async () => !(await demoState()).Floor.Self.Path?.length, 'stop walking')
   console.log('PASS timed stealth, forced stock sale, shortcuts, zoom and stop')
   const guests = []
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 8; i++) {
     const g = await h.newPage(i === 0 ? 390 : 1280, i === 0 ? 844 : 720)
     guests.push(g)
     await g.goto(url + 'register')
@@ -131,7 +131,7 @@ try {
   }
   const [first, second] = guests
   await first.reload()
-  await first.getByText(/4 \/ 4 已准备/).waitFor()
+  await first.getByText(/8 \/ 8 已准备/).waitFor()
   await btn(first, '开始比赛').click()
   await btn(first, '2 号').click()
   await Promise.all(guests.map((g) => btn(g, '炒股').waitFor()))
@@ -144,9 +144,10 @@ try {
   await btn(second, /结束本轮/).click()
   await btn(second, '撤回确认').click()
   await btn(second, /结束本轮/).waitFor()
-  await shot(second, 'office')
+  assert.equal(await second.locator('.terminal').count(), 8)
+  assert.equal(await second.locator('.operator').count(), 8)
   await until(
-    async () => (await first.locator('.slot-1 .identity span').innerText()) === '$9,999.60',
+    async () => (await first.locator('.slot-1 .identity span').first().innerText()) === '$9,999.60',
     'multiplayer sync',
   )
   assert.equal(await first.locator('#amount').inputValue(), '22')
@@ -163,7 +164,36 @@ try {
   await btn(second, '成交').click()
   await second.getByText(/被卖出 3 股/).waitFor()
   await btn(second, '关闭').click()
+  assert.equal(await first.evaluate(() => document.documentElement.scrollWidth), 390)
   await shot(first, 'office-phone')
+  await guests[6].setViewportSize({ width: 1366, height: 768 })
+  await shot(guests[6], 'office')
+  const extra = guests[7]
+  await btn(extra, '炒股').click()
+  await btn(extra, '3×').click()
+  await btn(extra, '全部').click()
+  assert.equal(await extra.locator('#amount').inputValue(), '300')
+  await shot(extra, 'leverage')
+  await extra.setViewportSize({ width: 390, height: 844 })
+  await shot(extra, 'leverage-phone')
+  await btn(extra, '买入星河科技').click()
+  await until(async () => (await h.state(extra)).Wallet.Loans[0] === 800000, 'borrowed principal')
+  const orderBook = await h.state(extra)
+  assert.equal(orderBook.Wallet.Cash, 598800)
+  assert.equal(orderBook.Seats[7].Equity, 998800)
+  assert.equal(await btn(extra, '2×').isDisabled(), true)
+  await btn(extra, '卖出').click()
+  await extra.locator('#amount').fill('150')
+  await btn(extra, '卖出星河科技').click()
+  await until(async () => (await h.state(extra)).Wallet.Loans[0] === 400000, 'repayment')
+  await btn(extra, '黄金兑换').click()
+  assert.equal(await extra.locator('.leverage').count(), 0)
+  await btn(extra, '关闭').click()
+  await btn(extra, '持仓').click()
+  await extra.getByText('待还 $4,000.00').waitFor()
+  await shot(extra, 'position')
+  await btn(extra, '关闭').click()
+  console.log('PASS 8th player 3x buy, net equity, partial repayment and unleveraged gold')
   console.log('PASS two live players, correct net proceeds, forced sale marked on recipient')
   for (const g of guests) {
     const response = g.waitForResponse(
@@ -177,27 +207,33 @@ try {
   await btn(first, '持仓').click()
   await first.getByText('22 股', { exact: true }).last().waitFor()
   await btn(first, '关闭').click()
-  const admin = await h.newPage()
+  const admin = await h.newPage(1280, 900)
   assert.equal((await first.request.get(url + 'admin')).status(), 404)
   assert.equal((await first.request.get(url + 'api/admin/accounts')).status(), 404)
+  assert.equal(await first.getByRole('link', { name: '账号管理' }).getAttribute('href'), h.adminURL())
   await admin.goto(h.adminURL())
   await admin.getByLabel('管理密码', { exact: true }).fill('temporary-admin-123')
   await admin.getByLabel('确认管理密码').fill('temporary-admin-123')
   await btn(admin, '设置并进入管理页').click()
+  await btn(admin, '退出管理').click()
+  assert.equal(await admin.getByLabel('管理员账号').inputValue(), 'admin')
+  await admin.getByLabel('管理密码', { exact: true }).fill('temporary-admin-123')
+  await btn(admin, '进入管理页').click()
   await btn(admin, '暂停注册').click()
+  assert.equal(await admin.locator('.account').count(), 8)
   await btn(admin, '确认暂停注册').click()
   await btn(admin, '开放注册').waitFor()
   await shot(admin, 'admin')
   await admin.locator('.account').last().getByRole('button').click()
   await btn(admin, '强制下线').click()
   await btn(admin, '确认强制下线').click()
-  await guests[3].waitForURL('**/login', { timeout: 8000 })
-  await guests[3].getByLabel('用户名').fill('同事4')
-  await guests[3].getByLabel('密码', { exact: true }).fill('test-password-42')
-  await btn(guests[3], '登录并进入').click()
-  await btn(guests[3], '炒股').waitFor()
+  await guests[7].waitForURL('**/login', { timeout: 8000 })
+  await guests[7].getByLabel('用户名').fill('同事8')
+  await guests[7].getByLabel('密码', { exact: true }).fill('test-password-42')
+  await btn(guests[7], '登录并进入').click()
+  await btn(guests[7], '炒股').waitFor()
   console.log(
-    'PASS four accounts, presence, quote sync, confirmation, private admin, forced logout and login',
+    'PASS eight accounts, presence, quote sync, confirmation, private admin, forced logout and login',
   )
   assert.deepEqual(
     h.errors.filter((m) => !m.includes('401')),

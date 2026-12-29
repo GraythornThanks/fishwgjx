@@ -64,13 +64,13 @@ func TestAccountLifecycle(t *testing.T) {
 	if requestJSON(s, "state", nil, second).Code != 401 || !s.w.claimed(0) {
 		t.Fatal("expired session")
 	}
-	for i := 1; i < 4; i++ {
+	for i := 1; i < maxPlayers; i++ {
 		r := requestJSON(s, "register", credentials{fmt.Sprintf("新手%d", i), c.Password}, nil)
 		if r.Code != 200 || bytes.Equal(s.w.Accounts[i].Hash, s.w.Accounts[0].Hash) {
 			t.Fatal("independent salts")
 		}
 	}
-	if requestJSON(s, "register", credentials{"第五人", c.Password}, nil).Code != 409 {
+	if requestJSON(s, "register", credentials{"第九人", c.Password}, nil).Code != 409 {
 		t.Fatal("world over capacity")
 	}
 	if res := requestJSON(s, "login", c, nil); res.Code != 200 {

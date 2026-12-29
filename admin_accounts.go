@@ -17,7 +17,7 @@ type adminRow struct {
 }
 
 type adminList struct {
-	Accounts [4]adminRow
+	Accounts [maxPlayers]adminRow
 	Closed   bool
 }
 

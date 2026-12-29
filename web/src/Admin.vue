@@ -21,6 +21,7 @@ const mode = ref<'loading' | 'setup' | 'login' | 'list'>('loading')
 const list = ref<List>()
 const selected = ref<Row>()
 const username = ref('')
+const adminName = ref('admin')
 const password = ref('')
 const confirm = ref('')
 const current = ref('')
@@ -144,7 +145,7 @@ function initialize() {
 function authenticate() {
   run(async () => {
     if (mode.value === 'setup' && !matchingPasswords()) return
-    await api(mode.value, { Password: password.value })
+    await api(mode.value, { Username: adminName.value.trim(), Password: password.value })
     clearInputs()
     mode.value = 'login'
     await refresh()
@@ -217,7 +218,15 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <form v-if="mode !== 'loading'" @submit.prevent="authenticate" @input="problem = ''">
-        <p v-if="mode === 'setup'">首次使用，请为管理页设置独立密码。管理员不占用玩家名额。</p>
+        <p v-if="mode === 'setup'">首次使用，请为 admin 设置独立密码。管理员不占用玩家名额。</p>
+        <label
+          >管理员账号<input
+            v-model="adminName"
+            name="username"
+            autocomplete="username"
+            required
+            :readonly="mode === 'setup' || busy"
+        /></label>
         <label
           >管理密码
           <input
@@ -257,7 +266,7 @@ onBeforeUnmount(() => {
         <div class="identity">
           <img src="/mark.svg" width="52" alt="" />
           <div>
-            <b>这次真存定期了</b>
+            <b>这次真存定期了 · admin</b>
             <h1>账号管理</h1>
           </div>
         </div>
@@ -279,7 +288,8 @@ onBeforeUnmount(() => {
       </div>
       <div class="summary">
         <div>
-          已分配 <strong>{{ occupied }} / 4</strong>　在线 <em>{{ online }}</em>
+          已分配 <strong>{{ occupied }} / {{ list.Accounts.length }}</strong
+          >　在线 <em>{{ online }}</em>
         </div>
         <button class="outlined" :disabled="busy" @click="show('registration')">
           {{ list.Closed ? '开放注册' : '暂停注册' }}
@@ -292,11 +302,11 @@ onBeforeUnmount(() => {
         v-for="row in list.Accounts"
         :key="row.Seat"
         class="account"
-        :style="{ '--accent': colors[row.Seat - 1] }"
+        :style="{ '--accent': colors[(row.Seat - 1) % 4] }"
       >
         <div class="commander">
-          <Mascot :seat="row.Seat - 1" width="40" height="40" />
-          <b>{{ row.Commander }}</b>
+          <Mascot :seat="(row.Seat - 1) % 4" width="40" height="40" />
+          <b>{{ row.Seat }} · {{ row.Commander }}</b>
         </div>
         <div class="name">{{ row.Username || (row.Legacy ? '旧位置' : '未分配') }}</div>
         <div
@@ -511,7 +521,7 @@ input::placeholder {
   color: #ffffff;
 }
 .roster {
-  width: min(890px, 100%);
+  width: min(960px, 100%);
 }
 .heading,
 .summary {
@@ -565,7 +575,7 @@ input::placeholder {
   text-align: center;
 }
 .account {
-  min-height: 78px;
+  min-height: 62px;
   padding-block: 10px;
   border-top: 1px solid #464646;
 }
