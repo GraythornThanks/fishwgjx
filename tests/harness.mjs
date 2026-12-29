@@ -1,5 +1,5 @@
 // Browser tests always run against a loopback port and a temporary save.
-import { spawn, execFileSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
 import { mkdtemp, rm, mkdir } from 'node:fs/promises'
@@ -33,42 +33,9 @@ export async function sandbox() {
   const binary = resolve(process.argv[2] || join(root, 'release', 'wgjx-linux-amd64'))
   const save = join(temp, 'test.db')
   const errors = []
-  let registered = 0
   let browser, child, url, output, spawnError
-  function seed(kind) {
-    if (child || existsSync(save)) throw Error('Only seed an empty test directory')
-    registered = 4
-    execFileSync('go', ['test', '-count=1', '-run', '^TestBrowserFixture$', '.'], {
-      cwd: root,
-      encoding: 'utf8',
-      env: { ...process.env, WGJX_FIXTURE_KIND: kind, WGJX_FIXTURE_DIR: temp },
-    })
-  }
-  const fixturePassword = 'offline-fixture'
-  async function register(page) {
-    const res = await page.request.post(url + 'api/register', {
-      data: { username: 'tester' + (registered + 1), password: fixturePassword },
-    })
-    if (!res.ok()) throw Error('Test registration failed: ' + (await res.text()))
-    registered++
-    await page.goto(url)
-  }
-  async function login(page, seat = 1) {
-    // Create any earlier commanders as ordinary users, without sharing cookies.
-    while (registered < seat) {
-      const res = await fetch(url + 'api/register', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: 'tester' + (registered + 1), password: fixturePassword }),
-      })
-      if (!res.ok) throw Error('Test account setup failed')
-      await res.arrayBuffer()
-      registered++
-    }
-    await page.goto(url)
-    await page.getByLabel('用户名').fill('tester' + seat)
-    await page.getByLabel('密码', { exact: true }).fill(fixturePassword)
-    await btn(page, '登录并进入世界').click()
-    await page.locator('main[data-seat="' + (seat - 1) + '"]').waitFor()
+  function adminURL() {
+    return 'http://' + output.match(/管理入口\s+(127\.0\.0\.1:\d+)/)[1] + '/admin'
   }
   async function start(...args) {
     if (child) throw Error('The test world is already running')
@@ -121,15 +88,6 @@ export async function sandbox() {
     if (!res.ok()) throw Error('Failed to load seat state: ' + res.status())
     return res.json()
   }
-  async function command(page, action) {
-    const v = await state(page)
-    const resp = await page.request.post(url + 'api/command', {
-      data: { ...action, Seq: v.Me.Seq + 1, Seat: v.Me.ID + 1 },
-    })
-    const reply = await resp.json()
-    if (!resp.ok()) throw Error(reply.error)
-    return reply.state
-  }
   async function cleanup() {
     try {
       await browser?.close()
@@ -138,5 +96,5 @@ export async function sandbox() {
       await rm(temp, { force: true, recursive: true })
     }
   }
-  return { seed, login, start, stop, newPage, state, command, register, cleanup, errors, save, temp }
+  return { adminURL, start, stop, newPage, state, cleanup, errors, save, temp }
 }

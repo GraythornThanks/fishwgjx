@@ -25,14 +25,14 @@ func parseHost(exe string, args []string, stderr io.Writer) (hostOptions, error)
 	flags.SetOutput(stderr)
 	flags.StringVar(&opts.addr, "addr", ":17840", "监听地址")
 	flags.StringVar(&opts.admin, "admin", "", "独立管理页，指定 socket 或 127.0.0.1:端口，默认关闭")
-	flags.StringVar(&opts.path, "db", filepath.Join(filepath.Dir(exe), "data", "world.db"), "SQLite 存档位置")
-	speed := flags.Int("speed", defaultSpeed, "世界倍率（1 至 120，已有存档默认沿用上次倍率）")
+	flags.StringVar(&opts.path, "db", filepath.Join(filepath.Dir(exe), "data", "market.db"), "SQLite 存档位置")
+	speed := flags.Int("speed", defaultSpeed, "行情倍率（1 至 15，已有存档默认沿用上次倍率）")
 	flags.BoolVar(&opts.doctor, "doctor", false, "开服前自检网页、端口、存档、写入与备份，检查后退出")
 	flags.BoolVar(&opts.version, "version", false, "显示主机程序和存档版本后退出")
 	flags.BoolVar(&opts.check, "check", false, "只读检查 -db 指定的存档后退出")
 	flags.StringVar(&opts.restore, "restore-from", "", "从备份恢复到 -db 指定的新文件并打开")
 	flags.Bool("require-code", false, "兼容旧启动脚本，所有玩家均需注册或登录")
-	flags.IntVar(&opts.setAccount, "set-account", 0, "停服后为已有角色设置账号和新密码（1 至 4），完成后退出")
+	flags.IntVar(&opts.setAccount, "set-account", 0, "停服后为已分配的位置设置账号和新密码（1 至 4），完成后退出")
 	flags.StringVar(&opts.username, "username", "", "与 -set-account 一同指定登录用户名")
 	if err := flags.Parse(args); err != nil {
 		return opts, err
@@ -86,7 +86,7 @@ func buildLabel() string {
 			revision += "+本地改动"
 		}
 	}
-	return fmt.Sprintf("星野前哨 · %s · %s/%s · 存档 v%d", revision, runtime.GOOS, runtime.GOARCH, saveVersion)
+	return fmt.Sprintf("这次真存定期了 · %s · %s/%s · 存档 v%d", revision, runtime.GOOS, runtime.GOARCH, saveVersion)
 }
 
 func listenHost(addr string) (net.Listener, error) {
@@ -95,7 +95,7 @@ func listenHost(addr string) (net.Listener, error) {
 		return ln, nil
 	}
 	if errors.Is(err, portInUse) {
-		return nil, fmt.Errorf("端口已占用（%s）。如已开服，请保留原窗口。要另开世界，请同时用 -addr 和 -db 指定不同的端口与存档。%w", addr, err)
+		return nil, fmt.Errorf("端口已占用（%s）。如已开服，请保留原窗口。要另开一桌，请同时用 -addr 和 -db 指定不同的端口与存档。%w", addr, err)
 	}
 	return nil, fmt.Errorf("无法监听 %s，请检查本机网卡地址、端口和权限。%w", addr, err)
 }
@@ -115,9 +115,5 @@ func inspectSummary(path string) (string, error) {
 	if err != nil {
 		return "", storageError(path, err)
 	}
-	speed := fmt.Sprintf("上次 %d 倍速", w.Speed)
-	if version < 26 {
-		speed = "旧档未记录倍率，升级时请用 -speed 指定原倍率"
-	}
-	return fmt.Sprintf("存档检查通过 · 版本 %d · 第 %d 天 · 世界等级 %d · %s", version, w.Time/Day+1, w.Level, speed), nil
+	return fmt.Sprintf("存档检查通过 · 版本 %d · 第 %d 场第 %d 局 · 上次 %d 倍速", version, w.Market.Number, w.Market.Round, w.Speed), nil
 }

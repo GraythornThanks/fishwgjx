@@ -1,447 +1,396 @@
 package main
 
 import (
+	"errors"
 	"fmt"
-	"math"
-	"sort"
+	"math/rand/v2"
 )
 
+// Money is always in cents. The gold trading unit is 0.1 g, so even the
+// smallest round-trip is exact. Shares are positions, never spendable tokens.
 const (
-	saveVersion  = 29
-	defaultSpeed = 30
-	maxSpeed     = 120
-	N            = 128
-	Hour         = 3600
-	Day          = 24 * Hour
-	Week         = 7 * Day
-	Capacity     = 24000
-	homeRadius   = 10
-	towerRadius  = 5
-	radarRadius  = 10
+	saveVersion  = 30
+	defaultSpeed = 1
+	maxSpeed     = 15
+	startCash    = 1_000_000
+	rounds       = 3
+	steps        = 8
+	practiceMS   = 15_000
+	officeMS     = 180_000
+	breakMS      = 10_000
+	history      = 20
+	gold         = 3
 )
 
-type Point struct{ X, Y int }
+func between(v, low, high int) bool { return low <= v && v <= high }
 
-func (a Point) add(x, y int) Point { return Point{a.X + x, a.Y + y} }
-func (a Point) valid() bool        { return a.X >= 0 && a.Y >= 0 && a.X < N && a.Y < N }
-func (a Point) idx() int           { return a.Y*N + a.X }
-func dist(a, b Point) int          { return max(abs(a.X-b.X), abs(a.Y-b.Y)) }
-func abs(v int) int {
-	if v < 0 {
-		return -v
-	}
-	return v
-}
-func between(v, a, b int) bool { return v >= a && v <= b }
-
-var homes = [4]Point{{17, 17}, {62, 17}, {62, 62}, {17, 62}}
-var names = [4]string{"青岚", "赤霞", "紫鸢", "金穗"}
-var directions = []Point{{0, 1}, {-1, 0}, {1, 0}, {0, -1}}
-var levels = []string{"指挥中心", "采矿站", "兵营", "采掘技术", "火控技术", "装甲技术"}
-var units = []string{"侦察车", "突击机甲", "重型坦克", "自行火炮", "无人机"}
-var training = [5]int{30, 60, 180, 240, 120}
-var unitCost = [5]int{25, 45, 90, 105, 60}
-var durations = [7]int{300, 1800, 3600, 7200, 14400, 21600, 28800}
-
-// The six introductory upgrades are affordable on day one. Across the
-// following six tiers upgrades leave 35–40% of mining income for other choices.
-var costs = [7]int{300, 1400, 1600, 1850, 2000, 2200, 2350}
-
-type Spec struct {
-	Name        string
-	Size, Price int
-}
-
-var catalog = map[string]Spec{
-	"hq": {"指挥中心", 3, 0}, "mine": {"采矿站", 2, 0}, "barracks": {"兵营", 2, 150},
-	"outpost": {"前哨站", 2, 300},
-	"wall":    {"围墙", 1, 5}, "gate": {"大门", 1, 5}, "tower": {"炮塔", 1, 60},
-	"radar": {"雷达", 1, 80}, "repair": {"维修站", 2, 80},
-}
-
-type Building struct {
-	RepairUntil int `json:"RepairUntil,omitempty"`
-	HeldSince   int `json:"HeldSince,omitempty"`
-	Point
-	ID        int
-	Kind      string
-	Paid      int
-	Dir, Zone int // Zone is the parent outpost, or 0 at home
-}
-
-func (b Building) has(p Point) bool {
-	s := catalog[b.Kind].Size
-	return between(p.X, b.X, b.X+s-1) && between(p.Y, b.Y, b.Y+s-1)
-}
-
-type Site struct {
-	Relic     string `json:"Relic,omitempty"`
-	Area      int    `json:"Area,omitempty"`
-	Facility  string `json:"Facility,omitempty"`
-	Infested  bool   `json:"Infested,omitempty"`
-	HeldSince int
-	Honor     int `json:"Honor,omitempty"`
-	Point
-	ID         int
-	Kind, Name string
-	Owner      int // -1 is neutral
-	Ready      int
-	Inspected  [4]bool
-}
-type Task struct {
-	Index, Start, End int
-	// One-based original chassis for refits. Zero is ordinary training.
-	Replaced int `json:"Replaced,omitempty"`
-}
-type Log struct {
-	Time int
-	Text string
-}
-type Squad [5]int
-
-func (s Squad) count() int {
-	n := 0
-	for _, v := range s {
-		n += v
-	}
-	return n
-}
-
-type March struct {
-	AvoidFire                 bool `json:",omitempty"`
-	Exchange                  int  `json:",omitempty"`
-	LaunchOrder               int  `json:",omitempty"`
-	Flank                     bool `json:",omitempty"`
-	Operation                 int  `json:"Operation,omitempty"`
-	Threat                    int  `json:"Threat,omitempty"`
-	Infested                  bool `json:"Infested,omitempty"`
-	Pilot                     bool
-	Support                   *Support
-	Fire, Armor               int
-	Hits                      []Interception
-	TargetAt                  Point
-	Times                     []int
-	Bridges, Breaches, Tactic int
-	Batteries                 []Battery
-	Kind                      string
-	Target, Enemy             int
-	Start, Arrive, End        int
-	Route                     []Point
-	Force                     Squad
-	Power, Resist             int
-}
-type Recovery struct{ Index, Count, End int }
-type Player struct {
-	SpecialAt, NextSpecial                                    int
-	Waypoints                                                 []Point `json:",omitempty"`
-	FocusHours                                                int
-	LastExpansion, ExchangeAt                                 int
-	HonorToday                                                HonorSources
-	ResearchLead                                              int
-	Layouts                                                   [2][]Building
-	LayoutRev                                                 [3]int
-	Formation                                                 Formation
-	AutoRefit                                                 bool
-	Scan                                                      Point
-	ScanAt, ScanUntil                                         int
-	TitleID                                                   int
-	PilotRepair                                               int
-	Avoid                                                     []int
-	ScoutSeat                                                 int
-	RecallAt                                                  int
-	Mission                                                   string
-	NoPactUntil                                               int
-	Guarding                                                  Squad
-	DefenseOrder                                              int
-	Battles                                                   []BattleRecord
-	PatrolNote                                                string
-	SearchTarget                                              int
-	Totals                                                    Ledger
-	Report                                                    *Bulletin
-	Waste, PendingRefund                                      int
-	PatrolLimit                                               int
-	AutoAt, Bonus, TruceAt                                    int
-	Blueprint                                                 []Building
-	Recovery                                                  []Recovery
-	ID                                                        int
-	Name                                                      string
-	Home, Mech                                                Point
-	Veins                                                     [2]Point
-	Buildings                                                 []Building
-	Seen                                                      []byte
-	Route                                                     []Point
-	Metal, Fraction, AP                                       int
-	Lv                                                        [6]int
-	Jobs                                                      [3]*Task
-	Queues                                                    [3][]int
-	Auto                                                      [3]bool
-	Reserve, Focus, Special                                   int
-	Troops, Repairing                                         Squad
-	Repaired                                                  [5]int
-	March                                                     *March
-	TrainGoal                                                 Squad
-	AutoPatrol                                                bool
-	Joined, Daily, Runs                                       int
-	Shield, LastRaid, Aid, Lag, Score, Donations, Discoveries int
-	Cooldown                                                  [4]int
-	Logs                                                      []Log
-	Seq                                                       int
-}
 type World struct {
-	Signals   [4]*Signal
-	SignalAt  [4]int
-	HomePlans [4][3]HomePlan
-	Duels     [4]*Duel
-	InviteAt  [4][4]int
-	Replays   [4][]BattleReplay
-	Operation Operation
-	OpenedAt  [len(islands)]int
-	// Presence is established by a live socket, never restored from a save.
-	watching   [4]bool
-	watchSince [4]int
-	Fronts     [4]Frontier
+	Version, Speed     int
+	Accounts           [4]account
+	RegistrationClosed bool
+	Players            [4]Player
+	Market             Match
+}
+type Player struct{ Name string }
 
-	Archive                                           Archive
-	PactCandidates                                    [2]int
-	PactAt                                            int
-	Fights                                            [4]*Combat
-	Away                                              [4]*Absence
-	Receipts                                          [4][]Receipt
-	Speed                                             int
-	Version                                           int
-	LastMS                                            int64
-	Fraction                                          int
-	Time, War, Level, LevelAt, Next, Beacon, TeamBuff int
-	Allies                                            [2]int
-	AlliedUntil                                       int
-	Players                                           [4]Player
-	Sites                                             []Site
-	RegistrationClosed                                bool
-	Accounts                                          [4]account
+var corners = [4]string{"西北", "东北", "西南", "东南"}
+var bots = [4]string{"小满", "阿鹅", "瓜瓜", "小白"}
+
+type Instrument struct {
+	Name, Symbol string
+	Open, Cap    int
 }
 
-func (p *Player) log(now int, f string, a ...any) {
-	p.Logs = append([]Log{{now, fmt.Sprintf(f, a...)}}, p.Logs...)
-	if len(p.Logs) > 60 {
-		p.Logs = p.Logs[:60]
-	}
+var assetsList = [4]Instrument{
+	{"星河科技", "STAR", 4000, 100},
+	{"海风航运", "WAVE", 8000, 50},
+	{"青禾消费", "LEAF", 5000, 80},
+	{"黄金", "GOLD", 1000, 0},
 }
 
-// At equal technology and mining layouts the active economy adds at most
-// 144 from expeditions and 96 from territory per 2,400 base metal per day.
-func (p *Player) earn(n int) int {
-	n = min(n, 144-p.Bonus, Capacity-p.Metal)
-	p.Bonus += n
-	p.Metal += n
-	p.Totals.Loot += n
-	p.accountOverflow()
-	return n
-}
-func (p *Player) building(id int) *Building {
-	for i := range p.Buildings {
-		if p.Buildings[i].ID == id {
-			return &p.Buildings[i]
-		}
-	}
-	return nil
-}
-func (p *Player) count(kind string) int {
-	n := 0
-	for _, b := range p.Buildings {
-		if b.Kind == kind {
-			n++
-		}
-	}
-	return n
-}
-func (p *Player) first(kind string) Point {
-	for _, b := range p.Buildings {
-		if b.Kind == kind {
-			return b.Point
-		}
-	}
-	return p.Home
-}
-func (w *World) build(p *Player, kind string, pt Point, dir, zone int) {
-	w.Next++
-	b := Building{Point: pt, ID: w.Next, Kind: kind, Dir: dir, Zone: zone}
-	if kind == "outpost" {
-		b.HeldSince = w.Time
-	}
-	p.Buildings = append(p.Buildings, b)
-}
-func (p *Player) reveal(at Point, r int) { p.survey(at, r, 0) }
-
-// Radar remembers its original 11-tile survey disk plus each corner of
-// the square that can actually see moving units. Both stay on this chart.
-func (p *Player) revealRadar(at Point) { p.survey(at, 11, radarRadius) }
-
-func (p *Player) survey(at Point, r, square int) {
-	extent := max(r, square)
-	for y := max(0, at.Y-extent); y <= min(N-1, at.Y+extent); y++ {
-		for x := max(0, at.X-extent); x <= min(N-1, at.X+extent); x++ {
-			dx, dy := x-at.X, y-at.Y
-			if (dx*dx+dy*dy <= r*r || (abs(dx) <= square && abs(dy) <= square)) && at.area() == (Point{x, y}).area() {
-				p.Seen[y*N+x] = 1
-			}
-		}
-	}
-}
-func withinRadius(a, b Point, r int) bool {
-	dx, dy := a.X-b.X, a.Y-b.Y
-	return dx*dx+dy*dy <= r*r
-}
-func (p *Player) zone(at Point) int {
-	if dist(at, p.Home) <= homeRadius {
-		return 0
-	}
-	for _, b := range p.Buildings {
-		if b.Kind == "outpost" && b.Point.area() == at.area() && dist(b.Point, at) <= outpostRadius {
-			return b.ID
-		}
-	}
-	return -1
+type Signal struct {
+	News, Hint string
+	bias       [4]int // basis points; never reveal a future quote
 }
 
-// All clients receive the server's terrain. Only the known cells are drawn.
-var ground = terrain()
-
-func terrain() []string {
-	rows := make([]string, N)
-	for y := range rows {
-		line := make([]byte, N)
-		for x := range line {
-			if x >= mainland || y >= mainland {
-				line[x] = islandTile(Point{x, y})
-				continue
-			}
-			u, v := min(x, mainland-1-x), min(y, mainland-1-y)
-			t := byte('.')
-			if u < 2 || v < 2 {
-				t = '~'
-			}
-			edge := 6 + int(math.Round(1.6*math.Sin(float64(v-13)/4)))
-			if v == 18 {
-				edge = 7
-			}
-			if abs(u-edge) <= 1 && v > 1 {
-				t = '~'
-				if v == 17 || v == 18 || v == 33 || v == 34 {
-					t = '='
-				}
-			}
-			if v > 30 && v < 34 && u >= edge && u < 36 {
-				t = '~'
-				if u == 16 || u == 17 || u == 27 || u == 28 || u == edge && v == 33 {
-					t = '='
-				}
-			}
-			line[x] = t
-		}
-		rows[y] = string(line)
-	}
-	return rows
+var news = [...]Signal{
+	{"芯片订单增长", "科技偏强，黄金承压", [4]int{210, 25, 0, -35}},
+	{"港口运力紧张", "航运偏强，消费承压", [4]int{-20, 185, -80, 0}},
+	{"假日消费升温", "消费偏强，航运受益", [4]int{0, 60, 135, -20}},
+	{"避险需求升温", "黄金偏强，科技承压", [4]int{-190, -90, -20, 80}},
+	{"燃油价格回落", "航运偏强，黄金承压", [4]int{35, 175, 20, -50}},
+	{"零售库存增加", "消费承压，科技偏强", [4]int{165, 0, -115, 20}},
+	{"信贷环境收紧", "股票承压，黄金偏强", [4]int{-145, -95, -55, 70}},
+	{"运输成本上升", "航运承压，消费偏强", [4]int{0, -170, 110, 25}},
 }
-func pass(pt Point) bool { return pt.valid() && ground[pt.Y][pt.X] != '~' }
+
+type Quote [4]int
+type Fill struct {
+	Step, Asset, Units, Price, Fee int
+	Side                           string
+}
+type Wallet struct {
+	Cash       int
+	Held, Cost [4]int
+	Seq        int
+	Fills      []Fill
+}
+type Result struct {
+	Equity [4]int
+	Points [4]int // half points keep ties exact
+}
+type Match struct {
+	Number, Round, Step, Signal int
+	Phase                       string
+	Until                       int64
+	Human, Confirmed            [4]bool
+	Books                       [4]Wallet
+	Quotes                      []Quote
+	Score                       [4]int
+	Results                     []Result
+}
+type Order struct {
+	Kind, Side                            string
+	Number, Round, Step, Seq, Seat, Units int
+	Asset                                 *int
+}
+type draw func(int) int
 
 func newWorld() *World {
-	w := &World{Version: saveVersion, Speed: defaultSpeed, Level: 2, LevelAt: 0}
-	addSite := func(at Point, kind, name string) {
-		w.Sites = append(w.Sites, Site{ID: len(w.Sites) + 1, Point: at, Kind: kind, Name: name, Owner: -1})
+	w := &World{Version: saveVersion, Speed: defaultSpeed}
+	for i, name := range corners {
+		w.Players[i].Name = name
 	}
-	for id, h := range homes {
-		p := &w.Players[id]
-		*p = Player{ID: id, Name: names[id], Home: h, Mech: h.add(0, 1), Metal: 2400, AP: 6, PatrolLimit: 2,
-			Lv: [6]int{1, 1, 1, 1, 1, 1}, Troops: Squad{2, 5, 2, 1, 2}, Seen: make([]byte, N*N), Auto: [3]bool{true, true, false}, Reserve: 300, AutoAt: 300, TrainGoal: Squad{3, 6, 3, 2, 3},
-			Veins: [2]Point{h.add(3, 0), h.add(-5, 1)}}
-		put := func(kind string, x, y int) { w.build(p, kind, h.add(x, y), 0, 0) }
-		put("hq", -1, -2)
-		put("mine", 3, 0)
-		put("barracks", -5, -2)
-		put("tower", -3, 3)
-		put("tower", 3, 3)
-		for x := -6; x <= 6; x++ {
-			for _, y := range []int{-4, 4} {
-				if x == 0 {
-					put("gate", x, y)
-				} else {
-					put("wall", x, y)
-				}
-			}
-		}
-		for y := -3; y <= 3; y++ {
-			for _, x := range []int{-6, 6} {
-				if y != 0 {
-					put("wall", x, y)
-				}
-			}
-		}
-		p.reveal(h, 15)
-		p.log(0, "基地就绪。点击空矿脉可免费增建第二座采矿站。")
-		dx, dy := 1, 1
-		if h.X > mainland/2 {
-			dx = -1
-		}
-		if h.Y > mainland/2 {
-			dy = -1
-		}
-		addSite(h.add(dx*9, -dy*5), "ruin", "旧世遗迹")
-		addSite(h.add(dx*11, dy*6), "camp", "赤蚀巢穴")
-		addSite(h.add(dx*14, 0), "relay", "远望哨塔")
-		addSite(h.add(0, dy*11), "ruin", "隐秘矿洞")
-		addSite(h.add(dx*18, dy*11), "camp", "赤蚀前锋")
-		addSite(h.add(dx*10, dy*20), "relay", "山口雷达")
-	}
-	addSite(Point{40, 40}, "beacon", "中央信标")
-	w.beginRecords()
+	w.Market = newMatch(1, rand.IntN)
 	return w
 }
-func (w *World) site(id int) *Site {
-	if id > 0 && id <= len(w.Sites) {
-		return &w.Sites[id-1]
+
+func newMatch(number int, random draw) Match {
+	m := Match{Number: number, Round: 1, Phase: "waiting"}
+	m.openRound(random)
+	return m
+}
+
+func (m *Match) openRound(random draw) {
+	m.Step = 0
+	m.Signal = random(len(news))
+	for i := range m.Books {
+		m.Books[i] = Wallet{Cash: startCash}
 	}
+	// Pre-open context is decorative history only. Each round opens at the
+	// same prices, so the fixed share limits start at exactly 40% per stock.
+	m.Quotes = make([]Quote, history)
+	for i, a := range assetsList {
+		p := a.Open
+		for j := history - 1; j >= 0; j-- {
+			m.Quotes[j][i] = p
+			width := []int{210, 155, 105, 50}[i]
+			p = p + (random(2*width+1)-width)*p/10000
+		}
+	}
+}
+
+// Practice is short; a shared desk leaves time for interruptions. An
+// explicit vote by every human ends only the current trading window early.
+func (m *Match) interval() int64 {
+	count := 0
+	for _, human := range m.Human {
+		if human {
+			count++
+		}
+	}
+	if count == 1 {
+		return practiceMS
+	}
+	return officeMS
+}
+
+func (m *Match) begin(now int64, speed int, human [4]bool) {
+	m.Human = human
+	m.Phase = "live"
+	m.Until = now + m.interval()/int64(speed)
+}
+func (m *Match) prices() Quote { return m.Quotes[len(m.Quotes)-1] }
+func (b *Wallet) value(q Quote) int {
+	total := b.Cash
+	for i, n := range b.Held {
+		total += q[i] * n
+	}
+	return total
+}
+func fee(asset, amount int) int {
+	if asset == gold {
+		return 0
+	}
+	return (amount + 999) / 1000
+}
+
+func (b *Wallet) trade(q Quote, step, asset, units int, side string) error {
+	if !between(asset, 0, 3) || !between(units, 1, 100_000) {
+		return errors.New("请选择品种和有效数量")
+	}
+	price := q[asset]
+	amount := units * price
+	cost := fee(asset, amount)
+	switch side {
+	case "buy":
+		if cap := assetsList[asset].Cap; cap > 0 && units+b.Held[asset] > cap {
+			return fmt.Errorf("单只股票最多持有 %d 股", cap)
+		}
+		if amount+cost > b.Cash {
+			return errors.New("可用美元不足")
+		}
+		b.Held[asset] += units
+		b.Cost[asset] += amount + cost
+		b.Cash -= amount + cost
+	case "sell":
+		if units > b.Held[asset] {
+			return errors.New("可卖数量不足")
+		}
+		b.Cost[asset] -= b.Cost[asset] * units / b.Held[asset]
+		b.Held[asset] -= units
+		b.Cash += amount - cost
+	default:
+		return errors.New("请选择买入或卖出")
+	}
+	b.Seq++
+	b.Fills = append([]Fill{{step + 1, asset, units, price, cost, side}}, b.Fills[:min(len(b.Fills), 11)]...)
 	return nil
 }
 
-func (p *Player) power() int {
-	n := -6
-	for _, v := range p.Lv {
-		n += v
-	}
-	return n
-}
-func (w *World) median() int {
-	var a [4]int
-	for i := range w.Players {
-		a[i] = w.Players[i].power()
-	}
-	sort.Ints(a[:])
-	return (a[1] + a[2]) / 2
-}
-func (w *World) lands(p *Player) int {
-	n := p.count("outpost")
-	for _, s := range w.Sites {
-		if s.Owner == p.ID {
-			n++
+// Bots rebalance using only public information, at the same quote and fees.
+// Styles differ so that a practice match includes several recognizable risks.
+func (m *Match) automate(id int, random draw) {
+	b, q := &m.Books[id], m.prices()
+	var target [4]int
+	bias := news[m.Signal].bias
+	switch id {
+	case 0, 1:
+		chosen := 0
+		for i := 1; i < 4; i++ {
+			if bias[i] > bias[chosen] {
+				chosen = i
+			}
+		}
+		if random(4) == 0 {
+			chosen = random(4)
+		}
+		target[chosen] = min(400000/q[chosen], assetsList[chosen].Cap)
+		if chosen == gold {
+			target[gold] = 600000 / q[gold]
+		}
+	case 2:
+		target = [4]int{25, 15, 65, 200}
+	case 3:
+		previous := m.Quotes[len(m.Quotes)-2]
+		for i := range gold {
+			if q[i] > previous[i] {
+				target[i] = assetsList[i].Cap * 2 / 3
+			}
+		}
+		if bias[gold] > 0 {
+			target[gold] = 300000 / q[gold]
 		}
 	}
-	return n
+	for i, n := range target {
+		if d := b.Held[i] - n; d > 0 {
+			_ = b.trade(q, m.Step, i, d, "sell")
+		}
+	}
+	for i, n := range target {
+		if d := n - b.Held[i]; d > 0 {
+			d = min(d, b.Cash*1000/(q[i]*1001))
+			if d > 0 {
+				_ = b.trade(q, m.Step, i, d, "buy")
+			}
+		}
+	}
 }
-func (w *World) rate(p *Player) int {
-	r := 100 + 8*max(0, p.count("mine")-1) + 3*(p.Lv[1]-1) + 2*(p.Lv[3]-1)
-	if p.Special == 1 {
-		r += 4
+
+// With four seats there are six comparisons. Each is worth one point split
+// evenly on a tie. The winning margin never buys more points or buying power.
+func (m *Match) settle() {
+	var r Result
+	q := m.prices()
+	for i := range m.Books {
+		r.Equity[i] = m.Books[i].value(q)
 	}
-	return r + [3]int{0, 3, 4}[min(2, w.lands(p))]
+	for i, v := range r.Equity {
+		for j, u := range r.Equity {
+			if i == j {
+				continue
+			}
+			if v > u {
+				r.Points[i] += 2
+			} else if v == u {
+				r.Points[i]++
+			}
+		}
+		m.Score[i] += r.Points[i]
+	}
+	m.Results = append(m.Results, r)
 }
-func (p *Player) capacity() int { return 18 + 2*(p.Lv[2]-1) }
-func (p *Player) population() int {
-	total := p.Troops.count() + p.Repairing.count() + p.Guarding.count()
-	if p.March != nil {
-		total += p.March.Force.count()
+
+// A match lasts at most 26 transitions, including breaks. A late client
+// cannot submit a trade against a stale price, even after a long suspension.
+func (m *Match) advance(now int64, speed int, random draw) bool {
+	changed := false
+	for m.Until > 0 && now >= m.Until {
+		changed = true
+		m.Confirmed = [4]bool{}
+		if m.Phase == "break" {
+			m.Round++
+			m.openRound(random)
+			m.begin(m.Until, speed, m.Human)
+			continue
+		}
+		for i, human := range m.Human {
+			if !human {
+				m.automate(i, random)
+			}
+		}
+		q := m.prices()
+		common := random(201) - 100
+		for i, p := range q {
+			width := []int{480, 360, 235, 92}[i]
+			market := common
+			if i == gold {
+				market = -common / 3
+			}
+			bps := news[m.Signal].bias[i] + market + random(width*2+1) - width
+			q[i] = p + (p*bps)/10000
+		}
+		m.Quotes = append(m.Quotes, q)
+		m.Step++
+		if m.Step == steps {
+			m.settle()
+			if m.Round == rounds {
+				m.Phase = "done"
+				m.Until = 0
+			} else {
+				m.Phase = "break"
+				m.Until += breakMS / int64(speed)
+			}
+		} else {
+			m.Signal = (m.Signal + 1 + random(len(news)-1)) % len(news)
+			m.Until += m.interval() / int64(speed)
+		}
 	}
-	if p.Jobs[2] != nil {
-		total++
+	return changed
+}
+
+func (w *World) validate() error {
+	if err := w.checkAccounts(); err != nil {
+		return err
 	}
-	return total
+	m := &w.Market
+	if w.Version != saveVersion || !between(w.Speed, 1, maxSpeed) || m.Number < 1 || !between(m.Round, 1, rounds) ||
+		!between(m.Step, 0, steps) || !between(m.Signal, 0, len(news)-1) || len(m.Quotes) != history+m.Step {
+		return errors.New("行情存档异常")
+	}
+	switch m.Phase {
+	case "waiting":
+		if m.Until != 0 || m.Round != 1 || m.Step != 0 {
+			return errors.New("等候状态异常")
+		}
+	case "live":
+		if m.Until <= 0 || m.Step >= steps {
+			return errors.New("交易状态异常")
+		}
+	case "break":
+		if m.Until <= 0 || m.Step != steps || m.Round >= rounds {
+			return errors.New("结算状态异常")
+		}
+	case "done":
+		if m.Until != 0 || m.Step != steps || m.Round != rounds {
+			return errors.New("终场状态异常")
+		}
+	default:
+		return errors.New("未知比赛阶段")
+	}
+	completed := m.Round - 1
+	if m.Step == steps {
+		completed++
+	}
+	if len(m.Results) != completed {
+		return errors.New("成绩记录异常")
+	}
+	var scores [4]int
+	for _, r := range m.Results {
+		sum := 0
+		for i, n := range r.Points {
+			if !between(n, 0, 6) || r.Equity[i] <= 0 {
+				return errors.New("结算记录异常")
+			}
+			scores[i] += n
+			sum += n
+		}
+		if sum != 12 {
+			return errors.New("局分合计异常")
+		}
+	}
+	if scores != m.Score {
+		return errors.New("总分异常")
+	}
+	for _, q := range m.Quotes {
+		for _, p := range q {
+			if !between(p, 1, 100000) {
+				return errors.New("报价异常")
+			}
+		}
+	}
+	for i, b := range m.Books {
+		if m.Confirmed[i] && (!m.Human[i] || m.Phase != "live") {
+			return errors.New("确认状态异常")
+		}
+		if m.Human[i] && !w.claimed(i) || !between(b.Cash, 0, 100_000_000) || len(b.Fills) > 12 || b.Seq < 0 {
+			return errors.New("交易账户异常")
+		}
+		for j, n := range b.Held {
+			if !between(n, 0, 100000) || j != gold && n > assetsList[j].Cap || b.Cost[j] < 0 || n == 0 && b.Cost[j] != 0 {
+				return errors.New("持仓异常")
+			}
+		}
+	}
+	return nil
 }

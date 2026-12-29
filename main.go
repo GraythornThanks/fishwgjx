@@ -139,10 +139,7 @@ func (s *server) serve(parent context.Context, ln net.Listener, static http.Hand
 		shutdownErr = errors.Join(shutdownErr, <-served)
 	}
 	<-simDone
-	// HTTP shutdown excludes upgraded sockets. saveAndStop takes the same
-	// lock as socket registration, and no new socket can join after stop.
 	saveErr := s.saveAndStop()
-	s.sockets.Wait()
 	return errors.Join(shutdownErr, saveErr)
 }
 
@@ -164,8 +161,8 @@ func (s *server) saveAndStop() error {
 		return errors.New("写入暂停期间关闭了主机。已保留上一次成功保存的进度，请检查磁盘空间和目录权限")
 	}
 	s.tick()
-	for i := range s.w.Players {
-		s.w.leave(i)
+	if s.failed {
+		return errors.New("行情写入失败，已保留上次成功保存的状态")
 	}
 	if err := s.save(); err != nil {
 		return fmt.Errorf("关闭前存档写入失败，请保留数据目录并检查可用空间。%w", err)

@@ -141,11 +141,11 @@ func (s *server) pruneDaily() error {
 // Restore to an unused path only. Players keep their accounts and progress,
 // but old browser cookies no longer authorize access to the restored world.
 func restoreFile(source, dest string, requestedSpeed int) error {
-	w, original, err := inspectFile(source)
+	w, _, err := inspectFile(source)
 	if err != nil {
 		return fmt.Errorf("不能恢复该备份: %w", err)
 	}
-	w.useLegacySpeed(original, requestedSpeed)
+
 	for i := range w.Accounts {
 		a := &w.Accounts[i]
 		a.Browsers = nil

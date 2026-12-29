@@ -88,7 +88,7 @@ func staticSite(files fs.FS) (http.Handler, error) {
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name := r.URL.Path
-		if name == "/" || name == "/login" || name == "/register" {
+		if name == "/" || name == "/login" || name == "/register" || name == "/practice" {
 			name = "/index.html"
 		}
 		file, ok := index[name]

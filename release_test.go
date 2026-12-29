@@ -75,7 +75,7 @@ func TestPackagedHost(t *testing.T) {
 	const addr = "127.0.0.1:0"
 	runCheck("linux/amd64", "-version")
 	runCheck("自检通过", "-doctor", "-addr", addr)
-	data := filepath.Join(root, "data", "world.db")
+	data := filepath.Join(root, "data", "market.db")
 	if _, err := os.Stat(filepath.Dir(data)); !os.IsNotExist(err) {
 		t.Fatal("check created a live data directory")
 	}
@@ -131,7 +131,7 @@ func TestPackagedHost(t *testing.T) {
 			t.Fatal("stop", err)
 		}
 	}
-	startStop(" 30 倍速")
+	startStop(" 1 倍速")
 	trial, err := os.ReadFile(data)
 	if err != nil {
 		t.Fatal(err)
@@ -187,11 +187,11 @@ func testWindowsKit(t *testing.T, dir string, exe []byte) {
 	if !bytes.Equal(read("wgjx.exe"), exe) {
 		t.Fatal("kit executable does not match the standalone build")
 	}
-	launcher := string(read("start-1x.cmd"))
-	if !strings.Contains(launcher, `"%~dp0wgjx.exe" -speed 1 -db "%~dp0data\long-term.db"`+"\r\n") {
-		t.Fatal("starter must use a separate world relative to its own directory")
+	launcher := string(read("start-admin.cmd"))
+	if !strings.Contains(launcher, `"%~dp0wgjx.exe" -admin 127.0.0.1:17841 -db "%~dp0data\market.db"`+"\r\n") {
+		t.Fatal("admin starter must keep the same market and a loopback-only admin listener")
 	}
-	if !bytes.Contains(read("README.txt"), []byte("start-1x.cmd")) {
+	if !bytes.Contains(read("README.txt"), []byte("start-admin.cmd")) {
 		t.Fatal("missing usage instructions")
 	}
 }

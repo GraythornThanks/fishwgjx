@@ -44,8 +44,8 @@ const (
 	sessionSeconds = 30 * 86400
 )
 
-// A pre-created account reserves a slot but does not participate in the
-// simulation or start the clock until its owner logs in for the first time.
+// A pre-created account reserves its corner until the owner's first login.
+// A match only starts after at least two players ready up.
 func (w *World) claimed(id int) bool {
 	return w.reserved(id) && !w.Accounts[id].Pending
 }
@@ -91,7 +91,7 @@ func (w *World) checkAccounts() error {
 	for i, a := range w.Accounts {
 		if a.Username == "" {
 			if a.Disabled || a.Pending || a.LastLogin != 0 || len(a.Salt)+len(a.Hash)+len(a.Browsers) != 0 || a.Legacy != "" && (len(a.Legacy) != 64 || seen[a.Legacy]) {
-				return errors.New("未绑定角色的账号信息异常")
+				return errors.New("未绑定位置的账号信息异常")
 			}
 			seen[a.Legacy] = true
 			continue
@@ -268,6 +268,9 @@ func (s *server) authenticate(r *http.Request, c credentials, register bool) rep
 		return failure(409, "已登录，请先退出当前账号")
 	}
 	s.tick()
+	if s.failed {
+		return failure(503, "主机暂时无法保存")
+	}
 	if register {
 		if s.w.lookup(c.Username) >= 0 {
 			return failure(409, "用户名已被使用，请换一个或直接登录")
@@ -278,7 +281,7 @@ func (s *server) authenticate(r *http.Request, c credentials, register bool) rep
 		id = legacy
 		if id >= 0 {
 			if s.w.legacySeat(key) != id {
-				return failure(409, "原角色已经绑定账号，请登录")
+				return failure(409, "原位置已经绑定账号，请登录")
 			}
 		} else {
 			for i := range s.w.Accounts {
@@ -288,14 +291,11 @@ func (s *server) authenticate(r *http.Request, c credentials, register bool) rep
 				}
 			}
 			if id < 0 {
-				return failure(409, "这个世界的四个角色均已注册，请使用已有账号登录")
+				return failure(409, "四个位置均已注册，请登录或选择单人练习")
 			}
 		}
 		created.Revision = s.w.Accounts[id].Revision + 1
 		s.w.Accounts[id] = created
-		if legacy < 0 {
-			s.startPlayer(id)
-		}
 	} else if !valid || id < 0 || s.w.lookup(c.Username) != id || saved.Revision != s.w.Accounts[id].Revision || subtle.ConstantTimeCompare(saved.Hash, s.w.Accounts[id].Hash) != 1 {
 		return failure(401, "用户名或密码错误")
 	}
@@ -303,10 +303,7 @@ func (s *server) authenticate(r *http.Request, c credentials, register bool) rep
 	if a.Disabled {
 		return failure(403, "账号已停用，请联系管理员")
 	}
-	if a.Pending {
-		a.Pending = false
-		s.startPlayer(id)
-	}
+	a.Pending = false
 	delete(s.attempts, host)
 	now := time.Now().Unix()
 	a.LastLogin = now
@@ -319,23 +316,7 @@ func (s *server) authenticate(r *http.Request, c credentials, register bool) rep
 	if !s.commit() {
 		return failure(500, "账号未保存，请稍后重试")
 	}
-	out := answer(200, s.view(id))
+	out := answer(200, map[string]any{"username": a.Username})
 	out.cookie = sessionCookie(r, token, sessionSeconds)
 	return out
-}
-
-func (s *server) startPlayer(id int) {
-	w := s.w
-	if w.LastMS == 0 {
-		w.LastMS = time.Now().UnixMilli()
-		for i := range w.Players {
-			w.Players[i].AutoAt = max(300, 120*s.speed)
-		}
-	}
-	p := &w.Players[id]
-	p.Joined = w.Time
-	p.AutoAt = w.Time + max(300, 120*s.speed)
-	w.Archive.Baseline[id] = p.career()
-	w.observePact()
-	w.leave(id)
 }

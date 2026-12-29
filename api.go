@@ -2,23 +2,16 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
+	"math/rand/v2"
 	"net/http"
-	"strconv"
 	"strings"
+	"time"
 )
 
-// Receipts are stored with the mutation. A retry can return the original
-// result and a current view even if other orders have since finished.
-type Receipt struct {
-	Order   Action
-	Message string
-}
-
-const receiptCount = 16
-
 type apiRequest struct {
-	Action
+	Order
 	credentials
 }
 type reply struct {
@@ -30,7 +23,7 @@ type reply struct {
 func answer(status int, v any) reply {
 	data, err := json.Marshal(v)
 	if err != nil {
-		return reply{status: 500, data: []byte(`{"error":"无法生成世界状态"}`)}
+		return reply{status: 500, data: []byte(`{"error":"无法生成交易桌状态"}`)}
 	}
 	return reply{status: status, data: data}
 }
@@ -49,7 +42,7 @@ func (s *server) api(rw http.ResponseWriter, r *http.Request) {
 			return
 		}
 		b, err := io.ReadAll(http.MaxBytesReader(rw, r.Body, 4096))
-		if err != nil || json.Unmarshal(b, &req) != nil || len(req.Request) > 64 {
+		if err != nil || json.Unmarshal(b, &req) != nil {
 			reject(rw, 400, "命令格式错误")
 			return
 		}
@@ -73,13 +66,15 @@ func (s *server) handle(r *http.Request, req apiRequest) reply {
 	if r.URL.Path == "/api/register" || r.URL.Path == "/api/login" {
 		return s.authenticate(r, req.credentials, r.URL.Path == "/api/register")
 	}
-	if r.URL.Path == "/api/outlook" {
-		return s.outlook(r, req.Action)
-	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	now := time.Now()
 	if s.stopping() {
 		return failure(503, "主机正在关闭，请稍后重连")
+	}
+	if r.URL.Path == "/api/demo" {
+		return s.practice(r, req.Order, now)
 	}
 	s.tick()
 	if s.failed && r.Method == "POST" {
@@ -89,42 +84,45 @@ func (s *server) handle(r *http.Request, req apiRequest) reply {
 	case "/api/session":
 		return s.sessionInfo(r)
 	case "/api/logout":
+		if id := s.seat(r); id >= 0 {
+			s.ready[id] = false
+			s.seen[id] = time.Time{}
+		}
 		return s.logout(r)
 	}
 	id := s.seat(r)
 	if id < 0 {
 		return failure(401, "登录已失效，请重新登录")
 	}
-	switch r.URL.Path {
-	case "/api/replay":
-		n, err := strconv.Atoi(r.URL.Query().Get("id"))
-		if err != nil || n < 1 {
-			return failure(400, "请选择战斗记录")
+	for i := range s.ready {
+		if s.ready[i] && !s.online(i) {
+			s.rev++
+			s.ready[i] = false
 		}
-		if r.URL.Query().Get("seat") != strconv.Itoa(id+1) {
-			return failure(401, "席位已改变，请重新登录")
-		}
-		film := s.w.replay(id, n)
-		if film == nil {
-			return failure(404, "这场战斗已不在最近八场记录内")
-		}
-		return answer(200, film)
-	case "/api/records":
-		return answer(200, s.w.records(id))
-	case "/api/map":
-		return answer(200, map[string]any{
-			"Regions": atlas(), "Ground": ground, "Catalog": catalog, "Strength": strength,
-			"Ranges": map[string]int{"home": homeRadius, "outpost": outpostRadius, "radar": radarRadius, "tower": towerRadius},
-		})
-	case "/api/state":
-		return answer(200, s.view(id))
-	case "/api/preview":
-		return answer(200, s.w.preview(id, req.Action))
-	case "/api/command":
-		return s.issue(id, req.Action)
-	default:
-		return failure(404, "接口不存在")
 	}
+	s.seen[id] = now
+	m := &s.w.Market
+	if r.URL.Path == "/api/order" {
+		if problem := s.execute(m, id, req.Order, false, now.UnixMilli()); problem != "" {
+			return failure(409, problem)
+		}
+		if req.Kind == "ready" || req.Kind == "cancel" {
+			s.rev++
+		} else if !s.commit() {
+			return failure(500, "委托未保存，已恢复上一笔记录")
+		}
+	}
+	var mask int
+	for i := range s.seen {
+		if s.online(i) {
+			mask |= 1 << i
+		}
+	}
+	tag := fmt.Sprintf("%s-%d-%d-%d", s.boot, s.rev, id, mask)
+	if r.Method == "GET" && r.URL.Query().Get("since") == tag {
+		return reply{status: 204}
+	}
+	return answer(200, s.view(m, id, false, tag))
 }
 
 func (s *server) commit() bool {
@@ -136,38 +134,181 @@ func (s *server) commit() bool {
 	return true
 }
 
-func (s *server) issue(id int, a Action) reply {
-	p := &s.w.Players[id]
-	if a.Seat != 0 && a.Seat != id+1 {
-		return failure(401, "席位已改变，请重新登录")
+type practiceRoom struct {
+	Market Match
+	Last   time.Time
+}
+
+// A guest gets an isolated, expiring practice table. No database account,
+// real seat, timer goroutine or writes to the multiplayer world are needed.
+func (s *server) practice(r *http.Request, o Order, now time.Time) reply {
+	if s.demo == nil {
+		s.demo = make(map[string]*practiceRoom)
 	}
-	receipts := s.w.Receipts[id]
-	if a.Request != "" {
-		for j := len(receipts) - 1; j >= 0; j-- {
-			previous := receipts[j]
-			if previous.Order.Request != a.Request {
-				continue
+	key := ""
+	if c, err := r.Cookie("practice"); err == nil {
+		key = digest(c.Value)
+	}
+	room := s.demo[key]
+	var cookie *http.Cookie
+	if room == nil || now.Sub(room.Last) > 30*time.Minute {
+		if r.Method != "GET" {
+			return failure(409, "练习桌已过期，请重新开始")
+		}
+		for k, v := range s.demo {
+			if now.Sub(v.Last) > 30*time.Minute {
+				delete(s.demo, k)
 			}
-			if previous.Order != a {
-				return answer(409, map[string]any{"error": "请求编号已使用，请重新确认", "state": s.view(id)})
-			}
-			return answer(200, map[string]any{"message": previous.Message, "replayed": true, "state": s.view(id)})
+		}
+		if len(s.demo) >= 128 {
+			return failure(503, "练习桌暂时已满，请稍后再试")
+		}
+		token := randomCode(24)
+		cookie = &http.Cookie{Name: "practice", Value: token, Path: "/api/demo", HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode}
+		room = &practiceRoom{Market: newMatch(1, rand.IntN)}
+		s.demo[digest(token)] = room
+	}
+	room.Last = now
+	m := &room.Market
+	m.advance(now.UnixMilli(), s.speed, rand.IntN)
+	if r.Method == "POST" {
+		if problem := s.execute(m, 0, o, true, now.UnixMilli()); problem != "" {
+			return failure(409, problem)
 		}
 	}
-	if a.Seq != p.Seq+1 {
-		return answer(409, map[string]any{"error": "进度有变化，已同步，请重新操作", "state": s.view(id)})
+	out := answer(200, s.view(m, 0, true, ""))
+	out.cookie = cookie
+	return out
+}
+
+func (s *server) execute(m *Match, id int, o Order, practice bool, now int64) string {
+	if o.Seat != id+1 || o.Number != m.Number || o.Step != m.Step || o.Round != m.Round {
+		return "行情已更新，请核对最新价格"
 	}
-	msg, err := s.w.command(p, a)
-	if err != nil {
-		return failure(422, err.Error())
+	available := m.Phase == "waiting" || m.Phase == "done"
+	switch o.Kind {
+	case "ready", "cancel":
+		if practice || !available {
+			return "本场已经开始"
+		}
+		s.ready[id] = o.Kind == "ready"
+	case "start":
+		if !available {
+			return "本场已经开始"
+		}
+		seats := [4]bool{true}
+		if !practice {
+			seats = s.ready
+			count := 0
+			for i, ok := range seats {
+				if ok && s.online(i) && !s.w.Accounts[i].Disabled {
+					count++
+				} else {
+					seats[i] = false
+				}
+			}
+			if !seats[id] || count < 2 {
+				return "至少两位玩家准备后可以开场"
+			}
+			s.ready = [4]bool{}
+		}
+		if m.Phase == "done" {
+			*m = newMatch(m.Number+1, rand.IntN)
+		}
+		m.begin(now, s.speed, seats)
+	case "confirm", "reopen":
+		if practice || m.Phase != "live" || !m.Human[id] {
+			return "当前不能确认"
+		}
+		if o.Seq != m.Books[id].Seq+1 {
+			return "持仓已更新，请核对后再确认"
+		}
+		m.Confirmed[id] = o.Kind == "confirm"
+		if m.Confirmed == m.Human {
+			m.Until = now
+			m.advance(now, s.speed, rand.IntN)
+		}
+	case "skip":
+		if !practice || m.Until == 0 {
+			return "仅练习中可提前揭晓"
+		}
+		m.Until = now
+		m.advance(now, s.speed, rand.IntN)
+	case "trade":
+		if m.Confirmed[id] {
+			return "本轮已确认，请先撤回确认"
+		}
+		first := practice && m.Phase == "waiting"
+		if !first && (m.Phase != "live" || !m.Human[id]) {
+			return "当前不能交易"
+		}
+		b := &m.Books[id]
+		if o.Seq != b.Seq+1 || o.Asset == nil {
+			return "委托已变动，请刷新后重试"
+		}
+		if err := b.trade(m.prices(), m.Step, *o.Asset, o.Units, o.Side); err != nil {
+			return err.Error()
+		}
+		if first {
+			m.begin(now, s.speed, [4]bool{true})
+		}
+	default:
+		return "未知操作"
 	}
-	p.Seq++
-	if a.Request != "" {
-		receipts = append(receipts, Receipt{Order: a, Message: msg})
-		s.w.Receipts[id] = receipts[max(0, len(receipts)-receiptCount):]
+	return ""
+}
+
+// The public tape contains score and total equity, never account credentials,
+// rivals' positions, trade records, or the random draws for the next period.
+type SeatView struct {
+	Name                          string
+	Online, Ready, Bot, Confirmed bool
+	Equity, Score                 int
+}
+type Desk struct {
+	Demo, Paused, Watching                 bool
+	Tag, Phase, Username                   string
+	Number, Round, Step, Me, Steps, Rounds int
+	Duration, Remaining                    int64
+	Assets                                 [4]Instrument
+	Signal                                 Signal
+	Quotes                                 []Quote
+	Seats                                  [4]SeatView
+	Wallet                                 Wallet
+	Results                                []Result
+}
+
+func (s *server) view(m *Match, id int, demo bool, tag string) Desk {
+	duration := m.interval()
+	if demo {
+		duration = practiceMS
 	}
-	if !s.commit() {
-		return failure(500, "本次操作未保存，请检查主机磁盘")
+	d := Desk{Demo: demo, Paused: !demo && s.failed, Tag: tag, Phase: m.Phase, Number: m.Number, Round: m.Round, Step: m.Step, Me: id, Steps: steps, Rounds: rounds,
+		Remaining: max(0, m.Until-time.Now().UnixMilli()), Duration: duration / int64(s.speed), Assets: assetsList, Signal: news[m.Signal], Quotes: m.Quotes, Results: m.Results}
+	if !demo {
+		d.Username = s.w.Accounts[id].Username
 	}
-	return answer(200, map[string]any{"message": msg, "state": s.view(id)})
+	d.Watching = m.Phase != "waiting" && !m.Human[id]
+	if !d.Watching {
+		d.Wallet = m.Books[id]
+	}
+	for i, b := range m.Books {
+		seat := SeatView{Equity: b.value(m.prices()), Score: m.Score[i]}
+		if demo {
+			seat.Name = "我"
+			seat.Bot = i != 0
+			seat.Online = i == 0
+		} else {
+			seat.Name = s.w.Accounts[i].Username
+			seat.Bot = m.Phase != "waiting" && !m.Human[i]
+			seat.Online = s.online(i)
+			seat.Ready = s.ready[i] && seat.Online
+			seat.Confirmed = m.Confirmed[i]
+		}
+		if seat.Bot {
+			seat.Name = bots[i]
+		}
+		d.Seats[i] = seat
+	}
+	return d
 }

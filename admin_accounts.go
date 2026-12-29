@@ -37,7 +37,7 @@ func (s *server) accountListLocked() reply {
 				row.Sessions++
 			}
 		}
-		row.Online = row.Sessions > 0 && s.online[i] > 0
+		row.Online = row.Sessions > 0 && s.online(i)
 		list.Accounts[i] = row
 	}
 	return answer(200, list)
@@ -96,13 +96,13 @@ func (s *server) manageAccount(req adminRequest) reply {
 		switch req.Action {
 		case "create", "bind":
 			if w.reserved(id) && req.Action == "create" || a.Legacy == "" && req.Action == "bind" {
-				return failure(409, "角色已变动，请刷新列表后重试")
+				return failure(409, "位置已变动，请刷新列表后重试")
 			}
 			a.replaceCredentials(next)
 			a.Pending = req.Action == "create"
 		default:
 			if a.Username == "" {
-				return failure(409, "此角色尚未绑定账号")
+				return failure(409, "此位置尚未绑定账号")
 			}
 			switch req.Action {
 			case "reset":
@@ -124,6 +124,8 @@ func (s *server) manageAccount(req adminRequest) reply {
 				a.Revision++
 			}
 		}
+		s.ready[id] = false
+		s.seen[id] = time.Time{}
 	}
 	if !s.commit() {
 		return failure(500, "更改未保存，请检查主机存储")

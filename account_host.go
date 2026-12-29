@@ -17,7 +17,7 @@ func (o hostOptions) resetAccount() error {
 	}
 	id := o.setAccount - 1
 	if !w.reserved(id) {
-		return errors.New("该角色尚未注册，请在网页上注册新账号")
+		return errors.New("该位置尚未注册，请在网页上注册新账号")
 	}
 	if other := w.lookup(o.username); other >= 0 && other != id {
 		return errors.New("用户名已被使用")
@@ -26,7 +26,7 @@ func (o hostOptions) resetAccount() error {
 	if !term.IsTerminal(fd) {
 		return errors.New("请在交互式终端中设置密码")
 	}
-	fmt.Printf("为 %d 号角色「%s」设置账号 %s，原登录将失效。\n新密码：", o.setAccount, w.Players[id].Name, o.username)
+	fmt.Printf("为 %d 号位置「%s」设置账号 %s，原登录将失效。\n新密码：", o.setAccount, w.Players[id].Name, o.username)
 	first, err := term.ReadPassword(fd)
 	fmt.Println()
 	if err != nil {
@@ -51,7 +51,7 @@ func (o hostOptions) resetAccount() error {
 	}
 	defer s.db.Close()
 	if !s.w.reserved(id) || (s.w.lookup(c.Username) >= 0 && s.w.lookup(c.Username) != id) {
-		return errors.New("角色或账号已变动，请重新确认")
+		return errors.New("位置或账号已变动，请重新确认")
 	}
 	a := &s.w.Accounts[id]
 	a.replaceCredentials(newAccount(c))

@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 )
 
-//go:embed start-1x.cmd
+//go:embed start-admin.cmd
 var launch []byte
 
 //go:embed README.txt
@@ -38,7 +38,7 @@ func pack(dir string) error {
 		data []byte
 	}{
 		{"wgjx.exe", exe},
-		{"start-1x.cmd", crlf(launch)},
+		{"start-admin.cmd", crlf(launch)},
 		{"README.txt", append([]byte("\xef\xbb\xbf"), crlf(guide)...)},
 	} {
 		f, err := z.CreateHeader(&zip.FileHeader{Name: "WGJX/" + item.name, Method: zip.Deflate, Modified: info.ModTime().UTC()})
