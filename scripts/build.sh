@@ -13,6 +13,7 @@ bundle="$(mktemp -d "$PWD/release/.wgjx-build-XXXXXXXX")"
 trap 'rm -rf -- "$bundle"' EXIT
 CGO_ENABLED=0 GOARCH=amd64 GOOS=linux go build -trimpath -ldflags="-s -w" -o "$bundle/wgjx-linux-amd64" .
 CGO_ENABLED=0 GOARCH=amd64 GOOS=windows go build -trimpath -ldflags="-s -w" -o "$bundle/wgjx.exe" .
+go run ./scripts/winpack "$bundle"
 WGJX_RELEASE_DIR="$bundle" go test -count=1 -run '^TestPackagedHost$' .
-(cd "$bundle" && sha256sum wgjx-linux-amd64 wgjx.exe > SHA256SUMS)
-mv -f "$bundle"/{wgjx-linux-amd64,wgjx.exe,SHA256SUMS} release/
+(cd "$bundle" && sha256sum wgjx-linux-amd64 wgjx.exe wgjx-windows-x64.zip > SHA256SUMS)
+mv -f "$bundle"/{wgjx-linux-amd64,wgjx.exe,wgjx-windows-x64.zip,SHA256SUMS} release/

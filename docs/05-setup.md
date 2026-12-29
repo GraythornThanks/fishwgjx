@@ -34,7 +34,7 @@ Vue 3、TypeScript、Vite、Vue 的 Vite 插件、`vue-tsc`、WebSocket 库和 S
 
 ## 3. 当前构建与测试
 
-在 Linux 项目根目录运行 `./scripts/build.sh`。脚本按锁文件安装前端依赖，执行类型检查及 Vite 生产构建，随后测试并检查 Go 代码，再生成两份单文件和校验值。前端资源由 Go 内嵌，SQLite 使用无 CGO 驱动。
+在 Linux 项目根目录运行 `./scripts/build.sh`。脚本按锁文件安装前端依赖，执行类型检查及 Vite 生产构建，随后测试并检查 Go 代码，再生成两份单文件、Windows 开服压缩包和校验值。前端资源由 Go 内嵌，SQLite 使用无 CGO 驱动。
 
 ```sh
 ./scripts/build.sh
@@ -64,6 +64,15 @@ pnpm --dir web run dev
 - 已在 Linux x64 本机运行发行程序。Windows x64 构建产物已交叉编译并核对 PE32+ 格式。Windows 真机、不同实体电脑间的网络互通和长期平衡仍需实际试玩验证。
 
 ## 4. 运行与迁移
+
+Windows 快速开服可以解压 [wgjx-windows-x64.zip](../release/wgjx-windows-x64.zip) 到可写目录。无需安装解压包里的任何文件。两种入口使用同一程序和端口，先按 Ctrl+C 保存退出，再换入口。更新时先关服、备份整个 `data`，再替换程序、脚本和说明。压缩包不含任何存档。
+
+| Windows 入口 | 新档倍率 | 存档 | 本机首次加入 |
+| --- | --- | --- | --- |
+| `wgjx.exe` | 30 倍 | `data/world.db` | 回环地址可领空席 |
+| `start-1x.cmd` | 1 倍 | `data/long-term.db` | 需要席位码 |
+
+长期服脚本每次传入 `-speed 1 -require-code`，使用脚本所在目录的独立存档。已有 1 倍世界若放在 `data/world.db`，仍直接运行单文件，避免误开新档。下文使用 `world.db` 举例，检查长期服时请按实际文件名替换，包括备份子目录。
 
 主机在一个可写目录中运行 `wgjx.exe` 或 `wgjx-linux-amd64`，无需安装 Go、Node.js 或数据库。浏览器直接打开控制台显示的地址。回环连接默认优先恢复自己的席位，首次访问自动分配空席。局域网玩家输入控制台显示的私有席位码。换设备时可复用原码，四席都有人后新访客需凭码登录。建议各人保管自己的码。
 
