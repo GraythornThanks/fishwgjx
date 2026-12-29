@@ -113,6 +113,7 @@ export type Runner = {
   Messages: string[] | null
 }
 export type Factory = {
+  Sight: number[]
   Tick: number
   Partial: number
   Down: number[]
@@ -131,6 +132,7 @@ export type Plan = {
   TickMS: number
   Pace: number
   AlertMax: number
+  SightRadius: number
   Routes: { Cell: number; Facing: number; Beam: [number, number][] }[][]
   Catalog: { Code: string; Name: string; Detail: string; Price: number }[]
 }

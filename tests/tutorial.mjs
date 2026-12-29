@@ -78,16 +78,15 @@ try {
   }
   for (const ticker of ['英特尔', '苹果', '美国银行', '微软', '特斯拉', '福特汽车', '英伟达', '可口可乐']) {
     await inside(ticker).click()
-    await inside('买入' + ticker).waitFor()
+    await inside('买入').waitFor()
+    assert.equal(await dialog.locator('.quote-name b').innerText(), ticker)
   }
-  await inside('买入可口可乐').click()
+  await inside('买入').click()
+  await btn(p, /^确认买入/).click()
   await dialog.getByText('10 股', { exact: true }).first().waitFor()
   await inside('卖出').click()
-  await inside('卖出可口可乐').click()
-  await until(
-    async () => (await p.locator('.balances b').first().innerText()) === '$9,998.74',
-    'last stock sold',
-  )
+  await btn(p, /^确认卖出/).click()
+  await until(async () => (await p.locator('.market-cash b').innerText()) === '$9,998.74', 'last stock sold')
   console.log('PASS no tutorial orders, both raid choices, mobile layout and eight equities plus gold')
 
   const register = async (name) => {

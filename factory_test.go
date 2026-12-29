@@ -9,6 +9,9 @@ import (
 )
 
 func TestFactoryRoutes(t *testing.T) {
+	if len(plant.Routes) != 6 || len(plant.Desks) != 8 {
+		t.Fatal("expected six guards and eight desks")
+	}
 	for i, p := range plant.Grid {
 		if len(p) != width {
 			t.Fatalf("width %d", i)
@@ -54,14 +57,14 @@ func TestFactoryRoutes(t *testing.T) {
 				}
 			}
 			total += success[target]
-			if !between(success[target], 50, 486) || id < baseSeats && target < baseSeats && success[target] > 330 {
+			if !between(success[target], 80, 486) || id < baseSeats && target < baseSeats && success[target] > 330 {
 				t.Fatalf("route %d to %d too easy or hard: %d/%d", id, target, success[target], cycle)
 			}
 		}
-		if !between(total, 1200, 1510) {
+		if !between(total, 1450, 1750) {
 			t.Fatalf("unbalanced eight-player routes %d: %d", id, total)
 		}
-		if firstFour := success[0] + success[1] + success[2] + success[3]; id < baseSeats && !between(firstFour, 440, 530) {
+		if firstFour := success[0] + success[1] + success[2] + success[3]; id < baseSeats && !between(firstFour, 560, 650) {
 			t.Fatalf("unbalanced corner %d: %d", id, total)
 		}
 		t.Logf("seat %d direct route successes per %d offsets: %v", id+1, cycle, success)
@@ -264,5 +267,49 @@ func TestDeskUpgradePreservesPositions(t *testing.T) {
 	}
 	if copies, _ := filepath.Glob(filepath.Join(s.backupDir(), "before-v30-*.db")); len(copies) != 1 {
 		t.Fatal("missing pre-upgrade backup")
+	}
+}
+
+func TestFogVisibility(t *testing.T) {
+	m := factoryMatch()
+	f := &m.Floor
+	a := &f.Agents[0]
+	a.Cell = cell(5, 3)
+	f.Agents[1].Cell = cell(7, 3) // wall in between
+	f.Agents[2].Cell = cell(4, 3)
+	f.Agents[3].Cell = cell(5, 2)
+	f.Agents[3].Hidden = 2
+	v := m.factoryView(0, false, raidWindow{Now: 1})
+	if !v.Sight.sees(a.Cell) || v.Players[0].Cell != a.Cell || !v.Sight.sees(cell(4, 3)) || v.Players[2].Cell != cell(4, 3) {
+		t.Fatal("lost visible player")
+	}
+	if v.Sight.sees(cell(7, 3)) || v.Players[1] != (Actor{Cell: -1}) || v.Players[3].Cell != -1 || v.Players[7].Cell != -1 {
+		t.Fatal("disclosed player in fog or smoke")
+	}
+	a.Cell = cell(10, 5)
+	if !views[a.Cell].sees(cell(17, 5)) || views[a.Cell].sees(cell(18, 5)) {
+		t.Fatal("sight boundary")
+	}
+	f.Agents[3].Cell = cell(9, 5)
+	before := f.Rev
+	m.walk(1 + 2*tileMS)
+	if f.Rev == before || m.factoryView(0, false, raidWindow{Now: 501}).Players[3].Cell < 0 {
+		t.Fatal("smoke expiration")
+	}
+	for _, route := range plant.Routes {
+		for _, g := range route {
+			for pos, inBeam := range g.visible {
+				if inBeam && !views[pos].sees(g.Cell) {
+					t.Fatalf("guard at %d could detect %d from fog", g.Cell, pos)
+				}
+			}
+		}
+	}
+}
+
+func TestLoadEightGuardSave(t *testing.T) {
+	var floor Factory
+	if err := json.Unmarshal([]byte(`{"Down":[1,2,3,4,5,6,7,8]}`), &floor); err != nil || floor.Down != [6]int{1, 2, 3, 4, 5, 6} {
+		t.Fatal("remaining guard timers", err)
 	}
 }

@@ -13,7 +13,8 @@ const (
 	tileMS         = 250
 	patrolPeriod   = 3
 	alarmLimit     = 5
-	guards         = 8
+	guards         = 6
+	sightRadius    = 7
 	raidCooldownMS = 60 * 60 * 1000
 	lockCooldownMS = 15 * 60 * 1000
 )
@@ -62,11 +63,11 @@ type Item struct {
 	Price              int
 }
 type Plan struct {
-	Grid                   [height]string
-	Desks, Spawns          [maxPlayers]int
-	Routes                 [guards][]PatrolFrame
-	Catalog                []Item
-	TickMS, Pace, AlertMax int
+	Grid                                [height]string
+	Desks, Spawns                       [maxPlayers]int
+	Routes                              [guards][]PatrolFrame
+	Catalog                             []Item
+	TickMS, Pace, AlertMax, SightRadius int
 }
 
 var plant = makePlan()
@@ -118,7 +119,7 @@ func frame(at, next int) PatrolFrame {
 }
 
 func makePlan() Plan {
-	p := Plan{Grid: floorTiles, Desks: terminals, Spawns: spawn, TickMS: tileMS, Pace: patrolPeriod, AlertMax: alarmLimit, Catalog: []Item{
+	p := Plan{Grid: floorTiles, Desks: terminals, Spawns: spawn, TickMS: tileMS, Pace: patrolPeriod, AlertMax: alarmLimit, SightRadius: sightRadius, Catalog: []Item{
 		{"smoke", "烟雾弹", "立刻隐身 8 秒，可从任意方向击杀。", 2000},
 		{"pulse", "脉冲器", "击杀 4 格内无遮挡的最近白帽子。", 3000},
 		{"lock", "工位锁", "挡下一次入侵并保护 15 分钟。每天限装一次。", 4000},
@@ -141,21 +142,18 @@ func makePlan() Plan {
 		for y := y2; y > y1; y-- {
 			route = append(route, cell(x1, y))
 		}
-		if i >= 6 {
-			route = []int{cell(4, 8), cell(5, 8), cell(6, 8), cell(6, 7), cell(6, 6), cell(7, 6), cell(7, 7), cell(7, 8), cell(7, 9), cell(7, 10), cell(6, 10), cell(6, 9), cell(6, 8), cell(5, 8)}
-		}
 		for j, c := range route {
 			x, y := c%width, c/width
-			if i == 1 || i == 3 || i == 7 {
+			if i == 1 || i == 3 {
 				x = width - 1 - x
 			}
-			if i == 2 || i == 3 || i == 7 {
+			if i == 2 || i == 3 {
 				y = height - 1 - y
 			}
 			route[j] = cell(x, y)
 		}
 		for k := range route {
-			j := (k + [guards]int{10, 2, 2, 10, 1, 13, 7, 7}[i]) % len(route)
+			j := (k + [guards]int{10, 2, 2, 10, 1, 13}[i]) % len(route)
 			if !passable(route[j]) {
 				panic("invalid patrol route")
 			}
@@ -301,6 +299,13 @@ func (m *Match) walk(now int64) {
 	}
 	count := int((now - f.Last) / tileMS)
 	f.Last += int64(count) * tileMS
+	// Invalidate idle views when a player reappears, even at a spawn.
+	for i := range f.Agents {
+		if end := f.Agents[i].Hidden; f.Tick < end && end <= f.Tick+count {
+			f.Rev++
+			break
+		}
+	}
 	// There can be at most one grid-sized path per runner. After a
 	// long outage a stationary runner needs only recent patrol cycles.
 	skip := max(0, count-2048)
@@ -552,8 +557,32 @@ func (f *Factory) validate() error {
 	return nil
 }
 
+// One bit per cell in each row. Use the patrol sight-line rule so that
+// players can see every guard that could catch or be attacked by them.
+type sightMask [height]uint32
+
+func (s sightMask) sees(p int) bool {
+	return between(p, 0, width*height-1) && s[p/width]&(1<<(p%width)) != 0
+}
+
+var views = func() [width * height]sightMask {
+	var masks [width * height]sightMask
+	for from := range masks {
+		if !passable(from) {
+			continue
+		}
+		for to := range masks {
+			if passable(to) && distance(from, to) <= sightRadius*sightRadius && clearLine(from, to) {
+				masks[from][to/width] |= 1 << (to % width)
+			}
+		}
+	}
+	return masks
+}()
+
 type Actor struct{ Cell, Alert, Hidden, Stunned, Hits, Kills int }
 type FactoryView struct {
+	Sight             sightMask
 	Tick, Partial     int
 	Down              [guards]int
 	Players           [maxPlayers]Actor
@@ -570,7 +599,14 @@ func (m *Match) factoryView(id int, watching bool, window raidWindow) FactoryVie
 	if m.Phase == "live" {
 		v.Partial = int(max(0, min(tileMS-1, window.Now-f.Last)))
 	}
+	if !watching {
+		v.Sight = views[f.Agents[id].Cell]
+	}
 	for i, a := range f.Agents {
+		if watching || i != id && (!v.Sight.sees(a.Cell) || a.Hidden > f.Tick) {
+			v.Players[i] = Actor{Cell: -1}
+			continue
+		}
 		v.Players[i] = Actor{a.Cell, a.Alert, a.Hidden, a.Stunned, a.hits(), a.Kills}
 	}
 	if watching {

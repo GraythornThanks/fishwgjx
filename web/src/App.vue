@@ -26,6 +26,8 @@ const offline = ref(false)
 const toast = ref('')
 const seconds = ref(0)
 const modal = ref<HTMLDialogElement>()
+const popupOpen = ref(false)
+const ticket = ref<InstanceType<typeof Trade>>()
 const sheets = {
   shop: '道具商店',
   events: '行动记录',
@@ -74,9 +76,13 @@ function say(message: string) {
 }
 function show(value: Sheet) {
   sheet.value = value
+  popupOpen.value = true
   if (!modal.value?.open) modal.value?.showModal()
+  if (modal.value) modal.value.scrollTop = 0
 }
 function closeSheet() {
+  popupOpen.value = false
+  refresh(true)
   if (sheet.value !== 'tutorial') return
   sheet.value = 'help'
   if (location.pathname === '/tutorial') history.replaceState(null, '', '/')
@@ -95,7 +101,12 @@ function schedule() {
   const state = desk.value
   const walking = state?.Floor.Self.Path?.length || state?.Floor.Self.Alert
   const live = state?.Phase === 'live'
-  const step = walking ? 235 : live && !modal.value?.open ? 850 : 3000
+  const step =
+    walking && state && plan.value
+      ? Math.max(45, plan.value.TickMS - state.Floor.Partial + 12)
+      : live && !modal.value?.open
+        ? 850
+        : 3000
   const idlePractice =
     isPractice.value &&
     (!live || (!walking && state && state.Floor.Self.Cell === plan.value?.Spawns[state.Me]))
@@ -162,6 +173,7 @@ async function order(kind: string, extra: object = {}) {
     })
     update(data)
     if (kind === 'trade') {
+      ticket.value?.close()
       const fill = data.Wallet.Fills![0]
       say(
         (fill.Side === 'buy' ? '已买入' : '已卖出') +
@@ -263,6 +275,7 @@ onBeforeUnmount(() => {
       v-else
       :desk="desk"
       :plan="plan"
+      :covered="popupOpen"
       :pending="busy || offline"
       @order="order"
       @show="show"
@@ -309,7 +322,7 @@ onBeforeUnmount(() => {
           <button aria-label="关闭" @click="modal?.close()"><Glyph name="close" /></button>
         </div>
         <Tutorial v-if="sheet === 'tutorial' && plan" :plan="plan" @finish="modal?.close()" />
-        <div v-else-if="sheet === 'exchange'" class="surface">
+        <template v-else-if="sheet === 'exchange'">
           <section class="market">
             <div class="tickers" aria-label="交易品种">
               <button
@@ -353,8 +366,16 @@ onBeforeUnmount(() => {
             </div>
             <small class="simulated">公司名称和代码取自现实，行情与消息均为游戏模拟。</small>
           </section>
-          <Trade :desk="desk" :asset="asset" :seconds="seconds" :pending="busy || offline" @order="order" />
-        </div>
+          <Trade
+            ref="ticket"
+            :notice="toast"
+            :desk="desk"
+            :asset="asset"
+            :seconds="seconds"
+            :pending="busy || offline"
+            @order="order"
+          />
+        </template>
 
         <template v-else-if="sheet === 'shop'">
           <p>
@@ -414,9 +435,14 @@ onBeforeUnmount(() => {
               每个角落最多两台编号电脑。点地面或目标工位自动寻路，也能用 WASD
               和方向键逐格走。路线只绕开障碍，白帽子要自己躲。空格停步。
             </p>
+            <h3>战争迷雾</h3>
+            <p>
+              头顶标着「你」的白环角色就是你。视距为 7
+              格，墙、木箱和机器都会挡住视线。暗处仍能看到工位编号，走近才会看见巡逻和其他玩家。烟雾也会让你从对手的地图上消失。
+            </p>
             <h3>避开巡逻</h3>
             <p>
-              墙、木箱和机器能挡住白色视野。撞上白帽子或连续暴露约 1.25 秒会被送回起点，休整 3
+              6 名白帽子轮流巡查，白色扇区是他们的视野。撞上白帽子或连续暴露约 1.25 秒会被送回起点，休整 3
               秒。自己的起点安全。靠近背后按 E 击杀，20 秒后补岗。击杀不掉钱。
             </p>
             <h3>到对方电脑旁二选一</h3>
@@ -430,8 +456,8 @@ onBeforeUnmount(() => {
             </p>
             <h3>用股票利润买道具</h3>
             <p>
-              按 B 打开行情。新账号本金 $10,000，1 倍时单股限仓折合参考价 $4,000。整股买卖各收 0.1%
-              手续费，向上取整到美分。美元与黄金按 0.1
+              按 B 打开行情，选中股票，点「买入」在弹窗里设置杠杆和数量。新账号本金 $10,000，1
+              倍时单股限仓折合参考价 $4,000。整股买卖各收 0.1% 手续费，向上取整到美分。美元与黄金按 0.1
               克免手续费互换。消息只影响下一次涨跌的概率。所有报价和资金均为虚构。
             </p>
             <p>

@@ -1,30 +1,157 @@
 <script setup lang="ts">
-import { computed, ref, watch, nextTick } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { Desk, Plan } from './market'
 
 const props = defineProps<{ desk: Desk; plan: Plan; tick: number; target: number; zoom: boolean }>()
 const emit = defineEmits<{ move: [cell: number]; inspect: [message: string] }>()
-const scroll = ref<HTMLDivElement>()
 const map = ref<SVGSVGElement>()
 const size = 40
 const cols = props.plan.Grid[0].length
 const point = (p: number) => [((p % cols) + 0.5) * size, (Math.floor(p / cols) + 0.5) * size]
-const at = (p: number) => 'translate(' + point(p).join(' ') + ')'
+const translate = (x: number, y: number) => 'translate(' + x + ' ' + y + ')'
+const at = (p: number) => {
+  const [x, y] = point(p)
+  return translate(x, y)
+}
 const paths = (steps: number[]) => steps.map((n) => point(n).join(',')).join(' ')
 const floor = computed(() => props.desk.Floor)
 const me = computed(() => floor.value.Self)
 const tiles = props.plan.Grid.flatMap((row, y) => [...row].map((v, x) => ({ v, x, y, p: y * cols + x })))
 const blocks = tiles.filter(({ v }) => v !== '.')
+const rows = props.plan.Grid.length
+const width = cols * size,
+  height = rows * size
+const sight = computed(() => floor.value.Sight)
+function visible(p: number) {
+  return p >= 0 && (sight.value[Math.floor(p / cols)] & (1 << (p % cols))) !== 0
+}
+// Trace the outline through the doorways once per visited cell. The server
+// still decides which cells contain an observable player or patrol.
+const outlines = new Map<number, string>()
+const rays = Array.from({ length: 360 }, (_, i) => {
+  const theta = ((i + 0.5) * Math.PI) / 180
+  return [Math.cos(theta), Math.sin(theta)]
+})
+const radius = props.plan.SightRadius + 0.5
+const lit = computed(() => {
+  if (props.desk.Watching) return ''
+  const cell = me.value.Cell
+  const cached = outlines.get(cell)
+  if (cached) return cached
+  const cx = cell % cols,
+    cy = Math.floor(cell / cols)
+  const points = rays.map(([dx, dy]) => {
+    const sx = Math.sign(dx),
+      sy = Math.sign(dy)
+    const wx = Math.abs(1 / dx),
+      wy = Math.abs(1 / dy)
+    let tx = 0.5 * wx,
+      ty = 0.5 * wy,
+      x = cx,
+      y = cy,
+      dist = radius
+    while (Math.min(tx, ty) < radius) {
+      const next = Math.min(tx, ty)
+      if (tx < ty) {
+        x += sx
+        tx += wx
+      } else {
+        y += sy
+        ty += wy
+      }
+      if (props.plan.Grid[y]?.[x] !== '.') {
+        dist = next
+        break
+      }
+    }
+    return Math.round((cx + 0.5 + dist * dx) * size) + ',' + Math.round((cy + 0.5 + dist * dy) * size)
+  })
+  const outline = 'M' + points.join('L') + 'Z'
+  outlines.set(cell, outline)
+  return outline
+})
+const shadow = computed(() => 'M0 0H' + width + 'V' + height + 'H0Z' + lit.value)
+const camera = computed(() => {
+  if (!props.zoom || props.desk.Watching) return 'none'
+  const level = 1.85
+  const [x, y] = point(me.value.Cell)
+  const focus = (pos: number, length: number) =>
+    100 * Math.max(1 - level, Math.min(0, 0.5 - (level * pos) / length))
+  return 'translate(' + focus(x, width) + '%,' + focus(y, height) + '%) scale(' + level + ')'
+})
+// Draw the local player last so a visitor standing on the same tile cannot cover them.
+const actors = computed(() =>
+  floor.value.Players.map((a, id) => ({ ...a, id, mine: id === props.desk.Me }))
+    .filter((a) => a.Cell >= 0 && props.desk.Seats[a.id].Active && (a.mine || visible(a.Cell)))
+    .sort((a, b) => Number(a.mine) - Number(b.mine)),
+)
 const lamps = props.plan.Routes.map((route) =>
   route.map((w) => ({
     ...w,
+    center: point(w.Cell),
     beam: [point(w.Cell).join(','), ...w.Beam.map(([x, y]) => x * size + ',' + y * size)].join(' '),
   })),
 )
+const step = computed(() => Math.floor(props.tick / props.plan.Pace))
 const guards = computed(() =>
-  lamps.map((route) => route[Math.floor(props.tick / props.plan.Pace) % route.length]),
+  lamps
+    .map((route, i) => {
+      const g = route[step.value % route.length]
+      return { ...g, id: i }
+    })
+    .filter((g) => floor.value.Down[g.id] <= props.tick && visible(g.Cell)),
 )
-const svgSize = '0 0 ' + cols * size + ' ' + props.plan.Grid.length * size
+const labelBelow = computed(() => {
+  const pos = me.value.Cell
+  const row = Math.floor(pos / cols)
+  if (row === 1) return true
+  if (row === rows - 2) return false
+  const above = (cell: number) =>
+    Math.abs((cell % cols) - (pos % cols)) <= 1 && Math.floor(cell / cols) === row - 1
+  return guards.value.some((g) => above(g.Cell)) || actors.value.some((a) => !a.mine && a.Cell === pos - cols)
+})
+const svgSize = '0 0 ' + width + ' ' + height
+const patrols: (SVGGElement | null)[] = []
+const beams: (SVGPolygonElement | null)[] = []
+let runner: SVGGElement | null = null
+function setRunner(el: unknown) {
+  runner = el as SVGGElement | null
+}
+watch(
+  me,
+  (a) => {
+    if (!a.Path?.length) runner?.setAttribute('transform', at(a.Cell))
+  },
+  { flush: 'post' },
+)
+
+// Interpolate around the authoritative patrol cell. Each guard stays
+// within half a tile of the cell used for contact and detection. Only
+// move the cone's apex; the ray endpoints remain blocked by the walls.
+function paint(now: number) {
+  const phase = now / props.plan.Pace - step.value - 0.5
+  const f = Math.min(0.5, Math.abs(phase))
+  for (const g of guards.value) {
+    const route = lamps[g.id]
+    const neighbor = route[(step.value + route.length + (phase < 0 ? -1 : 1)) % route.length].center
+    const x = g.center[0] + (neighbor[0] - g.center[0]) * f
+    const y = g.center[1] + (neighbor[1] - g.center[1]) * f
+    patrols[g.id]?.setAttribute('transform', translate(x, y))
+    const apex = beams[g.id]?.points.getItem(0)
+    if (apex) {
+      apex.x = x
+      apex.y = y
+    }
+  }
+  const a = me.value
+  if (runner && a.Path?.length) {
+    const [x, y] = point(a.Cell)
+    const [u, v] = point(a.Path[0])
+    const t = Math.max(0, Math.min(1, now - floor.value.Tick))
+    runner.setAttribute('transform', translate(x + (u - x) * t, y + (v - y) * t))
+  }
+}
+defineExpose({ paint })
 function click(e: MouseEvent) {
   if (!map.value) return
   const rect = map.value.getBoundingClientRect()
@@ -36,23 +163,16 @@ function click(e: MouseEvent) {
   }
   emit('move', y * cols + x)
 }
-watch([() => props.zoom, () => me.value.Cell], async ([on]) => {
-  await nextTick()
-  const el = scroll.value
-  if (!el || !on || props.desk.Watching) return
-  const [x, y] = point(me.value.Cell)
-  el.scrollLeft = (x / (cols * size)) * el.scrollWidth - el.clientWidth / 2
-  el.scrollTop = (y / (props.plan.Grid.length * size)) * el.scrollHeight - el.clientHeight / 2
-})
 </script>
 <template>
-  <div ref="scroll" class="viewport" :class="{ zoom }">
+  <div class="viewport" :class="{ zoom }">
     <svg
       ref="map"
       class="floor-map"
       :viewBox="svgSize"
+      :style="{ transform: camera }"
       @click="click"
-      aria-label="工厂俯视图，点击地面移动，避开白色扇形视野"
+      aria-label="工厂俯视图，白环是你，暗处为战争迷雾，点击地面移动"
       role="img"
     >
       <defs>
@@ -120,17 +240,29 @@ watch([() => props.zoom, () => me.value.Cell], async ([on]) => {
         </g>
         <g id="spy" stroke="#111" stroke-width="2.8">
           <ellipse cy="12" rx="19" ry="11" fill="#000" opacity=".2" stroke="none" />
-          <path
-            d="M-13 1q-9 7-1 15l5-3v6h6l3-8 3 8h6v-6l5 3q8-8-1-15"
-            fill="#222"
-            stroke-linejoin="round"
-          />
+          <path d="M-13 1q-9 7-1 15l5-3v6h6l3-8 3 8h6v-6l5 3q8-8-1-15" fill="#222" stroke-linejoin="round" />
           <path d="M-15-6q-2-16 15-16T15-6v3Q15 8 0 8T-15-3Z" fill="#262626" />
           <path d="M-12-8h24l-2 8Q0 4-10 0Z" fill="#fff" stroke="none" />
           <path d="M-5-6v4M5-6v4" stroke-linecap="round" />
           <path d="M-10-13q10-5 20 0" fill="none" stroke="#777" stroke-width="2" />
           <path d="M-9 7q9 4 18 0" stroke="#f7f7f7" fill="none" stroke-width="2" />
         </g>
+        <clipPath id="vision"><path :d="lit" /></clipPath>
+        <pattern id="mist" width="8" height="8" patternUnits="userSpaceOnUse">
+          <rect width="8" height="8" fill="#101010" opacity=".69" />
+          <path d="M-2 2L2 -2 M0 8L8 0 M6 10L10 6" stroke="white" stroke-opacity=".045" stroke-width="1.5" />
+        </pattern>
+        <radialGradient
+          id="falloff"
+          gradientUnits="userSpaceOnUse"
+          :cx="point(me.Cell)[0]"
+          :cy="point(me.Cell)[1]"
+          :r="size * radius"
+        >
+          <stop offset="0" stop-color="#fff" stop-opacity=".16" />
+          <stop offset=".48" stop-color="#fff" stop-opacity="0" />
+          <stop offset="1" stop-color="#111" stop-opacity=".57" />
+        </radialGradient>
       </defs>
       <g v-once>
         <rect width="1080" height="680" fill="url(#tiles)" />
@@ -190,9 +322,11 @@ watch([() => props.zoom, () => me.value.Cell], async ([on]) => {
           <path d="m518 354 22-13 22 13" fill="none" stroke="#e5e5e5" stroke-width="5" />
         </g>
       </g>
+      <path class="fog" :d="shadow" fill="url(#mist)" fill-rule="evenodd" />
+      <path :d="lit" fill="url(#falloff)" />
       <template v-for="(desk, i) in plan.Desks" :key="desk">
         <g v-if="props.desk.Seats[i].Active" :transform="at(desk)" class="terminal">
-          <use href="#terminal" />
+          <use href="#terminal" :opacity="visible(desk) ? 1 : 0.36" />
           <g :transform="i % 2 ? 'translate(48 -12)' : 'translate(-48 -12)'">
             <rect
               x="-12"
@@ -210,12 +344,18 @@ watch([() => props.zoom, () => me.value.Cell], async ([on]) => {
           </g>
         </g>
       </template>
-      <g v-for="(g, i) in guards" :key="'beam' + i">
+      <g clip-path="url(#vision)">
         <polygon
-          v-if="floor.Down[i] <= tick"
+          v-for="g in guards"
+          :key="g.id"
+          :ref="
+            (el) => {
+              beams[g.id] = el as SVGPolygonElement | null
+            }
+          "
           :points="g.beam"
           fill="#fff"
-          fill-opacity=".63"
+          fill-opacity=".62"
           stroke="#fff"
           stroke-width="2.3"
           stroke-linejoin="round"
@@ -224,99 +364,105 @@ watch([() => props.zoom, () => me.value.Cell], async ([on]) => {
       <g v-if="me.Path?.length">
         <polyline
           :points="paths([me.Cell, ...me.Path])"
-          stroke="#171717"
+          stroke="#fff"
           fill="none"
-          stroke-dasharray="3 9"
+          stroke-dasharray="2 10"
           stroke-width="4"
           stroke-linecap="round"
         />
-        <circle :transform="at(me.Path.at(-1)!)" r="12" fill="none" stroke="#151515" stroke-width="3" />
+        <circle :transform="at(me.Path.at(-1)!)" r="12" fill="#151515" stroke="#fff" stroke-width="3" />
       </g>
-      <g v-for="(g, i) in guards" :key="'hat' + i">
-        <g v-if="floor.Down[i] <= tick" :transform="at(g.Cell)">
-          <circle
-            v-if="i === target"
-            r="25"
-            stroke="#111"
-            stroke-width="3"
-            fill="#fff"
-            stroke-dasharray="6 3"
-          />
-          <use href="#hat" />
-          <g v-if="i === target" transform="translate(0 -36)">
-            <rect
-              x="-13"
-              y="-13"
-              rx="5"
-              width="26"
-              height="26"
-              fill="#111"
-              stroke="white"
-              stroke-width="2"
-            />
-            <text fill="white" y="7" text-anchor="middle" font-weight="bold" font-size="20">E</text>
-          </g>
+      <g
+        v-for="g in guards"
+        :key="'hat' + g.id"
+        class="patrol"
+        :data-id="g.id"
+        :ref="
+          (el) => {
+            patrols[g.id] = el as SVGGElement | null
+          }
+        "
+        :transform="at(g.Cell)"
+      >
+        <circle
+          v-if="g.id === target"
+          r="25"
+          stroke="#111"
+          stroke-width="3"
+          fill="#fff"
+          stroke-dasharray="6 3"
+        />
+        <use href="#hat" />
+        <g v-if="g.id === target" transform="translate(0 -36)">
+          <rect x="-13" y="-13" rx="5" width="26" height="26" fill="#111" stroke="white" stroke-width="2" />
+          <text fill="white" y="7" text-anchor="middle" font-weight="bold" font-size="20">E</text>
+        </g>
+        <path
+          :transform="'rotate(' + g.Facing * 90 + ')'"
+          d="m22-7 10 7-10 7z"
+          stroke="#141414"
+          fill="#fff"
+          stroke-width="2"
+        />
+      </g>
+      <g
+        v-for="p in actors"
+        :key="'p' + p.id"
+        :data-id="p.id"
+        :ref="p.mine ? setRunner : undefined"
+        class="actor"
+        :class="{ local: p.mine }"
+        :transform="at(p.Cell)"
+      >
+        <g v-if="p.mine" class="locator">
+          <circle r="30" fill="#111" stroke="#151515" stroke-width="3" />
+          <circle r="27" fill="white" stroke="#fff" stroke-width="2" />
           <path
-            :transform="'rotate(' + g.Facing * 90 + ')'"
-            d="m22-7 10 7-10 7z"
-            stroke="#141414"
+            :transform="labelBelow ? 'scale(1 -1)' : undefined"
+            d="M-20-58Q-20-65-13-65H13Q20-65 20-58V-44Q20-38 13-38H7L0-30-7-38H-13Q-20-38-20-44Z"
             fill="#fff"
-            stroke-width="2"
+            stroke="#111"
+            stroke-width="2.8"
+            stroke-linejoin="round"
           />
-        </g>
-      </g>
-      <g v-for="(p, i) in floor.Players" :key="'p' + i">
-        <g
-          v-if="desk.Seats[i].Active && desk.Seats[i].Name"
-          class="actor"
-          :style="{ transform: 'translate(' + point(p.Cell)[0] + 'px,' + point(p.Cell)[1] + 'px)' }"
-        >
-          <circle
-            v-if="i === desk.Me && !desk.Watching"
-            r="25"
-            fill="#fff"
-            stroke="#161616"
-            stroke-width="3"
-            stroke-dasharray="5 3"
-          />
-          <use href="#spy" :opacity="p.Hidden > tick ? 0.48 : 1" />
-          <rect
-            x="-14"
-            y="-42"
-            width="28"
-            height="20"
-            rx="7"
-            fill="#111"
-            stroke="white"
-            stroke-width="1.8"
-          />
-          <text y="-26" text-anchor="middle" font-size="16" fill="white" font-weight="800">
-            {{ i === desk.Me && !desk.Watching ? '你' : i + 1 }}
+          <text :y="labelBelow ? 59 : -44" text-anchor="middle" font-size="22" fill="#111" font-weight="900">
+            你
           </text>
-          <g v-if="p.Alert > 0">
-            <rect x="-21" y="22" width="42" height="8" fill="#fff" stroke="#111" stroke-width="2" />
-            <rect x="-20" y="23" :width="(40 * p.Alert) / plan.AlertMax" height="6" fill="#111" />
-            <text
-              x="25"
-              y="-12"
-              font-size="26"
-              font-weight="900"
-              stroke="white"
-              stroke-width="4"
-              paint-order="stroke"
-            >
-              !
-            </text>
-          </g>
-          <circle
-            v-if="p.Hidden > tick"
-            r="28"
-            stroke="white"
-            fill="none"
-            stroke-width="3"
-            stroke-dasharray="7 3"
-          />
         </g>
+        <use
+          href="#spy"
+          :transform="p.mine ? 'scale(1.13)' : undefined"
+          :opacity="p.Hidden > tick ? 0.52 : 1"
+        />
+        <g v-if="!p.mine">
+          <rect x="-14" y="-42" width="28" height="20" rx="7" fill="#111" stroke="white" stroke-width="1.8" />
+          <text y="-26" text-anchor="middle" font-size="16" fill="white" font-weight="800">
+            {{ p.id + 1 }}
+          </text>
+        </g>
+        <g v-if="p.Alert > 0">
+          <rect x="-21" y="22" width="42" height="8" fill="#fff" stroke="#111" stroke-width="2" />
+          <rect x="-20" y="23" :width="(40 * p.Alert) / plan.AlertMax" height="6" fill="#111" />
+          <text
+            x="25"
+            y="-12"
+            font-size="26"
+            font-weight="900"
+            stroke="white"
+            stroke-width="4"
+            paint-order="stroke"
+          >
+            !
+          </text>
+        </g>
+        <circle
+          v-if="p.Hidden > tick"
+          r="34"
+          stroke="white"
+          fill="none"
+          stroke-width="3"
+          stroke-dasharray="7 3"
+        />
       </g>
     </svg>
   </div>
@@ -324,30 +470,27 @@ watch([() => props.zoom, () => me.value.Cell], async ([on]) => {
 <style scoped>
 .viewport {
   overflow: hidden;
+  width: 100%;
+  height: 100%;
   border-radius: 10px;
   background: #333;
 }
 .floor-map {
   display: block;
   width: 100%;
+  height: 100%;
+  transform-origin: 0 0;
+  transition: transform 0.22s ease-out;
   cursor: crosshair;
   user-select: none;
   touch-action: manipulation;
 }
-.actor {
-  transition: transform 0.14s linear;
-}
-.zoom {
-  overflow: auto;
-  max-height: 57dvh;
-  overscroll-behavior: contain;
-}
-.zoom .floor-map {
-  width: 185%;
-  max-width: none;
+.actor:not(.local) {
+  transition: transform 0.2s linear;
 }
 @media (prefers-reduced-motion: reduce) {
-  .actor {
+  .actor:not(.local),
+  .floor-map {
     transition: none;
   }
 }

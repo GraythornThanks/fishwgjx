@@ -1,17 +1,19 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { usd, type Desk, type Plan } from './market'
 import Glyph from './Glyph.vue'
 import Mascot from './Mascot.vue'
 import FactoryMap from './FactoryMap.vue'
 
-const props = defineProps<{ desk: Desk; plan: Plan; pending: boolean }>()
+const props = defineProps<{ desk: Desk; plan: Plan; pending: boolean; covered: boolean }>()
 const emit = defineEmits<{
   order: [kind: string, extra?: object]
   show: [name: 'exchange' | 'shop' | 'wallet' | 'log' | 'cup' | 'events']
   say: [message: string]
 }>()
 const zoom = ref(false)
+const sceneMap = ref<InstanceType<typeof FactoryMap>>()
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 const frame = ref(0)
 const floor = computed(() => props.desk.Floor)
 const you = computed(() => floor.value.Self)
@@ -76,9 +78,19 @@ let epoch = 0
 let clock = 0
 let keyTimer = 0
 let held = ''
-function animate() {
-  if (document.hidden || !live.value) return
-  frame.value = floor.value.Tick + Math.floor((performance.now() - epoch) / props.plan.TickMS)
+// Keep the DOM and action checks on server ticks. The per-frame work
+// only changes transforms on the small number of visible sprites.
+function animate(time: number) {
+  if (document.hidden || props.covered || !live.value) return
+  const now = floor.value.Tick + Math.max(0, time - epoch) / props.plan.TickMS
+  const tick = Math.floor(now)
+  const updated = tick !== frame.value
+  frame.value = tick
+  if (!reducedMotion.matches) {
+    if (updated) nextTick(() => sceneMap.value?.paint(now))
+    else sceneMap.value?.paint(now)
+  }
+  clock = requestAnimationFrame(animate)
 }
 watch(
   floor,
@@ -165,9 +177,10 @@ function keydown(e: KeyboardEvent) {
 }
 function pause() {
   keyup()
-  clearInterval(clock)
-  if (!document.hidden) clock = window.setInterval(animate, 125)
+  cancelAnimationFrame(clock)
+  if (!document.hidden && !props.covered && live.value) clock = requestAnimationFrame(animate)
 }
+watch([() => props.covered, live], pause)
 onMounted(() => {
   pause()
   window.addEventListener('keydown', keydown)
@@ -177,7 +190,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   keyup()
-  clearInterval(clock)
+  cancelAnimationFrame(clock)
   window.removeEventListener('keydown', keydown)
   window.removeEventListener('keyup', keyup)
   window.removeEventListener('blur', keyup)
@@ -211,25 +224,28 @@ onBeforeUnmount(() => {
         <span class="beacon"></span> 白帽巡逻 {{ floor.Down.filter((n) => n <= frame).length }} /
         {{ floor.Down.length }}
       </div>
-      <div class="space">
-        <FactoryMap
-          :desk="desk"
-          :plan="plan"
-          :tick="frame"
-          :target="live && canPlay && !rest ? closeTarget : -1"
-          :zoom="zoom"
-          @move="move"
-          @inspect="emit('say', $event)"
-        />
+      <div class="map-frame">
+        <div class="space">
+          <FactoryMap
+            ref="sceneMap"
+            :desk="desk"
+            :plan="plan"
+            :tick="frame"
+            :target="live && canPlay && !rest ? closeTarget : -1"
+            :zoom="zoom"
+            @move="move"
+            @inspect="emit('say', $event)"
+          />
+        </div>
       </div>
       <div class="legend">
-        <span>WASD 移动 · E 击杀</span>
+        <span>战争迷雾</span>
         <button @click="zoom = !zoom" :aria-pressed="zoom">
           <Glyph name="zoom" />{{ zoom ? '还原' : '放大' }}
         </button>
       </div>
     </div>
-    <aside class="control">
+    <aside class="control" aria-label="工厂操作区" tabindex="0">
       <slot />
       <section class="paper">
         <div class="tools">
@@ -387,6 +403,9 @@ onBeforeUnmount(() => {
 <style scoped>
 .workshop {
   display: grid;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
   grid-template-columns: minmax(0, 1fr) clamp(290px, 25vw, 332px);
   gap: 18px;
   background: #202020;
@@ -402,7 +421,8 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-areas: 'nw label ne' 'space space space' 'sw zoom se';
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  grid-template-rows: auto auto auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 0;
   align-content: center;
   align-items: center;
   min-width: 0;
@@ -514,16 +534,33 @@ onBeforeUnmount(() => {
 .legend svg {
   width: 15px;
 }
-.space {
+.map-frame {
   grid-area: space;
+  container-type: size;
   min-width: 0;
-  border: 1px solid #656565;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.space {
+  width: min(100cqw, calc(100cqh * 27 / 17));
+  aspect-ratio: 27/17;
+  outline: 1px solid #656565;
   border-radius: 11px;
   overflow: hidden;
   background: #393939;
 }
 .control {
   min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #767676 transparent;
   padding: 14px 0 17px;
   display: flex;
   flex-direction: column;
@@ -557,17 +594,6 @@ onBeforeUnmount(() => {
   padding: 13px 17px;
   border-radius: 15px;
   font-size: 14px;
-}
-.paper :deep(.ticket) {
-  border: 0;
-  flex: 1;
-  background: none;
-  padding: 7px;
-  border-radius: 0;
-}
-.paper :deep(.ticket::before),
-.paper :deep(.ticket::after) {
-  display: none;
 }
 .paper button {
   gap: 6px;
@@ -770,12 +796,15 @@ kbd {
 }
 @media (max-width: 800px) {
   .workshop {
-    display: block;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, auto) minmax(0, 1fr);
+    gap: 5px;
     border-radius: 15px;
     padding: 0 7px 7px;
   }
   .scene {
-    grid-template-columns: 1fr 1fr;
+    height: min(calc(min(100vw, 570px) * 17 / 27 + 135px), 49dvh);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-areas: 'nw ne' 'space space' 'sw se';
   }
   .operator {
@@ -839,8 +868,7 @@ kbd {
   .accounts,
   .tools,
   .shop-actions,
-  .record,
-  .paper :deep(.ticket) {
+  .record {
     grid-column: 1/-1;
   }
   .tools button {
@@ -950,9 +978,6 @@ kbd {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 4px;
-}
-.crowded .legend span {
-  display: none;
 }
 .crowded .operator {
   padding: 2px 4px;
@@ -1149,6 +1174,98 @@ kbd {
   }
   .hint {
     margin-bottom: 5px;
+  }
+}
+.control > * {
+  flex-shrink: 0;
+}
+.control:focus-visible {
+  outline: 2px solid white;
+  outline-offset: -2px;
+}
+.crowded .operator.mine .points small {
+  background: white;
+  color: #111;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+@media (max-width: 1050px) {
+  .crowded .legend span {
+    display: none;
+  }
+}
+@media (max-width: 800px) {
+  .control .paper {
+    flex: 1 0 auto;
+  }
+  .control :deep(.match) {
+    flex: none;
+  }
+}
+@media (max-width: 800px) and (max-height: 705px) {
+  .crowded .operator .identity {
+    display: flex;
+    flex-wrap: nowrap;
+    flex: 0 1 auto;
+    justify-content: start;
+    gap: 5px;
+  }
+  .crowded .operator .identity span {
+    font-size: 10px;
+  }
+  .crowded .slot-1 .identity,
+  .crowded .slot-3 .identity {
+    flex-direction: row-reverse;
+  }
+  .crowded .operator .mascot,
+  .crowded .points small {
+    display: none;
+  }
+  .crowded .operator {
+    min-height: 22px;
+    gap: 2px;
+  }
+  .crowded .identity b {
+    min-width: 0;
+  }
+  .crowded .operator .points {
+    border: 0;
+    padding: 0;
+  }
+  .crowded .operator.mine .identity b {
+    text-decoration: underline;
+  }
+  .crowded .legend button {
+    min-height: 30px;
+  }
+}
+@media (max-width: 800px) and (min-width: 530px) and (max-height: 520px) {
+  .workshop {
+    grid-template-columns: minmax(0, 1fr) 246px;
+    grid-template-rows: minmax(0, 1fr);
+    padding: 5px;
+    gap: 9px;
+  }
+  .scene {
+    height: 100%;
+  }
+  .control .paper {
+    display: flex;
+    padding: 8px;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .control :deep(.round-title span),
+  .control :deep(.round-title i) {
+    display: none;
+  }
+  .accounts strong {
+    display: block;
+    margin: 0;
+  }
+  .control .schedule {
+    font-size: 11px;
   }
 }
 </style>
