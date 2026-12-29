@@ -4,9 +4,9 @@ import { sandbox, btn, until } from './harness.mjs'
 // A row must not retarget its cancel action after an incoming reorder.
 const h = await sandbox()
 try {
-  const url = await h.start('-speed', '1')
+  await h.start('-speed', '1')
   const p = await h.newPage(740, 680)
-  await p.goto(url)
+  await h.register(p)
   await p.locator('.field[data-ready=true]').waitFor()
   for (const i of [3, 4, 5]) await h.command(p, { Kind: 'enqueue', Lane: 1, Index: i })
   if (await btn(p, '队列').isVisible()) {

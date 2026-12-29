@@ -7,7 +7,7 @@ import "errors"
 func (w *World) territorialLeader() int {
 	leader, first, second := -1, 0, 0
 	for i := range w.Players {
-		if w.Sessions[i] == "" {
+		if !w.claimed(i) {
 			continue
 		}
 		n := w.lands(&w.Players[i])

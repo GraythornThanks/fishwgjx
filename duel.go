@@ -77,7 +77,7 @@ func (w *World) together(p, q *Player) bool {
 
 func (w *World) canInvite(p, q *Player) bool {
 	return w.InviteAt[p.ID][q.ID] <= w.War && w.watching[p.ID] && w.watching[q.ID] &&
-		w.Sessions[p.ID] != "" && w.Sessions[q.ID] != "" && w.together(p, q) &&
+		w.claimed(p.ID) && w.claimed(q.ID) && w.together(p, q) &&
 		w.duelFor(p.ID) == nil && w.duelFor(q.ID) == nil
 }
 
@@ -255,7 +255,7 @@ func (w *World) checkDuels(reserved *[4]Squad) error {
 			continue
 		}
 		if d.Host != i || !between(d.Guest, 0, 3) || d.Guest == i || busy[i] || busy[d.Guest] ||
-			w.Sessions[i] == "" || w.Sessions[d.Guest] == "" || !validEscort(d.Force, d.Tactic) {
+			!w.claimed(i) || !w.claimed(d.Guest) || !validEscort(d.Force, d.Tactic) {
 			return fmt.Errorf("席位 %d 约战双方或编队异常", i+1)
 		}
 		busy[i], busy[d.Guest] = true, true

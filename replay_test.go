@@ -80,8 +80,9 @@ func TestReplayOnlyRequestedByParticipant(t *testing.T) {
 		t.Fatal("expired replay not removed")
 	}
 	w.LastMS = 0
-	for i := range w.Sessions {
-		w.Sessions[i] = randomCode(24)
+	var tokens [4]string
+	for i := range tokens {
+		tokens[i] = testBrowser(w, i)
 	}
 	app := (&server{w: w, speed: 1}).routes(http.NotFoundHandler())
 	for _, tc := range []struct {
@@ -93,7 +94,7 @@ func TestReplayOnlyRequestedByParticipant(t *testing.T) {
 	} {
 		req := httptest.NewRequest("GET", "/api/replay?"+tc.query, nil)
 		if tc.seat >= 0 {
-			req.AddCookie(&http.Cookie{Name: "wgjx", Value: w.Sessions[tc.seat]})
+			req.AddCookie(&http.Cookie{Name: "wgjx", Value: tokens[tc.seat]})
 		}
 		rr := httptest.NewRecorder()
 		app.ServeHTTP(rr, req)

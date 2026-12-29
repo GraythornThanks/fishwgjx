@@ -13,7 +13,6 @@ func recordWorld(t *testing.T) *World {
 	t.Helper()
 	w := startWorld()
 	for i := range w.Players {
-		w.Keys[i] = randomCode(5)
 		w.Players[i].Auto = [3]bool{}
 	}
 	return w
@@ -31,7 +30,7 @@ func boardSeat(t *testing.T, b Board, id int) Standing {
 
 func TestRankHistoryAndSeason(t *testing.T) {
 	w := recordWorld(t)
-	w.Sessions[3] = ""
+	w.Accounts[3] = account{}
 	w.site(3).Owner = 0
 	w.site(9).Owner = 1
 	// Each player controls one weekly objective and one ordinary station.
@@ -130,12 +129,12 @@ func TestRecordsAPIPrivate(t *testing.T) {
 	w := recordWorld(t)
 	s := server{w: w, speed: 1}
 	w.LastMS = 0
-	w.Sessions[0] = randomCode(24)
+	token := testBrowser(w, 0)
 	mux := s.routes(http.NotFoundHandler())
 	request := func(cookie bool) *httptest.ResponseRecorder {
 		req := httptest.NewRequest("GET", "http://local/api/records", nil)
 		if cookie {
-			req.AddCookie(&http.Cookie{Name: "wgjx", Value: w.Sessions[0]})
+			req.AddCookie(&http.Cookie{Name: "wgjx", Value: token})
 		}
 		res := httptest.NewRecorder()
 		mux.ServeHTTP(res, req)
@@ -148,7 +147,7 @@ func TestRecordsAPIPrivate(t *testing.T) {
 	if res.Code != 200 {
 		t.Fatal("record API unavailable")
 	}
-	for _, hidden := range []string{w.Sessions[0], w.Keys[0], "Metal", "Troops", "Buildings", "Logs", "Home", "Queues", "Power", "Sites", "Cooldown", "SearchTarget", "Mech"} {
+	for _, hidden := range []string{token, w.Accounts[0].Username, w.Accounts[0].Browsers[0].Digest, "Metal", "Troops", "Buildings", "Logs", "Home", "Queues", "Power", "Sites", "Cooldown", "SearchTarget", "Mech"} {
 		if strings.Contains(res.Body.String(), hidden) {
 			t.Fatal("private state in ranking")
 		}

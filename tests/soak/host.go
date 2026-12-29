@@ -1,5 +1,5 @@
 // Command soak runs the release binary in its own temporary directory, with
-// four loopback clients. No time injection, no existing game or saved codes.
+// four loopback clients. No time injection, existing game or real accounts.
 package main
 
 import (
@@ -46,7 +46,7 @@ func (h *host) start(ctx context.Context, binary string, speed int) error {
 		return err
 	}
 	h.cmd = cmd
-	// Ignore private codes. Only extract the random loopback URL.
+	// Only extract the random loopback URL.
 	h.logsDone = make(chan struct{})
 	scan := bufio.NewScanner(stdout)
 	found := ""

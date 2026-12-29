@@ -25,7 +25,7 @@ func (w *World) spotlight(week int) Spotlight {
 func (w *World) creditSpotlight(end int) {
 	from := end - Hour
 	s := w.site(spotlightID(from/Week + 1))
-	if s.Owner < 0 || s.HeldSince > from || w.Sessions[s.Owner] == "" {
+	if s.Owner < 0 || s.HeldSince > from || !w.claimed(s.Owner) {
 		return
 	}
 	if p := &w.Players[s.Owner]; p.Joined <= from {

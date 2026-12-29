@@ -57,7 +57,9 @@ import {
   policies,
   direction,
 } from './game'
+defineEmits<{ logout: [] }>()
 const props = defineProps<{
+  username: string
   v: State
   map: MapData
   live: boolean
@@ -1611,6 +1613,10 @@ scaleWindow()
             <p class="danger" v-else-if="v.BackupWarning">
               游戏正常保存，自动备份失败。请检查主机备份目录的空间和权限。
             </p>
+            <div class="accountRow">
+              <span>账号 <b>{{ username }}</b></span>
+              <button @click="$emit('logout')">退出登录</button>
+            </div>
             <label
               >指挥官 <input v-model="callsign" maxlength="8" /><button
                 @click="send({ Kind: 'rename', Name: callsign })"

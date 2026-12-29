@@ -9,7 +9,6 @@ import (
 func frontierWorld() *World {
 	w := startWorld()
 	for i := range w.Players {
-		w.Keys[i] = randomCode(5)
 		w.Players[i].Auto = [3]bool{}
 		w.leave(i)
 	}

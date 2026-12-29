@@ -3,7 +3,7 @@ import { sandbox, btn, until, delay, shot } from './harness.mjs'
 
 const h = await sandbox()
 try {
-  const url = await h.start('-speed', '45')
+  await h.start('-speed', '45')
   const players = []
   for (const [width, height] of [
     [480, 320],
@@ -11,7 +11,7 @@ try {
     [360, 640],
   ]) {
     const p = await h.newPage(width, height, { hasTouch: true })
-    await p.goto(url)
+    await h.register(p)
     await p.locator('main[data-seat="' + players.length + '"]').waitFor()
     players.push(p)
   }

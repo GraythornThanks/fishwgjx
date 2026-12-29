@@ -190,7 +190,7 @@ func (c meteredConn) Read(p []byte) (int, error) {
 func TestCompressedStreamOnLoopback(t *testing.T) {
 	w := frontierWorld()
 	w.LastMS = 0
-	w.Sessions[0] = randomCode(24)
+	token := testBrowser(w, 0)
 	s := &server{w: w, speed: 30, boot: "local-test"}
 	host := httptest.NewServer(s.routes(http.NotFoundHandler()))
 	defer host.Close()
@@ -205,7 +205,7 @@ func TestCompressedStreamOnLoopback(t *testing.T) {
 			}
 			return meteredConn{c, &traffic[i]}, nil
 		}}
-		c, resp, err := d.Dial("ws"+strings.TrimPrefix(host.URL, "http")+"/api/ws"+query, http.Header{"Origin": {host.URL}, "Cookie": {"wgjx=" + w.Sessions[0]}})
+		c, resp, err := d.Dial("ws"+strings.TrimPrefix(host.URL, "http")+"/api/ws"+query, http.Header{"Origin": {host.URL}, "Cookie": {"wgjx=" + token}})
 		if err != nil {
 			t.Fatal(err)
 		}

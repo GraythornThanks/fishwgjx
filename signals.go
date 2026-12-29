@@ -89,7 +89,7 @@ func (w *World) signalCommand(p *Player, a Action) (string, error) {
 		}
 	}
 
-	if !a.Confirm || w.Sessions[p.ID] == "" || !between(a.Index, everyone, 3) || a.Index == p.ID || a.Index != everyone && w.Sessions[a.Index] == "" {
+	if !a.Confirm || !w.claimed(p.ID) || !between(a.Index, everyone, 3) || a.Index == p.ID || a.Index != everyone && !w.claimed(a.Index) {
 		return "", errors.New("请确认坐标并选择全员或一位已加入的同事")
 	}
 	if old := w.Signals[p.ID]; old == nil && a.ID != 0 || old != nil && a.ID != old.ID {
@@ -132,7 +132,7 @@ func (w *World) signalCommand(p *Player, a Action) (string, error) {
 func (w *World) checkSignals() error {
 	for id, at := range w.SignalAt {
 		invalid := fmt.Errorf("席位 %d 的协作标记异常", id+1)
-		if at != 0 && (!between(at, signalDelay, w.War+signalDelay) || w.Sessions[id] == "") {
+		if at != 0 && (!between(at, signalDelay, w.War+signalDelay) || !w.claimed(id)) {
 			return invalid
 		}
 		m := w.Signals[id]
@@ -140,11 +140,11 @@ func (w *World) checkSignals() error {
 			continue
 		}
 		if at == 0 || m.ID != at-signalDelay+1 || m.From != id || !between(m.To, everyone, 3) || m.To == id ||
-			m.To != everyone && w.Sessions[m.To] == "" || !m.At.valid() || !w.areaOpen(m.At) || w.signalExpired(m) {
+			m.To != everyone && !w.claimed(m.To) || !m.At.valid() || !w.areaOpen(m.At) || w.signalExpired(m) {
 			return invalid
 		}
 		for j, acked := range m.Ack {
-			if acked && (j == id || w.Sessions[j] == "" || !m.visible(j)) {
+			if acked && (j == id || !w.claimed(j) || !m.visible(j)) {
 				return invalid
 			}
 		}

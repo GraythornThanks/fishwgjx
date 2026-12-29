@@ -3,12 +3,9 @@ import { sandbox, btn, until } from './harness.mjs'
 
 const h = await sandbox()
 try {
-  const url = await h.start('-require-code')
+  const url = await h.start()
   const page = await h.newPage(480, 320)
-  const oldKey = h.key(1)
-  await page.goto(url)
-  await page.getByLabel('席位码').fill(oldKey)
-  await btn(page, '进入世界').click()
+  await h.register(page)
   await page.locator('.field[data-ready=true]').waitFor()
   await until(async () => page.locator('.autoTop').isVisible(), 'first snapshot')
 
@@ -31,7 +28,7 @@ try {
   assert.equal((await h.state(page)).Me.Seq, 1)
   await h.stop()
   await page.getByText('重连中').waitFor()
-  await h.start('-require-code')
+  await h.start()
   await until(async () => {
     const label = await page
       .locator('.metal')
@@ -39,12 +36,10 @@ try {
       .catch(() => '')
     return label.includes('108') && (await page.locator('.autoTop').isVisible())
   }, 'reconnect to new host')
-  await h.stop()
-  await h.start('-renew-seat', '1', '-require-code')
-  await page.getByLabel('席位码').waitFor()
-  assert.notEqual(h.key(1), oldKey)
-  await page.getByLabel('席位码').fill(h.key(1))
-  await btn(page, '进入世界').click()
+  const res = await page.request.post(url + 'api/logout', { data: {} })
+  assert.ok(res.ok())
+  await page.getByLabel('用户名').waitFor()
+  await h.login(page)
   await page.locator('.field[data-ready=true]').waitFor()
   assert.equal((await h.state(page)).Rate, 108)
   assert.equal((await h.state(page)).Me.ID, 0)
@@ -52,7 +47,7 @@ try {
     h.errors.filter((m) => !/401|ERR_CONNECTION_REFUSED|WebSocket connection/.test(m)),
     [],
   )
-  console.log('PASS: lost command receipt, reconnect after restart, seat renewal and recovery')
+  console.log('PASS: lost command receipt, reconnect after restart, logout and account recovery')
 } finally {
   await h.cleanup()
 }

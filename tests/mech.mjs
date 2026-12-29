@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { sandbox, btn, until, shot } from './harness.mjs'
 const h = await sandbox()
 try {
-  const url = await h.start('-speed', '30')
+  await h.start('-speed', '30')
   const p = await h.newPage(1000, 620)
-  await p.goto(url)
+  await h.register(p)
   await p.locator('.field[data-ready=true]').waitFor()
   const openCamp = async () => {
     await btn(p, '探索').click()

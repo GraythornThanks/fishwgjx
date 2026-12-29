@@ -76,7 +76,7 @@ func TestOperationIndependentSectors(t *testing.T) {
 func TestOperationAsynchronousAndQuiet(t *testing.T) {
 	w := frontierWorld()
 	reconBeacon(t, w, 1, 3)
-	w.Sessions[0] = randomCode(24)
+	w.Accounts[0].Legacy = digest(randomCode(24))
 	w.resume(0)
 	p := &w.Players[1]
 	run(t, w, p, operationOrder(w, p))

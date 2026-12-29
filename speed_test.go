@@ -22,7 +22,7 @@ func speedCheckpoint(t *testing.T, file string, speed int, legacy bool) int64 {
 		t.Fatal("wrong initial rate")
 	}
 	w := s.w
-	w.Sessions[0] = randomCode(24)
+	w.Accounts[0].Legacy = digest(randomCode(24))
 	w.LastMS = time.Now().Add(-11*time.Hour - 321*time.Millisecond).UnixMilli()
 	w.Fraction = 73
 	if legacy {
@@ -94,7 +94,7 @@ func TestStoredSpeed(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer doubleClick.db.Close()
-			if doubleClick.speed != tt.live || doubleClick.w.RequireCode != tt.restore {
+			if doubleClick.speed != tt.live || !doubleClick.w.claimed(0) {
 				t.Fatal("lost host preference on next launch")
 			}
 		})

@@ -51,7 +51,7 @@ func (w *World) economySnapshot(id int) *World {
 		}
 	}
 	p := &w.Players[id]
-	sim.Sessions[id] = "forecast"
+	sim.Accounts[id].Username = "forecast"
 	q := &sim.Players[id]
 	*q = Player{ID: id, Seq: p.Seq, Lv: p.Lv, Buildings: slices.Clone(p.Buildings),
 		Troops: p.Troops, Repairing: p.Repairing, Guarding: p.Guarding, Repaired: p.Repaired,
@@ -108,7 +108,7 @@ func (s *server) outlook(r *http.Request, a Action) reply {
 	id := s.seat(r)
 	if id < 0 || a.Seat != id+1 {
 		s.mu.Unlock()
-		return failure(401, "请使用原席位码重新登录")
+		return failure(401, "登录已失效，请重新登录")
 	}
 	if a.Kind != "outlook" && a.Kind != "plan" {
 		s.mu.Unlock()

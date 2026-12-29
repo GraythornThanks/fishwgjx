@@ -49,7 +49,7 @@ func (m *stats) print(tag string, players [4]*seat, h *host) {
 }
 
 func setup(p *seat) error {
-	if err := p.call("join", map[string]any{}); err != nil {
+	if err := p.call("register", map[string]any{"username": fmt.Sprintf("soak%d", p.id), "password": "soak-test-only"}); err != nil {
 		return err
 	}
 	if err := p.online(); err != nil {

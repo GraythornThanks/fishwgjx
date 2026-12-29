@@ -27,9 +27,6 @@ func TestFormationAndOrdersMatter(t *testing.T) {
 
 func TestTemporalCombatReplay(t *testing.T) {
 	w := startWorld()
-	for i := range w.Keys {
-		w.Keys[i] = randomCode(5)
-	}
 	a := &w.Players[1]
 	site := w.site(3)
 	site.Owner = 0
@@ -205,9 +202,6 @@ func TestTransferWhileChoosingTarget(t *testing.T) {
 
 func TestMarchMigrationAndRecovery(t *testing.T) {
 	w := startWorld()
-	for i := range w.Keys {
-		w.Keys[i] = randomCode(5)
-	}
 	p := &w.Players[0]
 	run(t, w, p, Action{Kind: "dispatch", ID: 2, Force: p.Troops})
 	m := p.March

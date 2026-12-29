@@ -3,7 +3,7 @@ import { sandbox, btn, shot, until, delay } from './harness.mjs'
 const h = await sandbox()
 try {
   h.seed('special')
-  const url = await h.start('-speed', '1', '-require-code')
+  const url = await h.start('-speed', '1')
   const p = await h.newPage(480, 320, { hasTouch: true })
   await h.login(p)
   await p.locator('.field[data-ready=true]').waitFor()
@@ -42,7 +42,7 @@ try {
   await until(async () => !(await h.state(p)).Peers[0].Online, 'offline')
   await h.stop()
   await delay(4300)
-  await h.start('-speed', '120', '-require-code')
+  await h.start('-speed', '120')
   // Changing the speed must not retroactively accelerate the 1x outage.
   const pending = await h.state(p)
   assert.equal(pending.Speed, 120)
@@ -53,7 +53,7 @@ try {
   // the previous rate applies to that outage and to the restarted host.
   await h.stop()
   await delay(4300)
-  await h.start('-require-code')
+  await h.start()
   const applied = await h.state(p)
   assert.equal(applied.Speed, 120)
   assert.equal(applied.Me.Special, 2)

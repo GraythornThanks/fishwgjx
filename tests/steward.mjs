@@ -5,7 +5,7 @@ const h = await sandbox()
 try {
   const url = await h.start('-speed', '10')
   const p = await h.newPage(480, 320)
-  await p.goto(url)
+  await h.register(p)
   await p.locator('.field[data-ready=true]').waitFor()
   await p.locator('.autoTop').waitFor()
   await btn(p, '托管').click()

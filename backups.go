@@ -138,7 +138,7 @@ func (s *server) pruneDaily() error {
 	return nil
 }
 
-// Restore to an unused path only. Bound seats keep their codes and progress,
+// Restore to an unused path only. Players keep their accounts and progress,
 // but old browser cookies no longer authorize access to the restored world.
 func restoreFile(source, dest string, requestedSpeed int) error {
 	w, original, err := inspectFile(source)
@@ -146,10 +146,12 @@ func restoreFile(source, dest string, requestedSpeed int) error {
 		return fmt.Errorf("不能恢复该备份: %w", err)
 	}
 	w.useLegacySpeed(original, requestedSpeed)
-	w.RequireCode = true
-	for i, token := range w.Sessions {
-		if token != "" {
-			w.Sessions[i] = randomCode(24)
+	for i := range w.Accounts {
+		a := &w.Accounts[i]
+		a.Browsers = nil
+		if a.Legacy != "" {
+			// Restored legacy owners need the host's offline account binding.
+			a.Legacy = digest(randomCode(32))
 		}
 	}
 	f, err := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)

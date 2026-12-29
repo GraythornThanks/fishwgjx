@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { sandbox, btn, until, delay, shot } from './harness.mjs'
 const h = await sandbox()
 try {
-  const url = await h.start('-speed', '15')
+  await h.start('-speed', '15')
   const p = await h.newPage(480, 320)
-  await p.goto(url)
+  await h.register(p)
   await p.locator('.field[data-ready=true]').waitFor()
   await p.locator('.autoTop').waitFor()
   await btn(p, '更多').click()

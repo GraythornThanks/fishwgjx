@@ -2,11 +2,11 @@ import assert from 'node:assert/strict'
 import { sandbox, btn, until, shot, delay } from './harness.mjs'
 const h = await sandbox()
 try {
-  const url = await h.start('-speed', '120')
+  await h.start('-speed', '120')
   const players = []
   for (let i = 0; i < 4; i++) {
     const p = await h.newPage(i === 3 ? 480 : 900, i === 3 ? 340 : 560)
-    await p.goto(url)
+    await h.register(p)
     await p.locator('main[data-seat="' + i + '"]').waitFor()
     if (i >= 2) {
       for (let lane = 0; lane < 2; lane++) await h.command(p, { Kind: 'auto', Lane: lane, Enable: false })

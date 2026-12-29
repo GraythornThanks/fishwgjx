@@ -26,7 +26,7 @@ type AidAlert struct {
 func (w *World) observePact() {
 	ids := []int{0, 1, 2, 3}
 	for i := range w.Players {
-		if w.Sessions[i] == "" {
+		if !w.claimed(i) {
 			w.PactAt = 0
 			return
 		}

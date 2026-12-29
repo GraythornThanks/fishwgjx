@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -36,7 +37,7 @@ func TestCrashDuringSQLiteWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.w.Sessions[0] = randomCode(24)
+	testBrowser(s.w, 0)
 	p := &s.w.Players[0]
 	run(t, s.w, p, Action{Kind: "build", Item: "mine", At: p.Veins[1]})
 	run(t, s.w, p, Action{Kind: "enqueue", Lane: 0, Index: 0})
@@ -63,7 +64,7 @@ func TestCrashDuringSQLiteWrite(t *testing.T) {
 	}
 	defer recovered.db.Close()
 	q := &recovered.w.Players[0]
-	if q.count("mine") != 2 || p.Metal != q.Metal || q.Jobs[0] == nil || *q.Jobs[0] != *p.Jobs[0] || s.w.Sessions != recovered.w.Sessions || s.w.Keys != recovered.w.Keys {
+	if q.count("mine") != 2 || p.Metal != q.Metal || q.Jobs[0] == nil || *q.Jobs[0] != *p.Jobs[0] || !reflect.DeepEqual(s.w.Accounts, recovered.w.Accounts) {
 		t.Fatal("did not recover committed orders")
 	}
 }

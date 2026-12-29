@@ -22,7 +22,6 @@ func campaign(t *testing.T, rotation int, suspend, second, patrol bool) [56]bala
 	seat := func(profile int) int { return (profile + rotation) % 4 }
 	for i := range w.Players {
 		p := &w.Players[i]
-		w.Keys[i] = randomCode(5)
 		if second {
 			run(t, w, p, Action{Kind: "build", Item: "mine", At: p.Veins[1]})
 		}
@@ -173,7 +172,6 @@ func TestBudgetDuringHostOutages(t *testing.T) {
 		t.Run(fmt.Sprintf("%dd", days), func(t *testing.T) {
 			a := startWorld()
 			for i := range a.Players {
-				a.Keys[i] = randomCode(5)
 				p := &a.Players[i]
 				run(t, a, p, Action{Kind: "auto", Lane: 2, Enable: true})
 				a.leave(i)

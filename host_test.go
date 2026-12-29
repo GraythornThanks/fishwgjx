@@ -23,15 +23,15 @@ func TestHostOptions(t *testing.T) {
 		t.Fatal(defaults, err)
 	}
 	opts, err := parseHost(exe, []string{"-addr", "127.0.0.1:0", "-db", "test.db", "-speed", "30", "-require-code"}, io.Discard)
-	if err != nil || opts.speed != 30 || opts.path != "test.db" || !opts.requireCode {
+	if err != nil || opts.speed != 30 || opts.path != "test.db" {
 		t.Fatal(opts, err)
 	}
 	if _, err := parseHost(exe, []string{"-help"}, io.Discard); !errors.Is(err, flag.ErrHelp) {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{
-		{"-speed", "0"}, {"-speed", "121"}, {"-speed", "-1"}, {"-renew-seat", "5"},
-		{"-version", "-restore-from", "old.db"}, {"-check", "-renew-seat", "1"},
+		{"-speed", "0"}, {"-speed", "121"}, {"-speed", "-1"}, {"-set-account", "5"},
+		{"-version", "-restore-from", "old.db"}, {"-check", "-set-account", "1"},
 		{"-doctor", "-check"}, {"-doctor", "-restore-from", "a.db"}, {"-db", ""},
 		{"-bad-option"}, {"-db", ":memory:"}, {"save.db", "-check"},
 	} {
@@ -75,7 +75,7 @@ func TestDoctorDoesNotStartOrMigrate(t *testing.T) {
 	if !strings.Contains(out.String(), "旧档未记录倍率") {
 		t.Fatal("no legacy hint")
 	}
-	for _, key := range append(s.w.Keys[:], s.w.Sessions[0]) {
+	for _, key := range []string{s.w.Accounts[0].Username, s.w.Accounts[0].Browsers[0].Digest} {
 		if strings.Contains(out.String(), key) {
 			t.Fatal("diagnostics exposed a seat secret")
 		}
@@ -176,7 +176,7 @@ func TestStopWithConnectedSeats(t *testing.T) {
 		}
 	}
 	snapshot := s.w.LastMS
-	if rr := requestJSON(s, "join", apiRequest{}, cookies[0]); rr.Code != 503 || s.w.LastMS != snapshot {
+	if rr := requestJSON(s, "session", nil, cookies[0]); rr.Code != 503 || s.w.LastMS != snapshot {
 		t.Fatal("late request changed the world")
 	}
 	if err := s.db.Close(); err != nil {

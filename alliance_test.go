@@ -9,7 +9,6 @@ func pactBattle(t *testing.T) (*World, Action) {
 	t.Helper()
 	w := startWorld()
 	for i := range w.Players {
-		w.Keys[i] = randomCode(5)
 		p := &w.Players[i]
 		p.Auto = [3]bool{}
 		if i < 2 {

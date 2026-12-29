@@ -61,7 +61,7 @@ func (w *World) honorAt(p *Player, end int) int {
 }
 func (w *World) creditHour(p *Player, end int, book *HonorSources) int {
 	since := end - Hour
-	if w.Sessions[p.ID] == "" || p.Joined > since || p.Daily >= dailyHonorLimit {
+	if !w.claimed(p.ID) || p.Joined > since || p.Daily >= dailyHonorLimit {
 		return 0
 	}
 	earned := 0

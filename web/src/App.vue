@@ -12,11 +12,13 @@ const flash = (msg: string) => {
   if (!msg) return
   timer = window.setTimeout(() => (toast.value = ''), 2800)
 }
-const { v, map, live, code, error, needsCode, joining, enter, send } = useConnection(flash)
+const { v, map, live, account, error, needsLogin, joining, enter, logout, send } = useConnection(flash)
 onBeforeUnmount(() => clearTimeout(timer))
 </script>
 <template>
-  <Play v-if="v && map" :v="v" :map="map" :live="live" :send="send" :flash="flash" :notice="toast" />
-  <Arrival v-else-if="needsCode" v-model="code" :error="error" :joining="joining" @enter="enter(true)" />
+  <Play v-if="v && map" :v="v" :map="map" :live="live" :send="send" :flash="flash"
+    :notice="toast" :username="account.username" @logout="logout" />
+  <Arrival v-else-if="needsLogin" :available="account.available" :bind="account.bind" :error="error"
+    :joining="joining" @enter="enter" @clear="error = ''" />
   <div class="arrival" role="status" v-else>正在连接前哨…</div>
 </template>

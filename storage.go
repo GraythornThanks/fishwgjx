@@ -96,9 +96,6 @@ func (s *server) load(fresh bool) error {
 			s.w.Speed = s.speed
 		}
 		s.speed = s.w.Speed
-		for i := range s.w.Keys {
-			s.w.Keys[i] = randomCode(5)
-		}
 		return createWorld(s.db, s.w, &s.saved)
 	}
 	data, err := readSnapshot(s.db)
@@ -337,6 +334,20 @@ func decodeWorld(data []byte) (*World, int, error) {
 		// Existing deployments retain their selected path and exact ETA.
 		w.Version = 27
 	}
+	if w.Version == 27 {
+		// A previous browser can bind its own account once. Drop all invite
+		// codes and never grant anonymous access to an occupied commander.
+		var old struct{ Sessions [4]string }
+		if err := json.Unmarshal(data, &old); err != nil {
+			return nil, original, err
+		}
+		for i, token := range old.Sessions {
+			if token != "" {
+				w.Accounts[i] = account{Legacy: digest(token)}
+			}
+		}
+		w.Version = 28
+	}
 	if w.Version != saveVersion {
 		return nil, original, fmt.Errorf("无法识别存档版本 %d，原文件未改动", original)
 	}
@@ -347,6 +358,9 @@ func decodeWorld(data []byte) (*World, int, error) {
 }
 
 func (w *World) validate() error {
+	if err := w.checkAccounts(); err != nil {
+		return err
+	}
 	if !between(w.Speed, 1, maxSpeed) {
 		return errors.New("世界倍率异常")
 	}
@@ -383,7 +397,7 @@ func (w *World) validate() error {
 		if !p.HonorToday.valid(p, w) {
 			return fmt.Errorf("席位 %d 今日荣誉明细不符", i+1)
 		}
-		if p.ID != i || !p.Home.valid() || !p.Mech.valid() || !w.areaOpen(p.Mech) || len(p.Seen) != N*N || w.Keys[i] == "" || !between(p.Metal, 0, Capacity) || !between(p.Focus, 0, 2) || !p.validSpecial(w.Time) {
+		if p.ID != i || !p.Home.valid() || !p.Mech.valid() || !w.areaOpen(p.Mech) || len(p.Seen) != N*N || !between(p.Metal, 0, Capacity) || !between(p.Focus, 0, 2) || !p.validSpecial(w.Time) {
 			return fmt.Errorf("席位 %d 状态异常", i+1)
 		}
 		if !between(p.ResearchLead, 0, (8+len(islands))*researchPerRuin) || p.Totals.ResearchSeconds < 0 || p.Totals.ResearchSeconds+p.ResearchLead > (8+len(islands))*researchPerRuin {

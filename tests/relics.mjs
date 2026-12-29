@@ -3,9 +3,9 @@ import { sandbox, btn, shot, until } from './harness.mjs'
 const h = await sandbox()
 let p
 try {
-  const url = await h.start('-speed', '120')
+  await h.start('-speed', '120')
   p = await h.newPage(480, 320, { isMobile: true, hasTouch: true })
-  await p.goto(url)
+  await h.register(p)
   await p.locator('.field[data-ready=true]').waitFor()
   await p.locator('.autoTop').waitFor()
   const tap = (label) => btn(p, label).tap()

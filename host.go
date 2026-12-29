@@ -14,9 +14,9 @@ import (
 )
 
 type hostOptions struct {
-	path, addr, restore                 string
-	renew, speed                        int
-	version, check, doctor, requireCode bool
+	path, addr, restore, username string
+	setAccount, speed             int
+	version, check, doctor        bool
 }
 
 func parseHost(exe string, args []string, stderr io.Writer) (hostOptions, error) {
@@ -30,8 +30,9 @@ func parseHost(exe string, args []string, stderr io.Writer) (hostOptions, error)
 	flags.BoolVar(&opts.version, "version", false, "显示主机程序和存档版本后退出")
 	flags.BoolVar(&opts.check, "check", false, "只读检查 -db 指定的存档后退出")
 	flags.StringVar(&opts.restore, "restore-from", "", "从备份恢复到 -db 指定的新文件并打开")
-	flags.BoolVar(&opts.requireCode, "require-code", false, "本机首次登录也需席位码")
-	flags.IntVar(&opts.renew, "renew-seat", 0, "开服时重发指定席位的代码（1 至 4），原会话失效")
+	flags.Bool("require-code", false, "兼容旧启动脚本，所有玩家均需注册或登录")
+	flags.IntVar(&opts.setAccount, "set-account", 0, "停服后为已有角色设置账号和新密码（1 至 4），完成后退出")
+	flags.StringVar(&opts.username, "username", "", "与 -set-account 一同指定登录用户名")
 	if err := flags.Parse(args); err != nil {
 		return opts, err
 	}
@@ -49,10 +50,14 @@ func parseHost(exe string, args []string, stderr io.Writer) (hostOptions, error)
 			opts.speed = *speed
 		}
 	})
-	if !between(opts.renew, 0, 4) {
+	if !between(opts.setAccount, 0, 4) {
 		return opts, errors.New("请指定 1 至 4 号席位")
 	}
-	if opts.check && opts.doctor || (opts.check || opts.doctor) && (opts.restore != "" || opts.renew != 0) {
+	opts.username = strings.TrimSpace(opts.username)
+	if (opts.setAccount != 0) != (opts.username != "") || opts.setAccount != 0 && (opts.restore != "" || opts.speed != 0 || !validUsername(opts.username)) {
+		return opts, errors.New("请将 -set-account 与有效的 -username 配合使用，不可同时恢复或改速")
+	}
+	if opts.check && opts.doctor || (opts.check || opts.doctor) && (opts.restore != "" || opts.setAccount != 0) {
 		return opts, errors.New("自检、存档检查与会修改存档的操作请分开执行")
 	}
 	if strings.TrimSpace(opts.path) == "" || opts.path == ":memory:" {

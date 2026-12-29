@@ -6,7 +6,7 @@ async function challenge() {
   try {
     const url = await h.start('-speed', '12')
     const p = await h.newPage(480, 320, { hasTouch: true, isMobile: true })
-    await p.goto(url)
+    await h.register(p)
     await p.locator('.field[data-ready=true]').waitFor()
     await p.locator('.autoTop').waitFor()
     await p.touchscreen.tap(240, 134)

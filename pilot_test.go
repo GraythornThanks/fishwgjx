@@ -115,7 +115,6 @@ func TestWalkDetourAndHiddenBuilding(t *testing.T) {
 func TestPilotReplayAcrossHostStops(t *testing.T) {
 	w := startWorld()
 	for i := range w.Players {
-		w.Keys[i] = randomCode(5)
 		p := &w.Players[i]
 		run(t, w, p, Action{Kind: "explore", Enable: true, ID: i*6 + 1})
 	}
@@ -160,9 +159,6 @@ func TestPilotJoinsAtContact(t *testing.T) {
 	for _, full := range []bool{false, true} {
 		w := startWorld()
 		p := &w.Players[0]
-		for i := range w.Keys {
-			w.Keys[i] = randomCode(5)
-		}
 		site := w.site(2)
 		a := Action{Kind: "dispatch", ID: site.ID, Force: Squad{1}, Pilot: true}
 		if full {

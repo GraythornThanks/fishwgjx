@@ -15,7 +15,6 @@ func TestLongAbsenceRecovery(t *testing.T) {
 		t.Run(fmt.Sprintf("paused%d", paused), func(t *testing.T) {
 			w := startWorld()
 			for i := range w.Players {
-				w.Keys[i] = randomCode(5)
 				p := &w.Players[i]
 				run(t, w, p, Action{Kind: "build", Item: "mine", At: p.Veins[1]})
 				if i < paused {

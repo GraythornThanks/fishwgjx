@@ -71,7 +71,7 @@ func (w *World) redTurn() {
 		p := &w.Players[i]
 		// A short visit, another seat's socket or a restarted process never
 		// exposes this player. A raid that was already announced still finishes.
-		if w.Sessions[i] == "" || !w.watching[i] || w.War-w.watchSince[i] < Hour/2 || w.Time-p.Joined < Day || w.protected(p) {
+		if !w.claimed(i) || !w.watching[i] || w.War-w.watchSince[i] < Hour/2 || w.Time-p.Joined < Day || w.protected(p) {
 			continue
 		}
 		if m, err := w.defensePlan(p, 0); err == nil {

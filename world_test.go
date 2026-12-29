@@ -10,7 +10,7 @@ func startWorld() *World {
 	w := newWorld()
 	w.LastMS = 1000
 	for i := range w.Players {
-		w.Sessions[i] = names[i]
+		w.Accounts[i].Legacy = digest(names[i])
 	}
 	return w
 }

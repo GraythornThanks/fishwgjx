@@ -3,7 +3,7 @@ import { sandbox, btn, until } from './harness.mjs'
 
 const h = await sandbox()
 try {
-  const url = await h.start('-speed', '120')
+  await h.start('-speed', '120')
   const p = await h.newPage(780, 560)
   // Drop one complete message *after* WebSocket decompression. This still
   // exercises real permessage-deflate and the production socket handlers.
@@ -45,7 +45,7 @@ try {
       }
     }
   })
-  await p.goto(url)
+  await h.register(p)
   await p.locator('.field[data-ready=true]').waitFor()
   await p.waitForFunction(() => window.framesTest.delta > 0)
   await btn(p, '探索').click()

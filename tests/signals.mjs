@@ -11,7 +11,7 @@ try {
     [320, 280],
   ]) {
     const page = await h.newPage(width, height, { hasTouch: true, isMobile: true })
-    await page.goto(url)
+    await h.register(page)
     await page.locator('main[data-seat="' + players.length + '"]').waitFor()
     players.push(page)
   }

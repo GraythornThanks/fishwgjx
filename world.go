@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	saveVersion  = 27
+	saveVersion  = 28
 	defaultSpeed = 30
 	maxSpeed     = 120
 	N            = 128
@@ -207,7 +207,6 @@ type World struct {
 	Fights                                            [4]*Combat
 	Away                                              [4]*Absence
 	Receipts                                          [4][]Receipt
-	RequireCode                                       bool
 	Speed                                             int
 	Version                                           int
 	LastMS                                            int64
@@ -217,7 +216,7 @@ type World struct {
 	AlliedUntil                                       int
 	Players                                           [4]Player
 	Sites                                             []Site
-	Keys, Sessions                                    [4]string
+	Accounts                                          [4]account
 }
 
 func (p *Player) log(now int, f string, a ...any) {

@@ -133,7 +133,7 @@ func TestSignalWorldAndWarDeadlines(t *testing.T) {
 func TestSignalRejectInvalidScopeAndSave(t *testing.T) {
 	w := frontierWorld()
 	p := &w.Players[0]
-	w.Sessions[3] = ""
+	w.Accounts[3] = account{}
 	for _, a := range []Action{
 		pin("watch", p.Home, -2), pin("watch", p.Home, 0), pin("watch", p.Home, 3), pin("watch", p.Home, 4), pin("bogus", p.Home, 1),
 		pin("watch", crossroads, 1), pin("carrier", p.Mech, 1), pin("beacon", p.Home, 2), pin("scout", Point{N, N}, 1),
@@ -141,7 +141,7 @@ func TestSignalRejectInvalidScopeAndSave(t *testing.T) {
 	} {
 		rejectOrder(t, w, 0, a)
 	}
-	w.Sessions[3] = "claimed"
+	w.Accounts[3].Legacy = digest(names[3])
 	run(t, w, p, pin("watch", p.Home, 1))
 	for _, breakIt := range []func(*Signal){
 		func(m *Signal) { m.From = 4 }, func(m *Signal) { m.To = 0 }, func(m *Signal) { m.Ack[2] = true },

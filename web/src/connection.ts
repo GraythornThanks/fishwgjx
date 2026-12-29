@@ -2,6 +2,9 @@ import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import type { MapData, State } from './game'
 import { readFrame } from './stream'
 
+export type AuthForm = { mode: 'login' | 'register'; username: string; password: string }
+type SessionInfo = { username: string; available: number; bind: boolean }
+
 type Command = Record<string, unknown>
 interface Acknowledgement {
   state: State
@@ -51,9 +54,9 @@ export function useConnection(flash: (msg: string) => void) {
   const map = shallowRef<MapData>()
   const live = ref(false)
   const joining = ref(false)
-  const needsCode = ref(false)
+  const needsLogin = ref(false)
+  const account = ref<SessionInfo>({ username: '', available: 4, bind: false })
   const error = ref('')
-  const code = ref('')
   let ws: WebSocket | undefined
   let reconnect = 0
   let attempts = 0
@@ -70,18 +73,22 @@ export function useConnection(flash: (msg: string) => void) {
     live.value = false
     session++
   }
-  function loginAgain() {
+  function loginAgain(message = '登录已失效，请重新登录') {
     closeConnection()
     v.value = undefined
     map.value = undefined
-    code.value = ''
-    error.value = '席位已更新，请使用主机显示的席位码重新进入。'
-    needsCode.value = true
+    flash('')
+    account.value = { ...account.value, username: '', bind: false }
+    error.value = message
+    history.replaceState(null, '', '/login')
+    needsLogin.value = true
   }
   function apply(current: State) {
     if (!v.value || disposed) return
     if (current.Me.ID !== v.value.Me.ID) {
-      loginAgain()
+      // A different tab switched the shared browser cookie.
+      closeConnection()
+      location.reload()
       return
     }
     if (current.Boot !== v.value.Boot) {
@@ -145,28 +152,47 @@ export function useConnection(flash: (msg: string) => void) {
       retry()
     }
   }
-  async function enter(manual = false) {
+  async function enter(form?: AuthForm) {
     if (joining.value || disposed) return
     closeConnection()
     error.value = ''
     joining.value = true
     try {
-      const state = await request<State | { needCode: true }>(
-        'join',
-        JSON.stringify({ Code: manual ? code.value : '' }),
-      )
-      if ('needCode' in state) {
-        needsCode.value = true
-        return
+      let state: State
+      if (form) {
+        const { mode, username, password } = form
+        state = await request<State>(mode, JSON.stringify({ username, password }))
+        account.value = { username, bind: false, available: state.Peers.filter((p) => !p.Claimed).length }
+      } else {
+        account.value = await request<SessionInfo>('session')
+        if (!account.value.username) {
+          needsLogin.value = true
+          return
+        }
+        state = await request<State>('state')
       }
       map.value = await request<MapData>('map')
       v.value = state
-      code.value = ''
-      needsCode.value = false
+      needsLogin.value = false
+      history.replaceState(null, '', '/')
       connect()
     } catch (e) {
-      needsCode.value = true
-      error.value = e instanceof ResponseError ? e.message : '暂时无法连接主机，请确认游戏已开服。'
+      needsLogin.value = true
+      error.value = e instanceof ResponseError ? e.message : '暂时无法连接主机，请刷新重试。'
+    } finally {
+      joining.value = false
+    }
+  }
+
+  async function logout() {
+    if (joining.value || disposed) return
+    joining.value = true
+    try {
+      await request('logout', '{}')
+      loginAgain('')
+      account.value = await request<SessionInfo>('session').catch(() => account.value)
+    } catch (e) {
+      flash(e instanceof ResponseError ? e.message : '退出失败，请检查连接后重试')
     } finally {
       joining.value = false
     }
@@ -261,5 +287,5 @@ export function useConnection(flash: (msg: string) => void) {
     window.removeEventListener('pageshow', pageRestored)
     window.removeEventListener('pagehide', suspend)
   })
-  return { v, map, live, code, error, needsCode, joining, enter, send }
+  return { v, map, live, account, error, needsLogin, joining, enter, logout, send }
 }

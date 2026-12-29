@@ -4,7 +4,7 @@ import { sandbox, btn, shot, until } from './harness.mjs'
 const h = await sandbox()
 try {
   h.seed('archive')
-  const url = await h.start('-speed', '1', '-require-code')
+  const url = await h.start('-speed', '1')
   const p = await h.newPage(320, 180, { hasTouch: true, isMobile: true, deviceScaleFactor: 1.25 })
   let sockets = 0,
     orders = 0
@@ -29,7 +29,7 @@ try {
     assert.ok(box.height >= 44 && box.width >= 44, 'small target ' + item)
   }
   await p.goto(url)
-  const entry = p.getByLabel('席位码')
+  const entry = p.getByLabel('用户名')
   await entry.waitFor()
   for (const [w, height] of [
     [320, 180],
@@ -42,17 +42,17 @@ try {
   ]) {
     await dimensions(w, height)
     await visible(entry)
-    await visible(btn(p, '进入世界'))
+    await visible(btn(p, '登录并进入世界'))
     await shot(p, 'join-' + w + 'x' + height)
   }
   await dimensions(320, 180)
   await entry.fill('0000')
-  await btn(p, '进入世界').tap()
+  await btn(p, '登录并进入世界').tap()
   await p.getByRole('alert').waitFor()
-  await visible(btn(p, '进入世界'))
-  const code = h.key(1).toLowerCase()
-  await entry.fill(' ' + code.slice(0, 4) + ' - ' + code.slice(4) + ' ')
-  await btn(p, '进入世界').tap()
+  await visible(btn(p, '登录并进入世界'))
+  await entry.fill('TESTER1')
+  await p.getByLabel('密码', { exact: true }).fill('offline-fixture')
+  await btn(p, '登录并进入世界').tap()
   await p.locator('main.compact .autoTop').waitFor()
   assert.equal(await p.locator('canvas').count(), 0)
   assert.equal((await h.state(p)).Me.Metal, 24000)

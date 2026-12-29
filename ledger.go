@@ -62,7 +62,7 @@ func (w *World) leave(id int) {
 	if w.Players[id].Mission == "step" {
 		w.Players[id].stop()
 	}
-	if w.Sessions[id] == "" || w.Away[id] != nil {
+	if !w.claimed(id) || w.Away[id] != nil {
 		return
 	}
 	p := &w.Players[id]

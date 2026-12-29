@@ -51,6 +51,9 @@ func launch() error {
 		}
 		return err
 	}
+	if opts.setAccount != 0 {
+		return opts.resetAccount()
+	}
 	site, err := fs.Sub(assets, "web/dist")
 	if err != nil {
 		return err
@@ -75,20 +78,13 @@ func launch() error {
 		if err := restoreFile(opts.restore, opts.path, opts.speed); err != nil {
 			return err
 		}
-		log.Println("存档已恢复至新文件，原有玩家请使用席位码重新登录")
+		log.Println("存档已恢复至新文件，原有玩家请使用账号重新登录")
 	}
 	s, err := openServer(opts.path, opts.speed)
 	if err != nil {
 		return storageError(opts.path, err)
 	}
 	defer s.db.Close()
-	s.requireCode = opts.requireCode
-	if opts.renew != 0 {
-		if err := s.renewSeat(opts.renew - 1); err != nil {
-			return err
-		}
-		log.Printf("已重新生成 %d 号席位码，原码与会话已失效", opts.renew)
-	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	s.show(ln.Addr().String(), opts.path)

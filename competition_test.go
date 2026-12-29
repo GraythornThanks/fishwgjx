@@ -255,7 +255,6 @@ func setupCampaign(t *testing.T, rules campaignRules) (*World, campaignGroup) {
 	}
 	for i := range w.Players {
 		p := &w.Players[i]
-		w.Keys[i] = randomCode(5)
 		run(t, w, p, Action{Kind: "build", Item: "mine", At: p.Veins[1]})
 		run(t, w, p, Action{Kind: "auto", Lane: 2, Enable: true})
 		run(t, w, p, Action{Kind: "patrol", Index: 2})

@@ -33,17 +33,17 @@ func TestSeatsAndPersistence(t *testing.T) {
 		return rr
 	}
 	request("GET", "/api/state", "", nil, 401)
-	request("POST", "/api/join", "{}", nil, 200)
+	request("GET", "/api/session", "", nil, 200)
+	request("POST", "/api/join", `{"Code":"INVALID"}`, nil, 405)
 	if s.w.LastMS != 0 {
-		t.Fatal("a remote join without a key started the clock")
+		t.Fatal("anonymous request started clock")
 	}
-	request("POST", "/api/join", `{"Code":"INVALID"}`, nil, 401)
 	var cookies [4]*http.Cookie
-	for i, key := range s.w.Keys {
-		rr := request("POST", "/api/join", fmt.Sprintf(`{"Code":%q}`, key), nil, 200)
-		for _, private := range s.w.Keys {
+	for i := range cookies {
+		rr := request("POST", "/api/register", fmt.Sprintf(`{"username":"tester%d","password":"offline-fixture"}`, i+1), nil, 200)
+		for _, private := range []string{"tester", "offline-fixture", s.w.Accounts[i].Browsers[0].Digest, "Accounts", "Password"} {
 			if strings.Contains(rr.Body.String(), private) {
-				t.Fatal("leaked code")
+				t.Fatal("leaked account data")
 			}
 		}
 		cookies[i] = rr.Result().Cookies()[0]

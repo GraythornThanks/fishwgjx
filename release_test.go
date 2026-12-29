@@ -137,7 +137,7 @@ func TestPackagedHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	longTerm := filepath.Join(root, "data", "long-term.db")
-	startStop(" 1 倍速", "-require-code", "-speed", "1", "-db", longTerm)
+	startStop(" 1 倍速", "-speed", "1", "-db", longTerm)
 	runCheck("上次 1 倍速", "-check", "-db", longTerm)
 	if after, err := os.ReadFile(data); err != nil || !bytes.Equal(trial, after) {
 		t.Fatal("long-term host changed trial world")
@@ -188,7 +188,7 @@ func testWindowsKit(t *testing.T, dir string, exe []byte) {
 		t.Fatal("kit executable does not match the standalone build")
 	}
 	launcher := string(read("start-1x.cmd"))
-	if !strings.Contains(launcher, `"%~dp0wgjx.exe" -require-code -speed 1 -db "%~dp0data\long-term.db"`+"\r\n") {
+	if !strings.Contains(launcher, `"%~dp0wgjx.exe" -speed 1 -db "%~dp0data\long-term.db"`+"\r\n") {
 		t.Fatal("starter must use a separate world relative to its own directory")
 	}
 	if !bytes.Contains(read("README.txt"), []byte("start-1x.cmd")) {

@@ -10,7 +10,7 @@ try {
       Object.defineProperty(document, 'hidden', { configurable: true, value })
       document.dispatchEvent(new Event('visibilitychange'))
     }, hidden)
-  await p.goto(url)
+  await h.register(p)
   await p.locator('.field[data-ready=true]').waitFor()
   await p.locator('.autoTop').waitFor()
   const second = await p.context().newPage()

@@ -1173,3 +1173,19 @@ label {
   font-size: 13px;
   margin-left: auto;
 }
+
+.accountRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--dim);
+}
+.accountRow b {
+  color: var(--mint);
+  overflow-wrap: anywhere;
+}
+.accountRow button {
+  color: var(--gold);
+  flex-shrink: 0;
+}

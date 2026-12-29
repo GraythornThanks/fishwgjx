@@ -5,7 +5,7 @@ for (const kind of ['progress', 'final-tier']) {
   const h = await sandbox()
   try {
     h.seed(kind)
-    await h.start('-speed', '1', '-require-code')
+    await h.start('-speed', '1')
     const page = await h.newPage(320, 180, { hasTouch: true })
     await h.login(page, 4)
     const initial = await h.state(page)

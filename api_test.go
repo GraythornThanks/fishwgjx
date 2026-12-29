@@ -40,10 +40,28 @@ func requestJSON(s *server, path string, body any, cookie *http.Cookie) *httptes
 	return rr
 }
 
+func testCredentials(id int) credentials {
+	return credentials{fmt.Sprintf("tester%d", id+1), "offline-fixture"}
+}
+
+func testBrowser(w *World, id int) string {
+	token := randomCode(32)
+	w.Accounts[id] = newAccount(testCredentials(id))
+	w.Accounts[id].Browsers = []browserSession{{digest(token), time.Now().Unix() + sessionSeconds}}
+	return token
+}
+
 func claim(t *testing.T, s *server, id int) *http.Cookie {
 	t.Helper()
-	rr := requestJSON(s, "join", apiRequest{Code: s.w.Keys[id]}, nil)
-	if rr.Code != 200 || len(rr.Result().Cookies()) != 1 {
+	var rr *httptest.ResponseRecorder
+	for i := 0; i <= id; i++ {
+		if !s.w.claimed(i) {
+			rr = requestJSON(s, "register", testCredentials(i), nil)
+		} else if i == id {
+			rr = requestJSON(s, "login", testCredentials(i), nil)
+		}
+	}
+	if rr.Code != 200 || len(rr.Result().Cookies()) != 1 || s.w.lookup(testCredentials(id).Username) != id {
 		t.Fatalf("could not claim seat %d (%d)", id, rr.Code)
 	}
 	return rr.Result().Cookies()[0]
@@ -107,16 +125,15 @@ func TestRetryReceiptSurvivesRestart(t *testing.T) {
 	}
 }
 
-func TestSeatRenewalAndSameSeatConcurrency(t *testing.T) {
+func TestLogoutAndSameSeatConcurrency(t *testing.T) {
 	s := testHost(t, ":memory:")
-	s.requireCode = true
-	req := httptest.NewRequest("POST", "http://home/api/join", strings.NewReader("{}"))
+	req := httptest.NewRequest("POST", "http://home/api/register", strings.NewReader("{}"))
 	req.Header.Set("Content-Type", "application/json")
 	req.RemoteAddr = "127.0.0.1:80"
 	res := httptest.NewRecorder()
 	s.api(res, req)
 	if len(res.Result().Cookies()) != 0 || s.w.LastMS != 0 {
-		t.Fatal("required code bypassed")
+		t.Fatal("loopback bypassed registration")
 	}
 	c0, c1 := claim(t, s, 0), claim(t, s, 1)
 	order := Action{Request: "mine", Seq: 1, Kind: "build", Item: "mine", At: s.w.Players[0].Veins[1]}
@@ -134,15 +151,11 @@ func TestSeatRenewalAndSameSeatConcurrency(t *testing.T) {
 	if s.w.Players[0].Seq != 1 || s.w.Players[0].count("mine") != 2 {
 		t.Fatal("double spend")
 	}
-	original := s.w.Keys[0]
-	if err := s.renewSeat(0); err != nil {
-		t.Fatal(err)
-	}
-	if requestJSON(s, "join", apiRequest{Code: original}, nil).Code != 401 || requestJSON(s, "state", nil, c0).Code != 401 || requestJSON(s, "state", nil, c1).Code != 200 {
-		t.Fatal("seat renewal scope")
+	if requestJSON(s, "logout", struct{}{}, c0).Code != 200 || requestJSON(s, "state", nil, c0).Code != 401 || requestJSON(s, "state", nil, c1).Code != 200 {
+		t.Fatal("logout scope")
 	}
 	if rr := requestJSON(s, "state", nil, claim(t, s, 0)); rr.Code != 200 || s.w.Players[0].count("mine") != 2 {
-		t.Fatal("lost seat after renewal")
+		t.Fatal("lost player after login")
 	}
 }
 

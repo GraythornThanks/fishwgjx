@@ -1,7 +1,7 @@
 import { art, pen } from './art'
 
 // One still, in the same native pixels as the map. No animation clock, server
-// data or asset fetch is needed before a commander claims a seat.
+// data or asset fetch is needed before a commander signs in.
 export function paintHorizon(canvas: HTMLCanvasElement) {
   const scale = Math.max(2, Math.ceil(canvas.clientWidth / 640), Math.ceil(canvas.clientHeight / 360))
   const w = (canvas.width = Math.ceil(canvas.clientWidth / scale)),
@@ -40,11 +40,11 @@ export function paintHorizon(canvas: HTMLCanvasElement) {
   }
   const portrait = h > w
   const gutter = (canvas.clientWidth - 344) / (scale * 2)
-  const moonX = Math.floor(portrait ? w * 0.29 : Math.max(14, Math.min(w * 0.18, gutter * 0.5))),
-    moonY = Math.floor(h * (portrait ? 0.125 : 0.275)),
+  const moonX = Math.floor(portrait ? w * 0.19 : Math.max(14, Math.min(w * 0.18, gutter * 0.5))),
+    moonY = Math.floor(h * (portrait ? (canvas.clientHeight < 740 ? 0.055 : 0.1) : 0.275)),
     r = Math.max(
       6,
-      Math.floor(portrait ? Math.min(w * 0.097, h * 0.071) : Math.min(moonX * 0.449, h * 0.111)),
+      Math.floor(portrait ? Math.min(w * 0.09, moonY * 0.68) : Math.min(moonX * 0.449, h * 0.111)),
     )
   const halo = c.createRadialGradient(moonX, moonY, r * 0.5, moonX, moonY, r * 2)
   halo.addColorStop(0, '#9af3fa55')

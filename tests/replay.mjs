@@ -5,10 +5,10 @@ const h = await sandbox()
 try {
   const url = await h.start('-speed', '30')
   const p = await h.newPage(480, 320, { hasTouch: true })
-  await p.goto(url)
+  await h.register(p)
   await p.locator('.field[data-ready=true]').waitFor()
   const peer = await h.newPage(320, 180)
-  await peer.goto(url)
+  await h.register(peer)
   await peer.locator('main.compact').waitFor()
   let loads = 0,
     commands = 0

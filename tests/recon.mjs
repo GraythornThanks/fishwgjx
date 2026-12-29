@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { sandbox, btn, shot, until } from './harness.mjs'
 const h = await sandbox()
 try {
-  const url = await h.start('-speed', '1', '-require-code')
+  const url = await h.start('-speed', '1')
   const p = await h.newPage(480, 320, { hasTouch: true })
   await h.login(p, 3)
   await p.locator('.field[data-ready=true]').waitFor()
@@ -91,7 +91,7 @@ try {
   await until(async () => (await h.state(p)).Me.Mission === 'recon', 'repeat in order')
   await p.goto('about:blank')
   await h.stop()
-  await h.start('-speed', '120', '-require-code')
+  await h.start('-speed', '120')
   await until(async () => !(await h.state(p)).Me.Route?.length, 'finish while away', 30000)
   const end = await h.state(p)
   assert.equal(end.Me.Mission, '')

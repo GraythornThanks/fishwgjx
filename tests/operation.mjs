@@ -15,7 +15,7 @@ try {
     assert.ok(await p.locator('.content').evaluate((el) => el.scrollWidth <= el.clientWidth))
   }
   for (const p of [a, b]) {
-    await p.goto(url)
+    await h.register(p)
     await p.locator('.field[data-ready=true]').waitFor()
     await p.locator('main[data-seat="' + (p === a ? 0 : 1) + '"]').waitFor()
     await open(p)

@@ -131,7 +131,7 @@ func (w *World) weekBoard(n int) Board {
 		b.Signals = 1
 	}
 	for id := range w.Players {
-		if w.Sessions[id] == "" {
+		if !w.claimed(id) {
 			continue
 		}
 		p := &w.Players[id]

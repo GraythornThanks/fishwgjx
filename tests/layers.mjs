@@ -3,11 +3,11 @@ import { sandbox, btn, until, shot } from './harness.mjs'
 
 const h = await sandbox()
 try {
-  const url = await h.start('-speed', '1')
+  await h.start('-speed', '1')
   const clients = []
   for (let i = 0; i < 4; i++) {
     const p = await h.newPage(480, 320, { hasTouch: true, isMobile: true })
-    await p.goto(url)
+    await h.register(p)
     await p.locator('.field[data-ready=true]').waitFor()
     clients.push(p)
   }

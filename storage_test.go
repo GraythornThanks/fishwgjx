@@ -22,7 +22,7 @@ func TestBackupRotationAndRestore(t *testing.T) {
 	if _, err := openServer(path, 30); err == nil {
 		t.Fatal("two servers obtained write access")
 	}
-	s.w.Sessions[0] = randomCode(24)
+	testBrowser(s.w, 0)
 	run(t, s.w, &s.w.Players[0], Action{Kind: "build", Item: "mine", At: s.w.Players[0].Veins[1]})
 	if err := s.save(); err != nil {
 		t.Fatal(err)
@@ -54,7 +54,7 @@ func TestBackupRotationAndRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !w.RequireCode || v != saveVersion || w.Keys != s.w.Keys || w.Players[0].count("mine") != 2 || w.Sessions[0] == s.w.Sessions[0] || w.Sessions[0] == "" || w.Sessions[1] != "" {
+	if v != saveVersion || w.Players[0].count("mine") != 2 || !w.claimed(0) || w.claimed(1) || !bytes.Equal(w.Accounts[0].Hash, s.w.Accounts[0].Hash) || len(w.Accounts[0].Browsers) != 0 {
 		t.Fatal("restored seat or economy differs")
 	}
 	before, err := os.ReadFile(dest)

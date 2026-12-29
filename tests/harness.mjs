@@ -33,19 +33,41 @@ export async function sandbox() {
   const binary = resolve(process.argv[2] || join(root, 'release', 'wgjx-linux-amd64'))
   const save = join(temp, 'test.db')
   const errors = []
+  let registered = 0
   let browser, child, url, output, spawnError
   function seed(kind) {
     if (child || existsSync(save)) throw Error('Only seed an empty test directory')
+    registered = 4
     execFileSync('go', ['test', '-count=1', '-run', '^TestBrowserFixture$', '.'], {
       cwd: root,
       encoding: 'utf8',
       env: { ...process.env, WGJX_FIXTURE_KIND: kind, WGJX_FIXTURE_DIR: temp },
     })
   }
-  async function login(page, seat = 1) {
+  const fixturePassword = 'offline-fixture'
+  async function register(page) {
+    const res = await page.request.post(url + 'api/register', {
+      data: { username: 'tester' + (registered + 1), password: fixturePassword },
+    })
+    if (!res.ok()) throw Error('Test registration failed: ' + (await res.text()))
+    registered++
     await page.goto(url)
-    await page.getByLabel('席位码').fill(key(seat))
-    await btn(page, '进入世界').click()
+  }
+  async function login(page, seat = 1) {
+    // Create any earlier commanders as ordinary users, without sharing cookies.
+    while (registered < seat) {
+      const res = await fetch(url + 'api/register', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'tester' + (registered + 1), password: fixturePassword }),
+      })
+      if (!res.ok) throw Error('Test account setup failed')
+      await res.arrayBuffer()
+      registered++
+    }
+    await page.goto(url)
+    await page.getByLabel('用户名').fill('tester' + seat)
+    await page.getByLabel('密码', { exact: true }).fill(fixturePassword)
+    await btn(page, '登录并进入世界').click()
     await page.locator('main[data-seat="' + (seat - 1) + '"]').waitFor()
   }
   async function start(...args) {
@@ -63,12 +85,6 @@ export async function sandbox() {
     }, 'start host')
     url = output.match(/http:\/\/127\.0\.0\.1:\d+\//)[0]
     return url
-  }
-  function key(seat) {
-    const entries = [...output.matchAll(/^\s*([1-4])\s+.+?\s+([A-Z2-7]{8})\s*$/gm)]
-    const row = entries.find((r) => Number(r[1]) === seat)
-    if (!row) throw Error('Missing seat code')
-    return row[2]
   }
   async function stop() {
     if (child?.pid && child.exitCode == null && child.signalCode == null) {
@@ -122,5 +138,5 @@ export async function sandbox() {
       await rm(temp, { force: true, recursive: true })
     }
   }
-  return { seed, login, start, stop, newPage, state, command, key, cleanup, errors, save, temp }
+  return { seed, login, start, stop, newPage, state, command, register, cleanup, errors, save, temp }
 }

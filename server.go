@@ -16,11 +16,12 @@ import (
 )
 
 type server struct {
-	boot        string
-	stop        <-chan struct{}
-	sockets     sync.WaitGroup
-	requireCode bool
-	mu          sync.Mutex
+	boot     string
+	stop     <-chan struct{}
+	sockets  sync.WaitGroup
+	attempts map[string]authAttempts
+	hashing  int
+	mu       sync.Mutex
 	storage
 	w      *World
 	speed  int
@@ -176,7 +177,7 @@ func (s *server) view(id int) View {
 		if o.March != nil && (o.March.Enemy == id || i == id || o.March.Support != nil && o.March.Support.Owner == id) {
 			v.Fights[i] = w.Fights[i].live()
 		}
-		peer := Peer{FocusHours: o.FocusHours, Title: o.title(), ID: i, Name: o.Name, Online: s.online[i] > 0, Protected: w.protected(o), Claimed: w.Sessions[i] != "", Score: o.Score, Power: o.power(), Shield: max(o.Shield, o.LastRaid)}
+		peer := Peer{FocusHours: o.FocusHours, Title: o.title(), ID: i, Name: o.Name, Online: s.online[i] > 0, Protected: w.protected(o), Claimed: w.claimed(i), Score: o.Score, Power: o.power(), Shield: max(o.Shield, o.LastRaid)}
 		if i == id || p.Seen[o.Home.idx()] != 0 {
 			peer.Home = &o.Home
 		}
@@ -200,17 +201,6 @@ func (s *server) view(id int) View {
 		v.Peers[i] = peer
 	}
 	return v
-}
-func (s *server) seat(r *http.Request) int {
-	cookie, err := r.Cookie("wgjx")
-	if err == nil && cookie.Value != "" {
-		for id, t := range s.w.Sessions {
-			if t == cookie.Value {
-				return id
-			}
-		}
-	}
-	return -1
 }
 func sameOrigin(r *http.Request) bool {
 	origin := r.Header.Get("Origin")
@@ -263,7 +253,7 @@ func (s *server) socket(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	if s.stopping() {
+	if s.stopping() || s.seat(r) != id {
 		s.mu.Unlock()
 		_ = c.Close()
 		return
@@ -307,6 +297,10 @@ func (s *server) socket(rw http.ResponseWriter, r *http.Request) {
 			}
 		case <-ticker.C:
 			s.mu.Lock()
+			if s.seat(r) != id {
+				s.mu.Unlock()
+				return
+			}
 			animate := s.w.Fronts[id].Siege != nil
 			for i := range s.w.Players {
 				p := &s.w.Players[i]
@@ -342,7 +336,7 @@ func (s *server) socket(rw http.ResponseWriter, r *http.Request) {
 }
 func (s *server) routes(static http.Handler) http.Handler {
 	mux := http.NewServeMux()
-	for _, route := range []string{"GET /api/map", "GET /api/state", "GET /api/records", "GET /api/replay", "POST /api/join", "POST /api/command", "POST /api/preview", "POST /api/outlook"} {
+	for _, route := range []string{"GET /api/map", "GET /api/state", "GET /api/records", "GET /api/replay", "GET /api/session", "POST /api/login", "POST /api/register", "POST /api/logout", "POST /api/command", "POST /api/preview", "POST /api/outlook"} {
 		mux.HandleFunc(route, s.api)
 	}
 	mux.HandleFunc("GET /api/health", s.health)
@@ -365,9 +359,6 @@ func (s *server) show(addr string, path string) {
 	} else {
 		fmt.Println("访问  http://" + addr + "/")
 	}
-	fmt.Println("\n每位玩家使用自己的席位码，换浏览器时可重新输入。")
-	for i, k := range s.w.Keys {
-		fmt.Printf("  %d  %s    %s\n", i+1, s.w.Players[i].Name, k)
-	}
+	fmt.Println("\n首次进入请注册账号，已有账号可直接登录。每个世界最多四名玩家。")
 	fmt.Println("\n请保持此窗口开启。按 Ctrl+C 保存并关闭。")
 }

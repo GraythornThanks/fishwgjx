@@ -3,14 +3,14 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { sandbox, btn, delay, until, shot as capture } from './harness.mjs'
 
-const { start, state, errors, newPage, command, key, cleanup } = await sandbox()
+const { start, state, errors, newPage, command, register, login, cleanup } = await sandbox()
 let page
 try {
-  const url = await start()
+  await start()
   const pages = []
   for (let i = 0; i < 4; i++) {
     const p = await newPage()
-    await p.goto(url)
+    await register(p)
     await p.locator('.field[data-ready=true] canvas').waitFor()
     assert.equal((await state(p)).Me.ID, i)
     pages.push(p)
@@ -132,9 +132,7 @@ try {
   assert.ok((await state(page)).Me.LastRaid > 0)
   console.log('PASS: scouting, neutral relay, player warning, PvP transfer, loss protection')
   const fifth = await newPage()
-  await fifth.goto(url)
-  await fifth.getByLabel('席位码').fill(key(1))
-  await btn(fifth, '进入世界').click()
+  await login(fifth)
   await fifth.locator('.field[data-ready=true]').waitFor()
   assert.equal((await state(fifth)).Me.ID, 0)
   assert.equal((await state(fifth)).Me.Discoveries, 1)

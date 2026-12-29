@@ -2,12 +2,12 @@ import assert from 'node:assert/strict'
 import { sandbox, btn, shot, until, delay } from './harness.mjs'
 const h = await sandbox()
 try {
-  const url = await h.start('-speed', '1')
+  await h.start('-speed', '1')
   const p = await h.newPage(480, 320, { isMobile: true, hasTouch: true })
-  await p.goto(url)
+  await h.register(p)
   await p.locator('.field[data-ready=true]').waitFor()
   const peer = await h.newPage(320, 180)
-  await peer.goto(url)
+  await h.register(peer)
   await peer.locator('main[data-seat="1"]').waitFor()
   const v = await h.state(p)
   const { X, Y } = v.Me.Home

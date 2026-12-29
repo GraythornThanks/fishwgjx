@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { sandbox, btn, until, delay, shot } from './harness.mjs'
 const h = await sandbox()
 try {
-  const url = await h.start('-speed', '1')
+  await h.start('-speed', '1')
   const p = await h.newPage(1280, 720)
   await p.addInitScript(() => {
     const draw = CanvasRenderingContext2D.prototype.drawImage
@@ -23,7 +23,7 @@ try {
       return draw.apply(this, [image, ...args])
     }
   })
-  await p.goto(url)
+  await h.register(p)
   await p.locator('.field[data-ready=true] canvas').waitFor()
   await p.waitForFunction(() => window.paintReport.first > 0)
   await delay(600)

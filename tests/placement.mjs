@@ -11,7 +11,7 @@ try {
   p.on('request', (r) => {
     if (r.url().endsWith('/api/preview')) quotes++
   })
-  await p.goto(url)
+  await h.register(p)
   const field = p.locator('.field[data-ready=true]')
   const tap = (x, y) => p.touchscreen.tap(x, y)
   await field.waitFor()

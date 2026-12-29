@@ -131,9 +131,6 @@ func TestOnlyLastTabStartsAbsence(t *testing.T) {
 
 func TestContinuousAbsenceLimitsLossAcrossReboot(t *testing.T) {
 	w := startWorld()
-	for i := range w.Keys {
-		w.Keys[i] = randomCode(5)
-	}
 	w.Sites[2].Owner = 0
 	w.Sites[5].Owner = 0
 	w.leave(0)

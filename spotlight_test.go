@@ -75,7 +75,7 @@ func TestSpotlightCompleteHoursAndLimits(t *testing.T) {
 	if w.Players[1].FocusHours != 1 || w.Players[0].FocusHours != 10 {
 		t.Fatal("nonmember or previous owner credited")
 	}
-	w.Sessions[1] = ""
+	w.Accounts[1] = account{}
 	step(w, Hour, false)
 	if w.Players[1].FocusHours != 1 {
 		t.Fatal("unclaimed seat credited")

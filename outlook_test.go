@@ -16,7 +16,7 @@ func TestEconomyPathEquivalentToHostShutdown(t *testing.T) {
 		w.Level = 3
 		w.chart(3)
 		for i := range w.Players {
-			w.Sessions[i] = "other"
+			w.Accounts[i].Legacy = digest(names[i])
 			q := &w.Players[i]
 			q.Auto = [3]bool{}
 			q.Lv = [6]int{3, 3, 3, 3, 3, 3}

@@ -3,7 +3,7 @@ import { sandbox, btn, shot, until } from './harness.mjs'
 const h = await sandbox()
 try {
   h.seed('islands')
-  await h.start('-speed', '1', '-require-code')
+  await h.start('-speed', '1')
   const p = await h.newPage(480, 320, { hasTouch: true, isMobile: true })
   await h.login(p)
   await p.locator('.autoTop').waitFor()

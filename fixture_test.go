@@ -16,8 +16,7 @@ func TestBrowserFixture(t *testing.T) {
 	}
 	w := startWorld()
 	for id := range w.Players {
-		w.Sessions[id] = randomCode(24)
-		w.Keys[id] = randomCode(5)
+		w.Accounts[id] = newAccount(testCredentials(id))
 	}
 	switch os.Getenv("WGJX_FIXTURE_KIND") {
 	case "progress", "final-tier":

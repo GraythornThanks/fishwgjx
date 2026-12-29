@@ -5,7 +5,7 @@ const h = await sandbox()
 try {
   const url = await h.start('-speed', '60')
   const p = await h.newPage(640, 360)
-  await p.goto(url)
+  await h.register(p)
   await p.locator('.field[data-ready=true]').waitFor()
   const start = await h.state(p)
   assert.equal(start.Peers.filter((o) => o.Home).length, 1)

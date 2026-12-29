@@ -89,9 +89,6 @@ func TestOneShotSearch(t *testing.T) {
 		t.Fatal("manual reroute did not override the mission")
 	}
 	run(t, w, p, a)
-	for i := range w.Keys {
-		w.Keys[i] = randomCode(5)
-	}
 	data, _ := json.Marshal(w)
 	w, _, err := decodeWorld(data)
 	if err != nil {

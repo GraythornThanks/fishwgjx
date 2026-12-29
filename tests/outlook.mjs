@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { sandbox, btn, shot, until, delay } from './harness.mjs'
 const h = await sandbox()
 try {
-  const url = await h.start('-speed', '1', '-require-code')
+  const url = await h.start('-speed', '1')
   const p = await h.newPage(320, 180, { hasTouch: true })
   await h.login(p)
   let posts = 0

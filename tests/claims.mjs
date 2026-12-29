@@ -2,12 +2,12 @@ import assert from 'node:assert/strict'
 import { sandbox, btn, until } from './harness.mjs'
 const h = await sandbox()
 try {
-  const url = await h.start('-speed', '120')
+  await h.start('-speed', '120')
   const p = await h.newPage(),
     other = await h.newPage()
-  await p.goto(url)
+  await h.register(p)
   await p.locator('.autoTop').waitFor()
-  await other.goto(url)
+  await h.register(other)
   await other.locator('.autoTop').waitFor()
   const v = await h.state(p)
   const site = v.Sites.find((s) => s.Kind === 'relay')
