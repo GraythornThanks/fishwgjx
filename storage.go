@@ -348,6 +348,11 @@ func decodeWorld(data []byte) (*World, int, error) {
 		}
 		w.Version = 28
 	}
+	if w.Version == 28 {
+		// Existing players stay enabled and registration stays open. A zero
+		// LastLogin means that no login has been observed since the upgrade.
+		w.Version = 29
+	}
 	if w.Version != saveVersion {
 		return nil, original, fmt.Errorf("无法识别存档版本 %d，原文件未改动", original)
 	}

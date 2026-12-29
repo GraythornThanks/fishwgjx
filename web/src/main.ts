@@ -1,4 +1,5 @@
 import { createApp } from 'vue'
-import App from './App.vue'
 import './ui.css'
-createApp(App).mount('#app')
+
+const page = location.pathname === '/admin' ? import('./Admin.vue') : import('./App.vue')
+page.then(({ default: App }) => createApp(App).mount('#app'))

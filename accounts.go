@@ -20,9 +20,12 @@ import (
 // Accounts live alongside the simulation, never in Player or a public view.
 // Signing out ends one browser session, not the commander's ownership.
 type account struct {
-	Username   string
-	Salt, Hash []byte
-	Browsers   []browserSession
+	Username          string
+	Salt, Hash        []byte
+	Browsers          []browserSession
+	Disabled, Pending bool
+	LastLogin         int64
+	Revision          uint64
 	// Only a pre-v28 browser may bind this reserved commander, once.
 	Legacy string `json:",omitempty"`
 }
@@ -41,7 +44,13 @@ const (
 	sessionSeconds = 30 * 86400
 )
 
+// A pre-created account reserves a slot but does not participate in the
+// simulation or start the clock until its owner logs in for the first time.
 func (w *World) claimed(id int) bool {
+	return w.reserved(id) && !w.Accounts[id].Pending
+}
+
+func (w *World) reserved(id int) bool {
 	a := &w.Accounts[id]
 	return a.Username != "" || a.Legacy != ""
 }
@@ -81,11 +90,14 @@ func (w *World) checkAccounts() error {
 	seen := map[string]bool{}
 	for i, a := range w.Accounts {
 		if a.Username == "" {
-			if len(a.Salt)+len(a.Hash)+len(a.Browsers) != 0 || a.Legacy != "" && (len(a.Legacy) != 64 || seen[a.Legacy]) {
+			if a.Disabled || a.Pending || a.LastLogin != 0 || len(a.Salt)+len(a.Hash)+len(a.Browsers) != 0 || a.Legacy != "" && (len(a.Legacy) != 64 || seen[a.Legacy]) {
 				return errors.New("未绑定角色的账号信息异常")
 			}
 			seen[a.Legacy] = true
 			continue
+		}
+		if a.LastLogin < 0 || (a.Disabled || a.Pending) && len(a.Browsers) != 0 || a.Pending && a.LastLogin != 0 {
+			return errors.New("账号登录状态异常")
 		}
 		if !validUsername(a.Username) || w.lookup(a.Username) != i || len(a.Salt) != 16 || len(a.Hash) != 32 || a.Legacy != "" || len(a.Browsers) > maxBrowsers {
 			return errors.New("账号信息异常")
@@ -128,6 +140,9 @@ func (s *server) seat(r *http.Request) int {
 	if key != "" {
 		now := time.Now().Unix()
 		for i, a := range s.w.Accounts {
+			if a.Disabled || a.Pending {
+				continue
+			}
 			for _, b := range a.Browsers {
 				if b.Digest == key && b.Expires > now {
 					return i
@@ -154,11 +169,11 @@ func (s *server) sessionInfo(r *http.Request) reply {
 	}
 	free := 0
 	for i := range s.w.Accounts {
-		if !s.w.claimed(i) {
+		if !s.w.reserved(i) {
 			free++
 		}
 	}
-	return answer(200, map[string]any{"username": name, "available": free, "bind": s.w.legacySeat(browserDigest(r)) >= 0})
+	return answer(200, map[string]any{"username": name, "available": free, "closed": s.w.RegistrationClosed, "bind": s.w.legacySeat(browserDigest(r)) >= 0})
 }
 
 func sessionCookie(r *http.Request, token string, age int) *http.Cookie {
@@ -257,6 +272,9 @@ func (s *server) authenticate(r *http.Request, c credentials, register bool) rep
 		if s.w.lookup(c.Username) >= 0 {
 			return failure(409, "用户名已被使用，请换一个或直接登录")
 		}
+		if s.w.RegistrationClosed && legacy < 0 {
+			return failure(403, "管理员已暂停注册，已有账号可直接登录")
+		}
 		id = legacy
 		if id >= 0 {
 			if s.w.legacySeat(key) != id {
@@ -264,7 +282,7 @@ func (s *server) authenticate(r *http.Request, c credentials, register bool) rep
 			}
 		} else {
 			for i := range s.w.Accounts {
-				if !s.w.claimed(i) {
+				if !s.w.reserved(i) {
 					id = i
 					break
 				}
@@ -273,16 +291,25 @@ func (s *server) authenticate(r *http.Request, c credentials, register bool) rep
 				return failure(409, "这个世界的四个角色均已注册，请使用已有账号登录")
 			}
 		}
+		created.Revision = s.w.Accounts[id].Revision + 1
 		s.w.Accounts[id] = created
 		if legacy < 0 {
 			s.startPlayer(id)
 		}
-	} else if !valid || id < 0 || s.w.lookup(c.Username) != id || subtle.ConstantTimeCompare(saved.Hash, s.w.Accounts[id].Hash) != 1 {
+	} else if !valid || id < 0 || s.w.lookup(c.Username) != id || saved.Revision != s.w.Accounts[id].Revision || subtle.ConstantTimeCompare(saved.Hash, s.w.Accounts[id].Hash) != 1 {
 		return failure(401, "用户名或密码错误")
 	}
-	delete(s.attempts, host)
 	a := &s.w.Accounts[id]
+	if a.Disabled {
+		return failure(403, "账号已停用，请联系管理员")
+	}
+	if a.Pending {
+		a.Pending = false
+		s.startPlayer(id)
+	}
+	delete(s.attempts, host)
 	now := time.Now().Unix()
+	a.LastLogin = now
 	a.Browsers = slices.DeleteFunc(a.Browsers, func(b browserSession) bool { return b.Expires <= now })
 	if len(a.Browsers) >= maxBrowsers {
 		a.Browsers = a.Browsers[1:]

@@ -18,7 +18,7 @@ onBeforeUnmount(() => clearTimeout(timer))
 <template>
   <Play v-if="v && map" :v="v" :map="map" :live="live" :send="send" :flash="flash"
     :notice="toast" :username="account.username" @logout="logout" />
-  <Arrival v-else-if="needsLogin" :available="account.available" :bind="account.bind" :error="error"
+  <Arrival v-else-if="needsLogin" :available="account.available" :bind="account.bind" :closed="account.closed" :error="error"
     :joining="joining" @enter="enter" @clear="error = ''" />
   <div class="arrival" role="status" v-else>正在连接前哨…</div>
 </template>

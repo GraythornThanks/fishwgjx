@@ -16,6 +16,7 @@ import (
 )
 
 type server struct {
+	admin    *adminConsole
 	boot     string
 	stop     <-chan struct{}
 	sockets  sync.WaitGroup

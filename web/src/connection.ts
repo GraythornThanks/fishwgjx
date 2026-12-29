@@ -3,7 +3,7 @@ import type { MapData, State } from './game'
 import { readFrame } from './stream'
 
 export type AuthForm = { mode: 'login' | 'register'; username: string; password: string }
-type SessionInfo = { username: string; available: number; bind: boolean }
+type SessionInfo = { username: string; available: number; bind: boolean; closed?: boolean }
 
 type Command = Record<string, unknown>
 interface Acknowledgement {
@@ -82,6 +82,10 @@ export function useConnection(flash: (msg: string) => void) {
     error.value = message
     history.replaceState(null, '', '/login')
     needsLogin.value = true
+    const generation = session
+    request<SessionInfo>('session').then((info) => {
+      if (!disposed && generation === session && needsLogin.value) account.value = info
+    }).catch(() => {})
   }
   function apply(current: State) {
     if (!v.value || disposed) return
@@ -190,7 +194,6 @@ export function useConnection(flash: (msg: string) => void) {
     try {
       await request('logout', '{}')
       loginAgain('')
-      account.value = await request<SessionInfo>('session').catch(() => account.value)
     } catch (e) {
       flash(e instanceof ResponseError ? e.message : '退出失败，请检查连接后重试')
     } finally {

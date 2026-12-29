@@ -56,7 +56,10 @@ func (s *server) api(rw http.ResponseWriter, r *http.Request) {
 	}
 	// Neither a slow request body nor a slow response reader can stall the
 	// world's clock or the other three players. Snapshot bytes are immutable.
-	out := s.handle(r, req)
+	writeReply(rw, s.handle(r, req))
+}
+
+func writeReply(rw http.ResponseWriter, out reply) {
 	if out.cookie != nil {
 		http.SetCookie(rw, out.cookie)
 	}

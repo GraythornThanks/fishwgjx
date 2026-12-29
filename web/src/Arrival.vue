@@ -4,7 +4,7 @@ import { paintHorizon } from './horizon'
 import type { AuthForm } from './connection'
 import Icon from './Icon.vue'
 
-const props = defineProps<{ joining: boolean; error: string; available: number; bind: boolean }>()
+const props = defineProps<{ joining: boolean; error: string; available: number; bind: boolean; closed?: boolean }>()
 const emit = defineEmits<{ enter: [form: AuthForm]; clear: [] }>()
 const sky = ref<HTMLCanvasElement>()
 const register = ref(props.bind || location.pathname === '/register')
@@ -13,7 +13,7 @@ const password = ref('')
 const confirm = ref('')
 const reveal = ref(false)
 const invalid = ref('')
-const full = computed(() => !props.bind && props.available === 0)
+const full = computed(() => !props.bind && (props.closed || props.available === 0))
 let observer: ResizeObserver | undefined
 
 function clear() {
@@ -96,12 +96,13 @@ onBeforeUnmount(() => observer?.disconnect())
           </button>
         </div>
         <div class="fields" v-else>
-          <p>四位指挥官均已注册。已有账号可以换设备登录，接着上次的进度玩。</p>
+          <p v-if="closed">管理员已暂停注册，已有账号可直接登录。</p>
+          <p v-else>四位指挥官均已注册。已有账号可以换设备登录，接着上次的进度玩。</p>
           <button class="primary" type="button" @click="changeMode(false)">返回登录</button>
         </div>
         <div class="capacity" v-if="!bind && (!register || !full)">
-          <span class="signals" aria-hidden="true"><i v-for="n in 4" :key="n" :class="{ free: n <= available }"></i></span>
-          {{ full ? '四人世界已满，可用已有账号登录' : '四人世界　还可注册 ' + available + ' 人' }}
+          <span class="signals" aria-hidden="true"><i v-for="n in 4" :key="n" :class="{ free: !closed && n <= available }"></i></span>
+          {{ closed ? '管理员已暂停注册' : full ? '四人世界已满，可用已有账号登录' : '四人世界　还可注册 ' + available + ' 人' }}
         </div>
       </form>
     </section>

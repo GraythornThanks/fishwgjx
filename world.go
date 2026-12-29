@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	saveVersion  = 28
+	saveVersion  = 29
 	defaultSpeed = 30
 	maxSpeed     = 120
 	N            = 128
@@ -216,6 +216,7 @@ type World struct {
 	AlliedUntil                                       int
 	Players                                           [4]Player
 	Sites                                             []Site
+	RegistrationClosed                                bool
 	Accounts                                          [4]account
 }
 

@@ -5,6 +5,8 @@
 *.test
 *.db
 *.db-*
+*.admin.json
+*.admin.sock
 *.sqlite
 *.sqlite3
 *.sqlite*-*

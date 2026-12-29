@@ -14,9 +14,9 @@ import (
 )
 
 type hostOptions struct {
-	path, addr, restore, username string
-	setAccount, speed             int
-	version, check, doctor        bool
+	path, addr, restore, username, admin string
+	setAccount, speed                    int
+	version, check, doctor               bool
 }
 
 func parseHost(exe string, args []string, stderr io.Writer) (hostOptions, error) {
@@ -24,6 +24,7 @@ func parseHost(exe string, args []string, stderr io.Writer) (hostOptions, error)
 	flags := flag.NewFlagSet(filepath.Base(exe), flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.StringVar(&opts.addr, "addr", ":17840", "监听地址")
+	flags.StringVar(&opts.admin, "admin", "", "独立管理页，指定 socket 或 127.0.0.1:端口，默认关闭")
 	flags.StringVar(&opts.path, "db", filepath.Join(filepath.Dir(exe), "data", "world.db"), "SQLite 存档位置")
 	speed := flags.Int("speed", defaultSpeed, "世界倍率（1 至 120，已有存档默认沿用上次倍率）")
 	flags.BoolVar(&opts.doctor, "doctor", false, "开服前自检网页、端口、存档、写入与备份，检查后退出")

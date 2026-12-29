@@ -16,7 +16,7 @@ func (o hostOptions) resetAccount() error {
 		return err
 	}
 	id := o.setAccount - 1
-	if !w.claimed(id) {
+	if !w.reserved(id) {
 		return errors.New("该角色尚未注册，请在网页上注册新账号")
 	}
 	if other := w.lookup(o.username); other >= 0 && other != id {
@@ -50,10 +50,11 @@ func (o hostOptions) resetAccount() error {
 		return err
 	}
 	defer s.db.Close()
-	if !s.w.claimed(id) || (s.w.lookup(c.Username) >= 0 && s.w.lookup(c.Username) != id) {
+	if !s.w.reserved(id) || (s.w.lookup(c.Username) >= 0 && s.w.lookup(c.Username) != id) {
 		return errors.New("角色或账号已变动，请重新确认")
 	}
-	s.w.Accounts[id] = newAccount(c)
+	a := &s.w.Accounts[id]
+	a.replaceCredentials(newAccount(c))
 	if err := s.save(); err != nil {
 		return err
 	}

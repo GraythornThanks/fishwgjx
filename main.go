@@ -85,6 +85,14 @@ func launch() error {
 		return storageError(opts.path, err)
 	}
 	defer s.db.Close()
+	if opts.admin != "" {
+		s.admin, err = openAdmin(s, opts.admin)
+		if err != nil {
+			return fmt.Errorf("管理入口启动失败: %w", err)
+		}
+		defer s.admin.listener.Close()
+		fmt.Printf("管理入口  %s  /admin\n", s.admin.listener.Addr())
+	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	s.show(ln.Addr().String(), opts.path)
@@ -95,31 +103,47 @@ func (s *server) serve(parent context.Context, ln net.Listener, static http.Hand
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	s.stop = ctx.Done()
-	h := &http.Server{Handler: s.routes(static), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second}
+	// Only the private listener is wired to the administration handlers.
+	type endpoint struct {
+		ln   net.Listener
+		http *http.Server
+	}
+	endpoints := []endpoint{{ln, &http.Server{Handler: s.routes(static)}}}
+	if s.admin != nil {
+		endpoints = append(endpoints, endpoint{s.admin.listener, &http.Server{Handler: s.admin.routes(static)}})
+	}
 	simDone := make(chan struct{})
 	go func() { defer close(simDone); s.run(ctx.Done()) }()
-	served := make(chan error, 1)
-	go func() {
-		err := h.Serve(ln)
-		if errors.Is(err, http.ErrServerClosed) {
-			err = nil
-		}
-		served <- err
-		cancel()
-	}()
+	served := make(chan error, len(endpoints))
+	for _, ep := range endpoints {
+		h := ep.http
+		h.ReadHeaderTimeout, h.ReadTimeout, h.WriteTimeout = 5*time.Second, 10*time.Second, 15*time.Second
+		go func() {
+			err := h.Serve(ep.ln)
+			if errors.Is(err, http.ErrServerClosed) {
+				err = nil
+			}
+			served <- err
+			cancel()
+		}()
+	}
 	<-ctx.Done()
 	shutdown, stop := context.WithTimeout(context.Background(), 4*time.Second)
 	defer stop()
-	shutdownErr := h.Shutdown(shutdown)
-	if shutdownErr != nil {
-		_ = h.Close()
+	var shutdownErr error
+	for _, ep := range endpoints {
+		if err := ep.http.Shutdown(shutdown); err != nil {
+			_ = ep.http.Close()
+			shutdownErr = errors.Join(shutdownErr, err)
+		}
+		shutdownErr = errors.Join(shutdownErr, <-served)
 	}
 	<-simDone
 	// HTTP shutdown excludes upgraded sockets. saveAndStop takes the same
 	// lock as socket registration, and no new socket can join after stop.
 	saveErr := s.saveAndStop()
 	s.sockets.Wait()
-	return errors.Join(<-served, shutdownErr, saveErr)
+	return errors.Join(shutdownErr, saveErr)
 }
 
 // Stop accepting mutations before the last snapshot. Neither a hanging

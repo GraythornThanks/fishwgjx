@@ -125,7 +125,7 @@ func TestAccountMigration(t *testing.T) {
 	if requestJSON(s, "state", nil, bound.Result().Cookies()[0]).Code != 200 {
 		t.Fatal("missing new session")
 	}
-	if copies, _ := filepath.Glob(filepath.Join(s.backupDir(), "before-v27-to-v28-*.db")); len(copies) != 1 {
+	if copies, _ := filepath.Glob(filepath.Join(s.backupDir(), fmt.Sprintf("before-v27-to-v%d-*.db", saveVersion))); len(copies) != 1 {
 		t.Fatal("missing pre-account backup")
 	}
 }
