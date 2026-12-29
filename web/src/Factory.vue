@@ -1,0 +1,898 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { usd, type Desk, type Plan } from './market'
+import Glyph from './Glyph.vue'
+import Mascot from './Mascot.vue'
+import FactoryMap from './FactoryMap.vue'
+import Trade from './Trade.vue'
+
+const props = defineProps<{ desk: Desk; plan: Plan; pending: boolean; seconds: number }>()
+const emit = defineEmits<{
+  order: [kind: string, extra?: object]
+  show: [name: 'exchange' | 'shop' | 'wallet' | 'log' | 'cup' | 'events']
+  say: [message: string]
+}>()
+const zoom = ref(false)
+const frame = ref(0)
+const floor = computed(() => props.desk.Floor)
+const you = computed(() => floor.value.Self)
+const me = computed(() => props.desk.Seats[props.desk.Me])
+const target = computed(() => floor.value.Nearby)
+const enemy = computed(() => target.value >= 0 && target.value !== props.desk.Me)
+const live = computed(() => props.desk.Phase === 'live')
+const canPlay = computed(
+  () =>
+    !props.desk.Watching &&
+    ((live.value && !me.value.Confirmed) || (props.desk.Demo && props.desk.Phase === 'waiting')),
+)
+const remaining = (until: number) =>
+  Math.max(0, Math.ceil(((until - frame.value) * props.plan.TickMS) / 1000))
+const rest = computed(() => remaining(you.value.Stunned))
+const cloak = computed(() => remaining(you.value.Hidden))
+const blocked = computed(() => props.pending || props.desk.Paused || rest.value > 0)
+const closeTarget = computed(() => {
+  let nearest = -1
+  let limit = 2
+  props.plan.Routes.forEach((route, i) => {
+    if (floor.value.Down[i] > frame.value) return
+    const g = route[Math.floor(frame.value / props.plan.Pace) % route.length]
+    const columns = props.plan.Grid[0].length
+    const dx = (you.value.Cell % columns) - (g.Cell % columns)
+    const dy = Math.floor(you.value.Cell / columns) - Math.floor(g.Cell / columns)
+    const distance = dx * dx + dy * dy
+    if (distance > limit || (!cloak.value && [dx, dy, -dx, -dy][g.Facing] >= 0)) return
+    // A diagonal strike needs both sides of the corner to be clear.
+    if (dx && dy) {
+      const x = g.Cell % columns
+      const y = Math.floor(g.Cell / columns)
+      if (props.plan.Grid[y][x + dx] !== '.' || props.plan.Grid[y + dy][x] !== '.') return
+    }
+    nearest = i
+    limit = distance
+  })
+  return nearest
+})
+const status = computed(() => {
+  if (rest.value) return '被发现，休整 ' + rest.value + ' 秒'
+  if (cloak.value) return '隐身剩余 ' + cloak.value + ' 秒'
+  if (you.value.Alert) return '正在暴露！快离开白色扇区'
+  if (closeTarget.value >= 0) return '已绕至背后，按 E 击杀'
+  if (enemy.value) return '已抵达 ' + (target.value + 1) + ' 号工位'
+  if (you.value.Path?.length) return '前往目标 · 空格停下'
+  return '点地面移动，避开白色扇区'
+})
+
+let epoch = 0
+let clock = 0
+let keyTimer = 0
+let held = ''
+function animate() {
+  if (document.hidden || !live.value) return
+  frame.value = floor.value.Tick + Math.floor((performance.now() - epoch) / props.plan.TickMS)
+}
+watch(
+  floor,
+  (f) => {
+    epoch = performance.now() - f.Partial
+    frame.value = f.Tick
+  },
+  { immediate: true },
+)
+function send(kind: string, extra?: object) {
+  if (blocked.value || !canPlay.value) return
+  emit('order', kind, extra)
+}
+function move(cell: number) {
+  if (!canPlay.value) {
+    emit('say', me.value.Confirmed ? '请先撤回确认' : '开场后才能行动')
+    return
+  }
+  if (rest.value) {
+    emit('say', status.value)
+    return
+  }
+  send('move', { To: cell })
+}
+function forward(key: string) {
+  if (!key || blocked.value || !canPlay.value) return
+  const columns = props.plan.Grid[0].length
+  const directions: Record<string, number> = {
+    w: -columns,
+    a: -1,
+    s: columns,
+    d: 1,
+    arrowup: -columns,
+    arrowleft: -1,
+    arrowdown: columns,
+    arrowright: 1,
+  }
+  const p = you.value.Cell + directions[key]
+  if (props.plan.Grid[Math.floor(p / columns)]?.[p % columns] === '.') move(p)
+}
+function keyup() {
+  held = ''
+  clearInterval(keyTimer)
+}
+function openMarket(name: 'exchange' | 'shop') {
+  keyup()
+  emit('show', name)
+}
+function stopMoving() {
+  keyup()
+  send('stop')
+}
+function keydown(e: KeyboardEvent) {
+  if (
+    e.metaKey ||
+    e.altKey ||
+    e.ctrlKey ||
+    document.querySelector('dialog[open]') ||
+    e.target instanceof HTMLInputElement
+  )
+    return
+  const key = e.key.toLowerCase()
+  if (['arrowup', 'arrowleft', 'arrowdown', 'arrowright', 'w', 'a', 's', 'd'].includes(key)) {
+    e.preventDefault()
+    if (e.repeat) return
+    keyup()
+    held = key
+    forward(key)
+    keyTimer = window.setInterval(() => forward(held), 260)
+    return
+  }
+  if (e.repeat) return
+  if (key === ' ' && you.value.Path?.length) {
+    e.preventDefault()
+    stopMoving()
+  }
+  if (key === 'e' && live.value && closeTarget.value >= 0) send('strike')
+  if (key === '1' && live.value && you.value.Smokes && !cloak.value) send('smoke')
+  if (key === '2' && live.value && you.value.Pulses) send('pulse')
+  if (key === 'b' && canPlay.value) {
+    openMarket('exchange')
+  }
+}
+function pause() {
+  keyup()
+  clearInterval(clock)
+  if (!document.hidden) clock = window.setInterval(animate, 125)
+}
+onMounted(() => {
+  pause()
+  window.addEventListener('keydown', keydown)
+  window.addEventListener('keyup', keyup)
+  window.addEventListener('blur', keyup)
+  document.addEventListener('visibilitychange', pause)
+})
+onBeforeUnmount(() => {
+  keyup()
+  clearInterval(clock)
+  window.removeEventListener('keydown', keydown)
+  window.removeEventListener('keyup', keyup)
+  window.removeEventListener('blur', keyup)
+  document.removeEventListener('visibilitychange', pause)
+})
+</script>
+<template>
+  <div class="workshop">
+    <div class="scene">
+      <div v-for="(seat, i) in desk.Seats" :key="i" class="operator" :class="'slot-' + i">
+        <Mascot :seat="i" />
+        <div class="identity">
+          <b :title="seat.Name">{{ i + 1 }} · {{ seat.Name || '空位' }}</b>
+          <span>{{ seat.Name ? usd(seat.Equity) : '等待同事' }}</span>
+        </div>
+        <div class="points">
+          <b>{{ seat.Score / 2 }} 分</b>
+          <small>{{
+            seat.Ready
+              ? '已准备'
+              : seat.Confirmed
+                ? '已确认'
+                : i === desk.Me && !desk.Watching
+                  ? '自己'
+                  : seat.Bot
+                    ? '电脑'
+                    : !seat.Name
+                      ? '可加入'
+                      : seat.Online
+                        ? '在线'
+                        : '离线'
+          }}</small>
+        </div>
+      </div>
+      <div class="station">
+        <span class="beacon"></span> 白帽巡逻 {{ floor.Down.filter((n) => n <= frame).length }} /
+        {{ floor.Down.length }}
+      </div>
+      <div class="space">
+        <FactoryMap
+          :desk="desk"
+          :plan="plan"
+          :tick="frame"
+          :target="live && canPlay && !rest ? closeTarget : -1"
+          :zoom="zoom"
+          @move="move"
+          @inspect="emit('say', $event)"
+        />
+      </div>
+      <div class="legend">
+        <span>WASD 移动 · E 击杀</span>
+        <button @click="zoom = !zoom" :aria-pressed="zoom">
+          <Glyph name="zoom" />{{ zoom ? '还原' : '放大' }}
+        </button>
+      </div>
+    </div>
+    <aside class="control">
+      <slot />
+      <section class="paper">
+        <div class="tools">
+          <button :disabled="desk.Watching" @click="emit('show', 'wallet')">
+            <Glyph name="wallet" />持仓
+          </button>
+          <button :disabled="desk.Watching" @click="emit('show', 'log')"><Glyph name="log" />成交</button>
+          <button @click="emit('show', 'cup')"><Glyph name="cup" />比分</button>
+        </div>
+        <Trade
+          v-if="!canPlay"
+          :desk="desk"
+          :asset="0"
+          :seconds="seconds"
+          :pending="pending"
+          @order="(kind, extra) => emit('order', kind, extra)"
+        />
+        <template v-else>
+          <div class="accounts">
+            <div>
+              <span>可用美元</span><strong>{{ usd(desk.Wallet.Cash) }}</strong>
+            </div>
+            <div>
+              <span>可花收益</span><strong>{{ usd(floor.Profit) }}</strong>
+            </div>
+          </div>
+          <div class="shop-actions">
+            <button class="trade" @click="openMarket('exchange')"><Glyph name="trend" />炒股</button>
+            <button @click="openMarket('shop')"><Glyph name="bag" />道具商店</button>
+          </div>
+          <div class="infiltrate" v-if="enemy">
+            <h3>{{ target + 1 }} 号工位 · {{ desk.Seats[target].Name }}</h3>
+            <p v-if="you.Raided[target]">本局已得分，换一个工位。</p>
+            <p v-else-if="remaining(floor.Protection)">工位保护剩余 {{ remaining(floor.Protection) }} 秒</p>
+            <template v-else>
+              <p v-if="floor.Stock.some(Boolean) || floor.Stealable">选一项，成功后返回起点并得 1 分</p>
+              <button
+                v-if="floor.Stealable"
+                class="loot"
+                :disabled="blocked"
+                @click="send('steal', { Target: target + 1 })"
+              >
+                偷取收益 {{ usd(floor.Stealable) }}
+              </button>
+              <template v-for="(n, i) in floor.Stock" :key="i">
+                <button
+                  v-if="n"
+                  :disabled="blocked"
+                  @click="send('liquidate', { Target: target + 1, Asset: i })"
+                >
+                  卖出{{ desk.Assets[i].Name }} {{ n }} 股
+                </button>
+              </template>
+              <p v-if="!floor.Stock.some(Boolean) && !floor.Stealable">
+                对方暂时没有可偷的收益或可卖的股票。
+              </p>
+            </template>
+            <button
+              v-if="
+                you.Raided[target] ||
+                remaining(floor.Protection) ||
+                (!floor.Stock.some(Boolean) && !floor.Stealable)
+              "
+              @click="move(plan.Spawns[desk.Me])"
+              :disabled="blocked"
+            >
+              走回自己工位
+            </button>
+          </div>
+          <div class="field-status" v-else>
+            <div class="progress">
+              <h3>潜入工位</h3>
+              <b>{{ floor.Players[desk.Me].Hits }} / 3</b>
+            </div>
+            <div class="targets">
+              <button
+                v-for="(other, i) in desk.Seats"
+                :key="i"
+                :class="{ complete: you.Raided[i] }"
+                @click="move(i === desk.Me ? plan.Spawns[i] : plan.Desks[i])"
+                :disabled="blocked"
+              >
+                {{ i === desk.Me ? '自己' : you.Raided[i] ? '✓ ' + (i + 1) + ' 号' : i + 1 + ' 号' }}
+              </button>
+            </div>
+            <p>潜到其他工位，偷取利润或卖出对手的股票。</p>
+          </div>
+          <div class="action-set">
+            <div class="hint" role="status" :class="{ alert: you.Alert || rest }">{{ status }}</div>
+            <div class="attack-row">
+              <button
+                :disabled="!live || blocked || closeTarget < 0"
+                @click="send('strike')"
+                class="strike"
+              >
+                <Glyph name="skull" />{{ cloak ? '近身击杀' : '背后击杀' }} <kbd>E</kbd>
+              </button>
+              <button :disabled="!you.Path?.length || blocked" @click="stopMoving" aria-label="停止移动">
+                <Glyph name="stop" />停步
+              </button>
+            </div>
+            <div class="inventory">
+              <button :disabled="blocked || !you.Smokes || !!cloak" @click="send('smoke')">
+                <Glyph name="smoke" />烟雾 ×{{ you.Smokes }}
+              </button>
+              <button :disabled="blocked || !you.Pulses" @click="send('pulse')">
+                <Glyph name="pulse" />脉冲 ×{{ you.Pulses }}
+              </button>
+              <button @click="emit('show', 'shop')">
+                <Glyph name="shield" />{{ you.Locked ? '已加锁' : you.Installed ? '已消耗' : '未加锁' }}
+              </button>
+            </div>
+          </div>
+          <button class="record" @click="emit('show', 'events')">
+            <Glyph name="log" /><span>{{
+              you.Messages?.[0] || '行动记录 · 击杀 ' + you.Kills + ' 次'
+            }}</span
+            ><b>›</b>
+          </button>
+        </template>
+      </section>
+    </aside>
+  </div>
+</template>
+<style scoped>
+.workshop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(290px, 25vw, 332px);
+  gap: 18px;
+  background: #202020;
+  color: white;
+  padding: 0 17px 0 14px;
+  border: 2px solid #111;
+  border-radius: 24px;
+  box-shadow:
+    0 4px #080808,
+    0 14px 25px #0002;
+}
+.scene {
+  display: grid;
+  grid-template-areas: 'nw label ne' 'space space space' 'sw zoom se';
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-rows: auto auto auto;
+  align-content: center;
+  align-items: center;
+  min-width: 0;
+}
+.operator,
+.points,
+.station,
+.legend,
+.legend button,
+.tools,
+.paper button,
+.accounts,
+.progress,
+.shop-actions,
+.targets,
+.attack-row,
+.inventory,
+.record {
+  display: flex;
+  align-items: center;
+}
+.operator {
+  gap: 10px;
+  padding: 9px 4px;
+  min-width: 0;
+}
+.operator .mascot {
+  width: 46px;
+}
+.operator .identity {
+  min-width: 0;
+  line-height: 1.4;
+}
+.identity b,
+.identity span,
+.points b,
+.points small {
+  display: block;
+  font-size: 14px;
+}
+.identity b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.identity span {
+  color: #cecece;
+  font-size: 13px;
+}
+.points {
+  flex-direction: column;
+  gap: 2px;
+  flex: none;
+  border-left: 1px solid #555;
+  padding-left: 12px;
+}
+.points small {
+  color: #ccc;
+  font-size: 11px;
+}
+.slot-0 {
+  grid-area: nw;
+}
+.slot-1 {
+  grid-area: ne;
+}
+.slot-2 {
+  grid-area: sw;
+}
+.slot-3 {
+  grid-area: se;
+}
+.slot-1,
+.slot-3 {
+  flex-direction: row-reverse;
+  text-align: right;
+}
+.slot-1 .points,
+.slot-3 .points {
+  border-left: none;
+  border-right: 1px solid #555;
+  padding: 0 12px 0 0;
+}
+.station,
+.legend {
+  gap: 9px;
+  justify-content: center;
+  color: #ccc;
+  font-size: 13px;
+}
+.station {
+  grid-area: label;
+}
+.beacon {
+  background: #fff;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px #fff2;
+}
+.legend {
+  grid-area: zoom;
+}
+.legend button {
+  gap: 5px;
+  min-height: 36px;
+  color: white;
+}
+.legend svg {
+  width: 15px;
+}
+.space {
+  grid-area: space;
+  min-width: 0;
+  border: 1px solid #656565;
+  border-radius: 11px;
+  overflow: hidden;
+  background: #393939;
+}
+.control {
+  min-width: 0;
+  padding: 14px 0 17px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.control :deep(.match) {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 7px;
+  border: 0;
+}
+.control :deep(.phase) {
+  margin: 0;
+}
+.control :deep(.round-title span) {
+  color: #c6c6c6;
+  display: inline;
+}
+.control :deep(.round-title i) {
+  display: inline;
+}
+.paper {
+  color: #171717;
+  background: #fff;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 17px;
+  border-radius: 15px;
+  font-size: 14px;
+}
+.paper :deep(.ticket) {
+  border: 0;
+  flex: 1;
+  background: none;
+  padding: 7px;
+  border-radius: 0;
+}
+.paper :deep(.ticket::before),
+.paper :deep(.ticket::after) {
+  display: none;
+}
+.paper button {
+  gap: 6px;
+  justify-content: center;
+  min-height: 38px;
+  font-weight: 650;
+  border-radius: 9px;
+}
+.paper button:hover:enabled {
+  background: #e5e5e5;
+  color: black;
+}
+.tools {
+  gap: 4px;
+  margin: -3px -7px 0;
+  border-bottom: 1px solid #ddd;
+  padding-bottom: 5px;
+}
+.tools button {
+  flex: 1;
+  font-size: 13px;
+}
+.tools svg,
+.inventory svg {
+  width: 16px;
+}
+.accounts,
+.progress {
+  justify-content: space-between;
+}
+.accounts span {
+  font-size: 13px;
+  color: #606060;
+}
+.accounts strong {
+  display: block;
+  font-size: clamp(17px, 1.53vw, 21px);
+  letter-spacing: -0.03em;
+  margin-top: 4px;
+}
+.accounts > div + div {
+  text-align: right;
+}
+.shop-actions,
+.targets,
+.attack-row,
+.inventory {
+  gap: 6px;
+}
+.shop-actions button,
+.targets button,
+.attack-row button,
+.inventory button,
+.infiltrate button {
+  flex: 1;
+  border: 1px solid #cfcfcf;
+}
+.shop-actions button {
+  min-height: 44px;
+  font-size: 15px;
+}
+.shop-actions .trade,
+.attack-row .strike,
+.infiltrate .loot {
+  background: #191919;
+  color: white;
+  border-color: #191919;
+}
+.field-status,
+.infiltrate {
+  padding: 13px;
+  background: #f1f1f1;
+  border-radius: 12px;
+}
+.field-status h3,
+.infiltrate h3 {
+  margin: 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.progress b {
+  font-size: 16px;
+}
+.targets {
+  margin: 11px 0 8px;
+}
+.targets button {
+  background: white;
+  font-size: 13px;
+  min-height: 34px;
+  border-radius: 7px;
+}
+.targets button.complete {
+  background: #dedede;
+  color: #555;
+}
+.paper p {
+  font-size: 13px;
+  color: #555;
+  line-height: 1.55;
+}
+.infiltrate {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.infiltrate button {
+  min-height: 32px;
+  background: #fff;
+}
+.hint {
+  margin-bottom: 9px;
+  font-weight: 650;
+}
+.alert {
+  background: repeating-linear-gradient(135deg, #111, #111 4px, #323232 4px, #323232 7px);
+  color: white;
+  border-radius: 4px;
+  padding: 5px;
+}
+.attack-row .strike {
+  flex: 1.8;
+}
+kbd {
+  border: 1px solid #aaa;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 11px;
+}
+.inventory {
+  margin-top: 7px;
+  gap: 4px;
+}
+.inventory button {
+  font-size: 12px;
+  gap: 3px;
+  min-height: 35px;
+}
+.paper .record {
+  justify-content: space-between;
+  padding: 4px 0 0;
+  font-size: 12px;
+  gap: 5px;
+  min-height: 32px;
+  border-top: 1px solid #ddd;
+  border-radius: 0;
+  color: #444;
+}
+.record span {
+  flex: 1;
+  text-align: left;
+  line-height: 1.4;
+}
+.record b {
+  font-size: 20px;
+}
+@media (max-width: 1050px) and (min-width: 801px) {
+  .workshop {
+    gap: 12px;
+    padding: 0 12px;
+    grid-template-columns: minmax(0, 1fr) 275px;
+  }
+  .paper {
+    padding: 12px;
+    gap: 10px;
+  }
+  .legend span {
+    display: none;
+  }
+  .operator {
+    gap: 5px;
+  }
+  .operator .mascot {
+    width: 36px;
+  }
+  .points {
+    padding-left: 6px;
+  }
+  .slot-1 .points,
+  .slot-3 .points {
+    padding-right: 6px;
+  }
+  .station {
+    font-size: 11px;
+  }
+  .scene {
+    row-gap: 12px;
+  }
+}
+@media (max-width: 800px) {
+  .workshop {
+    display: block;
+    border-radius: 15px;
+    padding: 0 7px 7px;
+  }
+  .scene {
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas: 'nw ne' 'space space' 'sw se';
+  }
+  .operator {
+    gap: 5px;
+    padding: 6px 2px;
+  }
+  .operator .mascot {
+    width: 34px;
+  }
+  .points {
+    padding-left: 5px;
+  }
+  .slot-1 .points,
+  .slot-3 .points {
+    padding-right: 5px;
+  }
+  .identity b,
+  .identity span,
+  .points b,
+  .points small {
+    font-size: 11px;
+  }
+  .control {
+    padding: 0;
+    gap: 5px;
+  }
+  .hint {
+    min-height: 35px;
+  }
+  .control :deep(.match) {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 2px;
+  }
+  .station,
+  .legend span {
+    display: none;
+  }
+  .scene {
+    position: relative;
+  }
+  .legend {
+    position: absolute;
+    bottom: 1px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 0;
+  }
+  .legend button {
+    gap: 0;
+    padding: 0 7px;
+  }
+  .paper {
+    padding: 10px 12px;
+    gap: 9px;
+    display: grid;
+    grid-template-columns: 1fr 1.1fr;
+    border-radius: 11px;
+  }
+  .accounts,
+  .tools,
+  .shop-actions,
+  .record,
+  .paper :deep(.ticket) {
+    grid-column: 1/-1;
+  }
+  .tools button {
+    min-height: 29px;
+  }
+  .accounts strong {
+    display: inline;
+    font-size: 15px;
+    margin-left: 4px;
+  }
+  .accounts span {
+    font-size: 12px;
+  }
+  .shop-actions button {
+    min-height: 36px;
+  }
+  .field-status,
+  .infiltrate {
+    padding: 8px;
+  }
+  .targets {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    margin: 6px 0;
+  }
+  .targets button {
+    min-height: 30px;
+    font-size: 12px;
+  }
+  .field-status h3,
+  .infiltrate h3,
+  .progress b,
+  .hint {
+    font-size: 13px;
+  }
+  .field-status p,
+  .infiltrate p,
+  .infiltrate button {
+    font-size: 11px;
+  }
+  .attack-row .strike {
+    flex: 2;
+  }
+  .paper .attack-row button {
+    gap: 3px;
+    font-size: 12px;
+    min-height: 34px;
+  }
+  .attack-row kbd,
+  .attack-row button:last-child svg {
+    display: none;
+  }
+  .inventory {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    margin-top: 6px;
+  }
+  .inventory button {
+    min-height: 28px;
+    font-size: 11px;
+  }
+  .inventory button:last-child {
+    grid-column: span 2;
+  }
+  .inventory svg,
+  .attack-row svg {
+    width: 14px;
+  }
+  .paper .record {
+    min-height: 26px;
+  }
+}
+@media (max-width: 380px) {
+  .paper {
+    padding: 9px 7px;
+    gap: 6px;
+  }
+  .operator .mascot {
+    width: 24px;
+  }
+  .operator {
+    gap: 3px;
+  }
+  .points small {
+    display: none;
+  }
+  .points b {
+    font-size: 10px;
+  }
+  .accounts strong {
+    font-size: 13px;
+  }
+  .control :deep(.round-title span),
+  .control :deep(.round-title i) {
+    display: none;
+  }
+  .inventory button {
+    font-size: 10px;
+  }
+}
+</style>

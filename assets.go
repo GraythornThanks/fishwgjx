@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -38,7 +39,37 @@ func staticSite(files fs.FS) (http.Handler, error) {
 		".html": "text/html; charset=utf-8", ".svg": "image/svg+xml",
 		".webp": "image/webp", ".png": "image/png", ".ico": "image/x-icon", ".woff2": "font/woff2",
 	}
-	err := fs.WalkDir(files, ".", func(name string, d fs.DirEntry, err error) error {
+	add := func(name, content string, data []byte) error {
+		file := assetFile{plain: representationOf(data), content: content, cache: "no-cache"}
+		if versionedScript.MatchString(name) {
+			file.cache = "public, max-age=31536000, immutable"
+		}
+		if len(data) > 1024 && (strings.HasPrefix(content, "text/") || strings.HasPrefix(content, "image/svg") || strings.HasPrefix(content, "application/json")) {
+			var compressed bytes.Buffer
+			z := gzip.NewWriter(&compressed)
+			if _, err := z.Write(data); err != nil {
+				return err
+			}
+			if err := z.Close(); err != nil {
+				return err
+			}
+			if compressed.Len() < len(data) {
+				file.zipped = representationOf(compressed.Bytes())
+			}
+		}
+		index["/"+name] = file
+		return nil
+	}
+	// The floor plan contains only static geometry. Share its compressed
+	// representation across all sessions, just like the embedded scripts.
+	plan, err := json.Marshal(plant)
+	if err != nil {
+		return nil, err
+	}
+	if err = add("api/factory", "application/json; charset=utf-8", plan); err != nil {
+		return nil, err
+	}
+	err = fs.WalkDir(files, ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -60,25 +91,7 @@ func staticSite(files fs.FS) (http.Handler, error) {
 		if err != nil {
 			return err
 		}
-		file := assetFile{plain: representationOf(data), content: content, cache: "no-cache"}
-		if versionedScript.MatchString(name) {
-			file.cache = "public, max-age=31536000, immutable"
-		}
-		if len(data) > 1024 && (strings.HasPrefix(content, "text/") || ext == ".svg") {
-			var compressed bytes.Buffer
-			z := gzip.NewWriter(&compressed)
-			if _, err = z.Write(data); err != nil {
-				return err
-			}
-			if err = z.Close(); err != nil {
-				return err
-			}
-			if compressed.Len() < len(data) {
-				file.zipped = representationOf(compressed.Bytes())
-			}
-		}
-		index["/"+name] = file
-		return nil
+		return add(name, content, data)
 	})
 	if err != nil {
 		return nil, err

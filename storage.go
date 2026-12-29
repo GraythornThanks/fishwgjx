@@ -195,9 +195,16 @@ func decodeWorld(data []byte) (*World, int, error) {
 				w.Players[i] = prior.Players[i]
 			}
 		}
-	case saveVersion:
+	case 30, saveVersion:
 		if err := json.Unmarshal(data, &w); err != nil {
 			return nil, 0, err
+		}
+		if raw.Version == 30 {
+			w.Version = saveVersion
+			w.Market.Floor = newFactory()
+			if w.Market.Phase == "live" {
+				w.Market.Floor.Last = time.Now().UnixMilli()
+			}
 		}
 	default:
 		return nil, 0, fmt.Errorf("不支持存档版本 %d，请使用独立的交易所存档", raw.Version)

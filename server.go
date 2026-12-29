@@ -41,8 +41,14 @@ func (s *server) online(id int) bool {
 	return time.Since(s.seen[id]) < 14*time.Second
 }
 func (s *server) tick() {
-	if !s.failed && s.w.Market.advance(time.Now().UnixMilli(), s.speed, rand.IntN) {
+	if s.failed {
+		return
+	}
+	before := s.w.Market.Floor.Rev
+	if s.w.Market.advance(time.Now().UnixMilli(), s.speed, rand.IntN) {
 		s.commit()
+	} else if before != s.w.Market.Floor.Rev {
+		s.rev++
 	}
 }
 func (s *server) run(stop <-chan struct{}) {
@@ -102,6 +108,6 @@ func (s *server) show(addr string, path string) {
 	} else {
 		fmt.Println("访问  http://" + addr + "/")
 	}
-	fmt.Println("\n直接练习，或注册登录参加四人模拟交易。")
+	fmt.Println("\n直接练习，或注册登录参加工厂潜行与模拟炒股。")
 	fmt.Println("\n请保持此窗口开启。按 Ctrl+C 保存并关闭。")
 }

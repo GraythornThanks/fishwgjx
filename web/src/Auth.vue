@@ -85,7 +85,7 @@ async function submit() {
         <button type="button" class="text-button" @click="toggle" v-if="!info?.bind">
           {{ register ? '已有账号，登录' : '注册账号' }}
         </button>
-        <a href="/">返回练习桌</a>
+        <a href="/">返回工厂</a>
       </div>
     </form>
   </div>

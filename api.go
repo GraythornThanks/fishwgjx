@@ -23,7 +23,7 @@ type reply struct {
 func answer(status int, v any) reply {
 	data, err := json.Marshal(v)
 	if err != nil {
-		return reply{status: 500, data: []byte(`{"error":"无法生成交易桌状态"}`)}
+		return reply{status: 500, data: []byte(`{"error":"无法生成工厂状态"}`)}
 	}
 	return reply{status: status, data: data}
 }
@@ -106,7 +106,7 @@ func (s *server) handle(r *http.Request, req apiRequest) reply {
 		if problem := s.execute(m, id, req.Order, false, now.UnixMilli()); problem != "" {
 			return failure(409, problem)
 		}
-		if req.Kind == "ready" || req.Kind == "cancel" {
+		if req.Kind == "ready" || req.Kind == "cancel" || req.Kind == "move" && time.Since(s.flushed) < 3*time.Second {
 			s.rev++
 		} else if !s.commit() {
 			return failure(500, "委托未保存，已恢复上一笔记录")
@@ -153,7 +153,7 @@ func (s *server) practice(r *http.Request, o Order, now time.Time) reply {
 	var cookie *http.Cookie
 	if room == nil || now.Sub(room.Last) > 30*time.Minute {
 		if r.Method != "GET" {
-			return failure(409, "练习桌已过期，请重新开始")
+			return failure(409, "练习场已过期，请重新开始")
 		}
 		for k, v := range s.demo {
 			if now.Sub(v.Last) > 30*time.Minute {
@@ -161,7 +161,7 @@ func (s *server) practice(r *http.Request, o Order, now time.Time) reply {
 			}
 		}
 		if len(s.demo) >= 128 {
-			return failure(503, "练习桌暂时已满，请稍后再试")
+			return failure(503, "练习场暂时已满，请稍后再试")
 		}
 		token := randomCode(24)
 		cookie = &http.Cookie{Name: "practice", Value: token, Path: "/api/demo", HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode}
@@ -176,7 +176,11 @@ func (s *server) practice(r *http.Request, o Order, now time.Time) reply {
 			return failure(409, problem)
 		}
 	}
-	out := answer(200, s.view(m, 0, true, ""))
+	tag := fmt.Sprintf("%d-%d-%d-%s-%d-%d", m.Number, m.Round, m.Step, m.Phase, m.Floor.Rev, m.Books[0].Seq)
+	if cookie == nil && r.Method == "GET" && r.URL.Query().Get("since") == tag {
+		return reply{status: 204}
+	}
+	out := answer(200, s.view(m, 0, true, tag))
 	out.cookie = cookie
 	return out
 }
@@ -234,6 +238,17 @@ func (s *server) execute(m *Match, id int, o Order, practice bool, now int64) st
 		}
 		m.Until = now
 		m.advance(now, s.speed, rand.IntN)
+	case "move", "stop", "strike", "shop", "smoke", "pulse", "steal", "liquidate":
+		first := practice && m.Phase == "waiting" && o.Kind == "move"
+		if !first && (m.Phase != "live" || !m.Human[id] || m.Confirmed[id]) {
+			return "当前不能行动，请检查开场与确认状态"
+		}
+		if message := m.act(id, o); message != "" {
+			return message
+		}
+		if first {
+			m.begin(now, s.speed, [4]bool{true})
+		}
 	case "trade":
 		if m.Confirmed[id] {
 			return "本轮已确认，请先撤回确认"
@@ -259,13 +274,15 @@ func (s *server) execute(m *Match, id int, o Order, practice bool, now int64) st
 }
 
 // The public tape contains score and total equity, never account credentials,
-// rivals' positions, trade records, or the random draws for the next period.
+// full rival books, trade records, or random draws for the next period.
+// A nearby runner only sees the amounts eligible for their raid.
 type SeatView struct {
 	Name                          string
 	Online, Ready, Bot, Confirmed bool
 	Equity, Score                 int
 }
 type Desk struct {
+	Floor                                  FactoryView
 	Demo, Paused, Watching                 bool
 	Tag, Phase, Username                   string
 	Number, Round, Step, Me, Steps, Rounds int
@@ -289,6 +306,7 @@ func (s *server) view(m *Match, id int, demo bool, tag string) Desk {
 		d.Username = s.w.Accounts[id].Username
 	}
 	d.Watching = m.Phase != "waiting" && !m.Human[id]
+	d.Floor = m.factoryView(id, d.Watching)
 	if !d.Watching {
 		d.Wallet = m.Books[id]
 	}

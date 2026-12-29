@@ -6,7 +6,6 @@
   --edge: #dcdcdc;
   --gain: #171717;
   --loss: #505050;
-  --bright: #ffffff;
   font-family:
     'Avenir Next', 'Segoe UI', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
   background: #f4f4f4;
@@ -87,15 +86,10 @@ svg {
 .nav,
 .nav > a,
 .nav button,
-.seat,
-.who,
-.seat-info small,
 .phase,
 .phase b,
 .round-title,
 .begin,
-.ledger,
-.ledger button,
 .bulletin,
 .quote-name,
 .price,
@@ -147,117 +141,12 @@ svg {
   place-items: center;
   min-height: 70vh;
 }
-.board {
-  --rail: clamp(96px, 13vh, 123px);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  grid-template-rows: var(--rail) auto var(--rail);
-  grid-template-areas: 'nw round ne' 'desk desk desk' 'sw actions se';
-  align-items: center;
-  position: relative;
-  isolation: isolate;
-  border-radius: 40px;
-  border: 3px solid #101010;
-  background-color: var(--felt);
-  background-image: radial-gradient(#ffffff0b 1px, transparent 1px);
-  background-size: 9px 9px;
-  box-shadow:
-    inset 0 0 0 7px #1b1b1b,
-    0 6px 0 #101010,
-    0 16px 28px #4545451b;
-  padding: 8px clamp(24px, 3.3vw, 48px);
-  color: #ffffff;
-}
-.board::before {
-  content: '';
-  position: absolute;
-  inset: 7px;
-  z-index: -1;
-  border-radius: 30px;
-  border: 1.5px solid #595959;
-  pointer-events: none;
-}
-.seat-0 {
-  grid-area: nw;
-}
-.seat-1 {
-  grid-area: ne;
-}
-.seat-2 {
-  grid-area: sw;
-}
-.seat-3 {
-  grid-area: se;
-}
-.seat {
-  gap: 11px;
-  min-width: 0;
-}
-.seat-1,
-.seat-3 {
-  flex-direction: row-reverse;
-  text-align: right;
-}
-.seat-1 .who,
-.seat-3 .who,
-.seat-1 .seat-info small,
-.seat-3 .seat-info small {
-  flex-direction: row-reverse;
-}
-.seat-info {
-  min-width: 0;
-}
-.seat .mascot {
-  width: clamp(62px, 8.8vh, 76px);
-  filter: drop-shadow(0 3px #2a2a2a6b);
-}
-.who {
-  gap: 7px;
-}
-.who b {
-  font-size: 15px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.who span {
-  flex: none;
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: #ffffff1c;
-  color: #ececec;
-  font-size: 11px;
-  font-weight: 600;
-}
-.who .mine {
-  background: var(--bright);
-  color: #111111;
-}
-.seat-info strong {
-  display: block;
-  font-size: clamp(18px, 2.55vh, 23px);
-  letter-spacing: -0.03em;
-  margin: 2px 0;
-}
-.seat-info small {
-  gap: 5px;
-  color: #d6d6d6;
-  font-size: 12px;
-}
-.seat-info .winning {
-  color: var(--bright);
-}
-.seat-info svg {
-  width: 14px;
-  height: 14px;
-}
 .match {
   grid-area: round;
   text-align: center;
 }
 .round-title,
-.phase,
-.ledger {
+.phase {
   justify-content: center;
 }
 .round-title {
@@ -297,8 +186,7 @@ svg {
   padding: 0 13px;
 }
 .begin:hover,
-.next:hover,
-.ledger button:hover {
+.next:hover {
   background: #444444;
 }
 .phase .next {
@@ -307,29 +195,6 @@ svg {
 .phase .warn,
 .phase.warn {
   color: #ffffff;
-}
-.bottom {
-  grid-area: actions;
-  text-align: center;
-}
-.bottom small {
-  display: block;
-  margin-top: 7px;
-  font-size: 13px;
-  color: #dcdcdc;
-}
-.ledger {
-  gap: 9px;
-}
-.ledger button {
-  gap: 7px;
-  border-radius: 10px;
-  padding: 0 15px;
-  min-height: 39px;
-  color: #fefefe;
-  font-weight: 600;
-  border: 1px solid #ffffff45;
-  background: #313131;
 }
 .surface {
   grid-area: desk;
@@ -776,9 +641,6 @@ svg {
   .game {
     width: 97%;
   }
-  .board {
-    padding-inline: 23px;
-  }
   .surface {
     grid-template-columns: minmax(0, 1fr) 295px;
   }
@@ -793,12 +655,6 @@ svg {
   .tickers .asset-icon {
     width: 25px;
   }
-  .ledger button {
-    padding-inline: 9px;
-  }
-  .seat {
-    gap: 6px;
-  }
 }
 @media (min-width: 801px) and (max-height: 760px) {
   .game {
@@ -807,9 +663,6 @@ svg {
   }
   .mast {
     margin-bottom: 12px;
-  }
-  .board {
-    --rail: 88px;
   }
   .market,
   .ticket {
@@ -827,17 +680,8 @@ svg {
   .tickers button {
     min-height: 55px;
   }
-  .seat .mascot {
-    width: 61px;
-  }
-  .seat-info strong {
-    margin: 0;
-  }
   .quote {
     margin-top: 14px;
-  }
-  .ledger button {
-    min-height: 36px;
   }
 }
 @media (max-width: 800px) {
@@ -874,53 +718,6 @@ svg {
   .login {
     border-radius: 10px;
     padding: 0 10px;
-  }
-  .board {
-    border-radius: 22px;
-    box-shadow:
-      inset 0 0 0 3px #1b1b1b,
-      0 3px 0 #101010;
-    grid-template-columns: 1fr 1fr;
-    grid-template-rows: auto auto auto auto auto;
-    grid-template-areas: 'nw ne' 'round round' 'desk desk' 'actions actions' 'sw se';
-    padding: 5px 9px;
-  }
-  .board::before {
-    inset: 3px;
-    border-radius: 17px;
-  }
-  .seat {
-    gap: 5px;
-    padding: 7px 2px;
-    position: relative;
-  }
-  .seat .mascot {
-    width: 45px;
-  }
-  .who {
-    gap: 4px;
-  }
-  .who b {
-    font-size: 12px;
-  }
-  .who span {
-    font-size: 10px;
-    padding: 0 4px;
-  }
-  .seat-info {
-    max-width: calc(100% - 50px);
-  }
-  .seat-info strong {
-    font-size: 16px;
-    margin: 2px 0 0;
-  }
-  .seat-info small {
-    font-size: 10px;
-    gap: 2px;
-  }
-  .seat-info svg {
-    width: 11px;
-    height: 11px;
   }
   .match {
     display: flex;
@@ -1140,26 +937,6 @@ svg {
   .centered p {
     font-size: 13px;
   }
-  .bottom {
-    padding: 9px 0 4px;
-  }
-  .bottom small {
-    font-size: 11px;
-    margin-top: 4px;
-  }
-  .ledger {
-    gap: 6px;
-  }
-  .ledger button {
-    flex: 1;
-    justify-content: center;
-    min-height: 35px;
-    font-size: 13px;
-    gap: 6px;
-  }
-  .ledger svg {
-    width: 16px;
-  }
   .notice {
     font-size: 12px;
   }
@@ -1177,15 +954,6 @@ svg {
   }
   .nav svg {
     width: 14px;
-  }
-  .seat .mascot {
-    width: 35px;
-  }
-  .seat-info strong {
-    font-size: 14px;
-  }
-  .seat-info {
-    max-width: calc(100% - 40px);
   }
   .bulletin {
     font-size: 11px;
@@ -1229,9 +997,6 @@ svg {
   .ticket .centered {
     min-height: 219px;
   }
-  .seat-info {
-    min-height: 51px;
-  }
 }
 @media (max-width: 800px) and (max-height: 805px) {
   .game {
@@ -1239,12 +1004,6 @@ svg {
   }
   .mast {
     margin-bottom: 6px;
-  }
-  .seat {
-    padding-block: 4px;
-  }
-  .bottom small {
-    display: none;
   }
   .market {
     padding-block: 7px;
@@ -1265,44 +1024,11 @@ svg {
   .ticket .centered {
     min-height: 180px;
   }
-  .ledger button {
-    min-height: 32px;
-  }
   .chart-caption {
     margin-bottom: 2px;
   }
 }
 @media (max-width: 800px) and (max-height: 720px) {
-  .seat .mascot {
-    width: 36px;
-  }
-  .seat-info {
-    min-height: 0;
-    position: relative;
-    max-width: calc(100% - 43px);
-  }
-  .seat-info small {
-    position: absolute;
-    top: 1px;
-    left: calc(100% + 4px);
-    white-space: nowrap;
-    max-width: 28px;
-    overflow: hidden;
-  }
-  .seat-1 small,
-  .seat-3 small {
-    left: auto;
-    right: calc(100% + 4px);
-  }
-  .seat-info small svg {
-    display: none;
-  }
-  .who b {
-    max-width: clamp(30px, 10vw, 62px);
-  }
-  .seat-info strong {
-    font-size: 14px;
-  }
   .market {
     min-height: 184px;
     padding-block: 5px;
@@ -1320,9 +1046,6 @@ svg {
     min-height: 27px;
     padding-block: 4px;
   }
-  .bottom {
-    padding-block: 6px 3px;
-  }
   .balances {
     padding-block: 0 3px;
   }
@@ -1334,14 +1057,8 @@ svg {
   }
 }
 @media (max-width: 800px) and (max-height: 640px) {
-  .board {
-    padding-block: 3px;
-  }
   .game {
     padding-top: 2px;
-  }
-  .seat {
-    padding-block: 2px;
   }
   .ticket .centered {
     min-height: 135px;
@@ -1424,9 +1141,6 @@ svg {
   .stepper {
     min-height: 34px;
   }
-  .ledger button {
-    min-height: 29px;
-  }
 }
 /* Black ink on paper. Direction and decisions are legible without color. */
 .tickers button[aria-pressed='true'] {
@@ -1453,27 +1167,10 @@ svg {
 .phase .confirm:hover:enabled {
   background: #ddd;
 }
-.seat-info .winning {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.board :focus-visible {
-  outline: 3px double #999;
-}
 .bulletin b {
   font-weight: 750;
 }
 @media (max-width: 800px) {
-  .is-office .round-title span,
-  .is-office .round-title i {
-    display: none;
-  }
-  .is-office .match {
-    min-height: 40px;
-  }
-  .is-office .phase .confirm {
-    font-size: 12px;
-  }
   .nav,
   .wordmark,
   .wordmark h1 {
@@ -1513,7 +1210,88 @@ svg {
   .phase b svg {
     display: none;
   }
-  .is-office .phase .confirm {
-    padding-inline: 5px;
+}
+.sheet.exchange {
+  width: min(1060px, 96%);
+  padding: 0;
+}
+.exchange .inside {
+  padding: 0;
+}
+.quote-clock {
+  font-size: 13px;
+  font-weight: 600;
+  margin-left: auto;
+  margin-right: 15px;
+}
+.quote-clock span {
+  color: var(--dim);
+}
+@media (max-width: 520px) {
+  .quote-clock span {
+    display: none;
+  }
+}
+.exchange .modal-heading {
+  padding: 12px 20px;
+  border-bottom: 1px solid #ddd;
+  margin: 0;
+}
+.exchange .surface {
+  box-shadow: none;
+  border-radius: 0;
+}
+.exchange .ticket::before,
+.exchange .ticket::after {
+  display: none;
+}
+.exchange .action {
+  margin-top: 0;
+}
+.exchange .ticket {
+  border-radius: 0;
+}
+.purchase > div {
+  flex: 1;
+}
+.purchase button {
+  background: #191919;
+  color: white;
+  padding: 10px 8px;
+  font-size: 13px;
+  border-radius: 9px;
+  font-weight: bold;
+}
+.purchase small {
+  line-height: 1.4;
+  color: #555;
+}
+.modal-toast {
+  position: sticky;
+  bottom: 4px;
+  background: #262626;
+  color: white;
+  border-radius: 10px;
+  margin: 8px auto;
+  padding: 9px 15px;
+  font-size: 13px;
+  text-align: center;
+  max-width: 92%;
+  width: fit-content;
+}
+.sheet[open] + .notice {
+  display: none;
+}
+.notice {
+  min-width: 0;
+  width: max-content;
+  max-width: 90%;
+}
+@media (max-width: 800px) {
+  .exchange .modal-heading {
+    padding: 6px 13px;
+  }
+  .exchange .modal-heading h2 {
+    font-size: 17px;
   }
 }

@@ -8,8 +8,17 @@ export type Seat = {
   Equity: number
   Score: number
 }
-export type Fill = { Step: number; Asset: number; Units: number; Price: number; Fee: number; Side: string }
+export type Fill = {
+  Forced?: boolean
+  Step: number
+  Asset: number
+  Units: number
+  Price: number
+  Fee: number
+  Side: string
+}
 export type Desk = {
+  Floor: Factory
   Demo: boolean
   Paused: boolean
   Watching: boolean
@@ -29,7 +38,7 @@ export type Desk = {
   Quotes: number[][]
   Seats: Seat[]
   Wallet: { Cash: number; Held: number[]; Cost: number[]; Seq: number; Fills: Fill[] | null }
-  Results: { Equity: number[]; Points: number[] }[] | null
+  Results: { Equity: number[]; Points: number[]; Raids: number[] }[] | null
 }
 export type Session = { username: string; available: number; closed: boolean; bind: boolean }
 export const gold = 3
@@ -50,7 +59,7 @@ export class RequestError extends Error {
 export async function request<T>(path: string, data?: object): Promise<T> {
   const resp = await fetch('/api/' + path, {
     method: data ? 'POST' : 'GET',
-    cache: 'no-store',
+    cache: path === 'factory' ? 'no-cache' : 'no-store',
     signal: AbortSignal.timeout(8000),
     headers: data ? { 'Content-Type': 'application/json' } : {},
     body: data && JSON.stringify(data),
@@ -59,4 +68,51 @@ export async function request<T>(path: string, data?: object): Promise<T> {
   const json = await resp.json()
   if (!resp.ok) throw new RequestError(resp.status, json.error)
   return json
+}
+
+export type Actor = {
+  Cell: number
+  Alert: number
+  Hidden: number
+  Stunned: number
+  Hits: number
+  Kills: number
+}
+export type Runner = {
+  Cell: number
+  Alert: number
+  Kills: number
+  Serial: number
+  Path: number[] | null
+  Smokes: number
+  Pulses: number
+  Hidden: number
+  Stunned: number
+  Protected: number
+  Locked: boolean
+  Installed: boolean
+  Raided: boolean[]
+  Messages: string[] | null
+}
+export type Factory = {
+  Tick: number
+  Partial: number
+  Down: number[]
+  Players: Actor[]
+  Self: Runner
+  Profit: number
+  Nearby: number
+  Stealable: number
+  Protection: number
+  Stock: number[]
+}
+export type Plan = {
+  Grid: string[]
+  Desks: number[]
+  Spawns: number[]
+  TickMS: number
+  Pace: number
+  AlertMax: number
+  Routes: { Cell: number; Facing: number; Beam: [number, number][] }[][]
+  Catalog: { Code: string; Name: string; Detail: string; Price: number }[]
 }

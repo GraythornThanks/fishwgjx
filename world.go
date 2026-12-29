@@ -9,7 +9,7 @@ import (
 // Money is always in cents. The gold trading unit is 0.1 g, so even the
 // smallest round-trip is exact. Shares are positions, never spendable tokens.
 const (
-	saveVersion  = 30
+	saveVersion  = 31
 	defaultSpeed = 1
 	maxSpeed     = 15
 	startCash    = 1_000_000
@@ -66,20 +66,24 @@ var news = [...]Signal{
 
 type Quote [4]int
 type Fill struct {
+	Forced                         bool `json:",omitempty"`
 	Step, Asset, Units, Price, Fee int
 	Side                           string
 }
 type Wallet struct {
+	Realized   int // net stock profits after trading fees, theft and purchases
 	Cash       int
 	Held, Cost [4]int
 	Seq        int
 	Fills      []Fill
 }
 type Result struct {
+	Raids  [4]int
 	Equity [4]int
 	Points [4]int // half points keep ties exact
 }
 type Match struct {
+	Floor                       Factory
 	Number, Round, Step, Signal int
 	Phase                       string
 	Until                       int64
@@ -90,6 +94,9 @@ type Match struct {
 	Results                     []Result
 }
 type Order struct {
+	To                                    *int
+	Serial, Target                        int
+	Item                                  string
 	Kind, Side                            string
 	Number, Round, Step, Seq, Seat, Units int
 	Asset                                 *int
@@ -113,6 +120,7 @@ func newMatch(number int, random draw) Match {
 
 func (m *Match) openRound(random draw) {
 	m.Step = 0
+	m.Floor = newFactory()
 	m.Signal = random(len(news))
 	for i := range m.Books {
 		m.Books[i] = Wallet{Cash: startCash}
@@ -147,6 +155,8 @@ func (m *Match) interval() int64 {
 
 func (m *Match) begin(now int64, speed int, human [4]bool) {
 	m.Human = human
+	m.Floor.Last = now
+	m.planBots(rand.IntN)
 	m.Phase = "live"
 	m.Until = now + m.interval()/int64(speed)
 }
@@ -187,15 +197,27 @@ func (b *Wallet) trade(q Quote, step, asset, units int, side string) error {
 		if units > b.Held[asset] {
 			return errors.New("可卖数量不足")
 		}
-		b.Cost[asset] -= b.Cost[asset] * units / b.Held[asset]
+		basis := b.Cost[asset] * units / b.Held[asset]
+		b.Cost[asset] -= basis
+		if asset != gold {
+			b.Realized += amount - cost - basis
+		}
 		b.Held[asset] -= units
 		b.Cash += amount - cost
 	default:
 		return errors.New("请选择买入或卖出")
 	}
 	b.Seq++
-	b.Fills = append([]Fill{{step + 1, asset, units, price, cost, side}}, b.Fills[:min(len(b.Fills), 11)]...)
+	b.Fills = append([]Fill{{Step: step + 1, Asset: asset, Units: units, Price: price, Fee: cost, Side: side}}, b.Fills[:min(len(b.Fills), 11)]...)
 	return nil
+}
+
+func (m *Match) planBots(random draw) {
+	for i, human := range m.Human {
+		if !human {
+			m.automate(i, random)
+		}
+	}
 }
 
 // Bots rebalance using only public information, at the same quote and fees.
@@ -232,6 +254,9 @@ func (m *Match) automate(id int, random draw) {
 			target[gold] = 300000 / q[gold]
 		}
 	}
+	if target[0]+target[1]+target[2] == 0 {
+		target[id%3] = 12
+	}
 	for i, n := range target {
 		if d := b.Held[i] - n; d > 0 {
 			_ = b.trade(q, m.Step, i, d, "sell")
@@ -266,6 +291,8 @@ func (m *Match) settle() {
 				r.Points[i]++
 			}
 		}
+		r.Raids[i] = m.Floor.Agents[i].hits()
+		r.Points[i] += 2 * r.Raids[i]
 		m.Score[i] += r.Points[i]
 	}
 	m.Results = append(m.Results, r)
@@ -284,11 +311,7 @@ func (m *Match) advance(now int64, speed int, random draw) bool {
 			m.begin(m.Until, speed, m.Human)
 			continue
 		}
-		for i, human := range m.Human {
-			if !human {
-				m.automate(i, random)
-			}
-		}
+		m.walk(m.Until)
 		q := m.prices()
 		common := random(201) - 100
 		for i, p := range q {
@@ -314,7 +337,11 @@ func (m *Match) advance(now int64, speed int, random draw) bool {
 		} else {
 			m.Signal = (m.Signal + 1 + random(len(news)-1)) % len(news)
 			m.Until += m.interval() / int64(speed)
+			m.planBots(random)
 		}
+	}
+	if m.Phase == "live" {
+		m.walk(now)
 	}
 	return changed
 }
@@ -324,6 +351,12 @@ func (w *World) validate() error {
 		return err
 	}
 	m := &w.Market
+	if err := m.Floor.validate(); err != nil {
+		return err
+	}
+	if m.Phase == "live" && m.Floor.Last <= 0 {
+		return errors.New("缺少工厂时钟")
+	}
 	if w.Version != saveVersion || !between(w.Speed, 1, maxSpeed) || m.Number < 1 || !between(m.Round, 1, rounds) ||
 		!between(m.Step, 0, steps) || !between(m.Signal, 0, len(news)-1) || len(m.Quotes) != history+m.Step {
 		return errors.New("行情存档异常")
@@ -359,11 +392,11 @@ func (w *World) validate() error {
 	for _, r := range m.Results {
 		sum := 0
 		for i, n := range r.Points {
-			if !between(n, 0, 6) || r.Equity[i] <= 0 {
+			if !between(r.Raids[i], 0, 3) || !between(n-2*r.Raids[i], 0, 6) || r.Equity[i] <= 0 {
 				return errors.New("结算记录异常")
 			}
 			scores[i] += n
-			sum += n
+			sum += n - 2*r.Raids[i]
 		}
 		if sum != 12 {
 			return errors.New("局分合计异常")

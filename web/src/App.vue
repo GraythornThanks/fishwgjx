@@ -1,12 +1,24 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, onMounted, onBeforeUnmount, nextTick } from 'vue'
-import { delta, gold, price, qty, request, RequestError, usd, type Desk, type Session } from './market'
+import {
+  delta,
+  gold,
+  price,
+  qty,
+  request,
+  RequestError,
+  usd,
+  type Desk,
+  type Session,
+  type Plan,
+} from './market'
 import Trade from './Trade.vue'
 import AssetIcon from './AssetIcon.vue'
 import Glyph from './Glyph.vue'
-import Mascot from './Mascot.vue'
+import Factory from './Factory.vue'
 import QuoteChart from './QuoteChart.vue'
 
+const plan = shallowRef<Plan>()
 const desk = shallowRef<Desk>()
 const asset = ref(0)
 const busy = ref(false)
@@ -14,7 +26,15 @@ const offline = ref(false)
 const toast = ref('')
 const seconds = ref(0)
 const modal = ref<HTMLDialogElement>()
-const sheets = { help: '玩法规则', wallet: '我的持仓', log: '成交记录', cup: '比赛成绩' }
+const sheets = {
+  shop: '道具商店',
+  events: '行动记录',
+  exchange: '股票与黄金',
+  help: '玩法规则',
+  wallet: '我的持仓',
+  log: '成交记录',
+  cup: '比赛成绩',
+}
 type Sheet = keyof typeof sheets
 const sheet = ref<Sheet>('help')
 const isPractice = ref(true)
@@ -52,7 +72,7 @@ function show(value: Sheet) {
 }
 function openHolding(id: number) {
   asset.value = id
-  modal.value?.close()
+  show('exchange')
 }
 function changeClock() {
   seconds.value = Math.ceil(Math.max(0, due - performance.now()) / 1000)
@@ -61,11 +81,20 @@ function schedule() {
   clearTimeout(timeout)
   if (document.hidden) return
   const left = due ? Math.max(160, due - performance.now() + 65) : Infinity
-  const delay = offline.value ? 3500 : isPractice.value ? left : Math.min(3000, left)
+  const state = desk.value
+  const walking = state?.Floor.Self.Path?.length || state?.Floor.Self.Alert
+  const live = state?.Phase === 'live'
+  const step = walking ? 235 : live && !modal.value?.open ? 850 : 3000
+  const idlePractice =
+    isPractice.value &&
+    (!live || (!walking && state && state.Floor.Self.Cell === plan.value?.Spawns[state.Me]))
+  const delay = offline.value ? 3500 : Math.min(left, idlePractice ? Infinity : step)
   if (Number.isFinite(delay)) timeout = window.setTimeout(() => refresh(), delay)
 }
 function update(data: Desk) {
   const prev = desk.value
+  const message = data.Floor.Self.Messages?.[0]
+  if (prev && message && prev.Floor.Self.Messages?.[0] !== message) say(message)
   desk.value = data
   offline.value = false
   due = data.Remaining ? performance.now() + data.Remaining : 0
@@ -91,7 +120,7 @@ async function refresh(full = false) {
   try {
     const since = full ? '' : desk.value?.Tag
     const data = await request<Desk | undefined>(
-      isPractice.value ? 'demo' : 'state' + (since ? '?since=' + since : ''),
+      (isPractice.value ? 'demo' : 'state') + (since ? '?since=' + since : ''),
     )
     if (gen !== generation) return
     if (data) update(data)
@@ -116,6 +145,7 @@ async function order(kind: string, extra: object = {}) {
       Round: d.Round,
       Step: d.Step,
       Seq: d.Wallet.Seq + 1,
+      Serial: d.Floor.Self.Serial + 1,
       ...extra,
     })
     update(data)
@@ -160,7 +190,9 @@ function visible() {
 }
 async function openDesk() {
   try {
-    signedIn.value = !!(await request<Session>('session')).username
+    const [session, layout] = await Promise.all([request<Session>('session'), request<Plan>('factory')])
+    plan.value = layout
+    signedIn.value = !!session.username
     isPractice.value = !signedIn.value || location.pathname === '/practice'
     await refresh(true)
   } catch (e) {
@@ -199,37 +231,19 @@ onBeforeUnmount(() => {
         </template>
       </div>
     </header>
-    <div v-if="!desk" class="loading" role="status">
-      {{ offline ? '连接中断，正在重试…' : '正在打开交易桌…' }}
+    <div v-if="!desk || !plan" class="loading" role="status">
+      {{ offline ? '连接中断，正在重试…' : '正在进入工厂…' }}
     </div>
-    <div v-else class="board" :class="{ 'is-practice': desk.Demo, 'is-office': !desk.Demo }">
-      <section
-        v-for="(seat, i) in desk.Seats"
-        :key="i"
-        class="seat"
-        :class="'seat-' + i"
-        :data-mine="i === desk.Me && !desk.Watching"
-      >
-        <Mascot :seat="i" />
-        <div class="seat-info">
-          <div class="who">
-            <b :title="seat.Name">{{ seat.Name || '空位' }}</b>
-            <span v-if="i === desk.Me && !desk.Watching" class="mine">{{ desk.Demo ? '玩家' : '我' }}</span>
-            <span v-else-if="seat.Bot">电脑</span>
-            <span v-else-if="seat.Name">{{
-              seat.Confirmed ? '已确认' : seat.Online ? '在线' : '离线'
-            }}</span>
-          </div>
-          <strong>{{ seat.Name ? usd(seat.Equity) : '等待加入' }}</strong>
-          <small v-if="!desk.Demo && (desk.Phase === 'waiting' || (desk.Phase === 'done' && seat.Ready))">{{
-            seat.Ready ? '已准备' : seat.Name ? '未准备' : '可注册'
-          }}</small>
-          <small v-else :class="{ winning: leader > 0 && seat.Score === leader }"
-            ><Glyph name="cup" />{{ seat.Score / 2 }} 分</small
-          >
-        </div>
-      </section>
-
+    <Factory
+      v-else
+      :desk="desk"
+      :plan="plan"
+      :pending="busy || offline"
+      :seconds="seconds"
+      @order="order"
+      @show="show"
+      @say="say"
+    >
       <div class="match">
         <div class="round-title">
           <span>{{
@@ -270,97 +284,139 @@ onBeforeUnmount(() => {
           </button>
         </div>
       </div>
+    </Factory>
 
-      <div class="surface">
-        <section class="market">
-          <div class="tickers" aria-label="交易品种">
-            <button
-              v-for="(a, i) in desk.Assets"
-              :key="a.Symbol"
-              :aria-pressed="asset === i"
-              :aria-label="i === gold ? '黄金兑换' : a.Name"
-              @click="asset = i"
-            >
-              <AssetIcon :id="i" />
-              <span
-                ><b>{{ a.Name }}</b
-                ><small :class="q[i] < prior[i] ? 'loss' : 'gain'">{{ delta(q[i], prior[i]) }}</small></span
-              >
-            </button>
-          </div>
-          <div class="quote">
-            <div class="quote-name">
-              <b>{{ selected.Name }}</b
-              ><span>{{ selected.Symbol }}</span>
-            </div>
-            <div class="price">
-              <strong>{{ price(q[asset], asset) }}</strong
-              ><span>/ {{ asset === gold ? '克' : '股' }}</span>
-            </div>
-            <div class="held">
-              持有 <b>{{ desk.Watching ? '—' : qty(desk.Wallet.Held[asset], asset) }}</b>
-            </div>
-          </div>
-          <QuoteChart :quotes="desk.Quotes" :id="asset" :step="desk.Step" />
-          <div class="chart-caption">
-            <span>盘前走势</span><span>{{ desk.Step ? '最新报价' : '开盘价' }}</span>
-          </div>
-          <div class="bulletin">
-            <Glyph name="news" /><b>{{ desk.Step === desk.Steps ? '本局收盘' : desk.Signal.News }}</b
-            ><span>{{ desk.Step === desk.Steps ? '按收盘价计算净资产' : desk.Signal.Hint }}</span>
-          </div>
-        </section>
-        <Trade :desk="desk" :asset="asset" :seconds="seconds" :pending="busy || offline" @order="order" />
-      </div>
-
-      <div class="bottom">
-        <div class="ledger">
-          <button @click="show('wallet')" :disabled="desk.Watching"><Glyph name="wallet" />持仓</button>
-          <button @click="show('log')" :disabled="desk.Watching"><Glyph name="log" />成交</button>
-          <button @click="show('cup')"><Glyph name="cup" />比分</button>
-        </div>
-        <small>{{
-          desk.Phase === 'waiting' && desk.Demo
-            ? '直接买入开局，或点开始练习先观望'
-            : desk.Phase === 'live'
-              ? desk.Demo
-                ? '每 ' + desk.Duration / 1000 + ' 秒更新报价，按局排名计分'
-                : '全员确认即更新，超时保持仓位'
-              : '每局重新分配 $10,000 本金'
-        }}</small>
-      </div>
-    </div>
-
-    <dialog ref="modal" aria-labelledby="sheet-title" class="sheet" @click.self="modal?.close()">
+    <dialog
+      ref="modal"
+      aria-labelledby="sheet-title"
+      class="sheet"
+      :class="{ exchange: sheet === 'exchange' }"
+      @click.self="modal?.close()"
+    >
       <div v-if="desk" class="inside">
         <div class="modal-heading">
           <h2 id="sheet-title">{{ sheets[sheet] }}</h2>
+          <span v-if="sheet === 'exchange' && desk.Phase === 'live'" class="quote-clock">
+            <span>可花收益 {{ usd(desk.Floor.Profit) }} · </span>下次报价 {{ countdown }}
+          </span>
           <button aria-label="关闭" @click="modal?.close()"><Glyph name="close" /></button>
         </div>
-        <template v-if="sheet === 'help'">
+        <div v-if="sheet === 'exchange'" class="surface">
+          <section class="market">
+            <div class="tickers" aria-label="交易品种">
+              <button
+                v-for="(a, i) in desk.Assets"
+                :key="a.Symbol"
+                :aria-pressed="asset === i"
+                :aria-label="i === gold ? '黄金兑换' : a.Name"
+                @click="asset = i"
+              >
+                <AssetIcon :id="i" />
+                <span
+                  ><b>{{ a.Name }}</b
+                  ><small :class="q[i] < prior[i] ? 'loss' : 'gain'">{{
+                    delta(q[i], prior[i])
+                  }}</small></span
+                >
+              </button>
+            </div>
+            <div class="quote">
+              <div class="quote-name">
+                <b>{{ selected.Name }}</b
+                ><span>{{ selected.Symbol }}</span>
+              </div>
+              <div class="price">
+                <strong>{{ price(q[asset], asset) }}</strong
+                ><span>/ {{ asset === gold ? '克' : '股' }}</span>
+              </div>
+              <div class="held">
+                持有 <b>{{ desk.Watching ? '—' : qty(desk.Wallet.Held[asset], asset) }}</b>
+              </div>
+            </div>
+            <QuoteChart :quotes="desk.Quotes" :id="asset" :step="desk.Step" />
+            <div class="chart-caption">
+              <span>盘前走势</span><span>{{ desk.Step ? '最新报价' : '开盘价' }}</span>
+            </div>
+            <div class="bulletin">
+              <Glyph name="news" /><b>{{ desk.Step === desk.Steps ? '本局收盘' : desk.Signal.News }}</b
+              ><span>{{ desk.Step === desk.Steps ? '按收盘价计算净资产' : desk.Signal.Hint }}</span>
+            </div>
+          </section>
+          <Trade :desk="desk" :asset="asset" :seconds="seconds" :pending="busy || offline" @order="order" />
+        </div>
+
+        <template v-else-if="sheet === 'shop'">
+          <p>
+            可花收益 <b>{{ usd(desk.Floor.Profit) }}</b
+            >。卖出盈利的股票或从对手工位偷取收益后可购买。道具只在本局有效。
+          </p>
+          <div class="line purchase" v-for="item in plan?.Catalog" :key="item.Code">
+            <Glyph :name="item.Code === 'lock' ? 'shield' : item.Code" />
+            <div>
+              <b>{{ item.Name }}</b
+              ><small>{{ item.Detail }}</small>
+            </div>
+            <button
+              :disabled="
+                busy ||
+                offline ||
+                desk.Phase !== 'live' ||
+                desk.Floor.Profit < item.Price ||
+                (item.Code === 'lock' && desk.Floor.Self.Installed) ||
+                (item.Code === 'smoke' && desk.Floor.Self.Smokes >= 3) ||
+                (item.Code === 'pulse' && desk.Floor.Self.Pulses >= 2)
+              "
+              @click="order('shop', { Item: item.Code })"
+            >
+              {{ usd(item.Price) }} 购买
+            </button>
+          </div>
+          <button class="action" @click="show('exchange')">去炒股</button>
+        </template>
+        <template v-else-if="sheet === 'events'">
+          <p>
+            本局击杀 {{ desk.Floor.Self.Kills }} 次，成功潜入
+            {{ desk.Floor.Players[desk.Me].Hits }} 个工位。
+          </p>
+          <div class="line" v-for="(message, i) in desk.Floor.Self.Messages" :key="i">{{ message }}</div>
+          <p v-if="!desk.Floor.Self.Messages?.length">本局还没有行动记录。</p>
+        </template>
+        <template v-else-if="sheet === 'help'">
           <div class="rules">
+            <h3>从工位出发</h3>
+            <p>
+              每个角落有一台编号电脑。点地面或目标工位自动寻路，也能用 WASD
+              和方向键逐格走。路线只绕开障碍，白帽子要自己躲。空格停步。
+            </p>
+            <h3>避开巡逻</h3>
+            <p>
+              墙、木箱和机器能挡住白色视野。撞上白帽子或连续暴露约 1.25 秒会被送回起点，休整 3
+              秒。自己的起点安全。靠近背后按 E 击杀，20 秒后补岗。击杀不掉钱。
+            </p>
+            <h3>到对方电脑旁二选一</h3>
+            <p>
+              偷走对方可花收益的 25%，最多
+              $80。或者卖掉对方一只股票的四分之一，向上取整，款项仍归对方。不能动黄金。成功后回到起点，对方获得
+              20 秒保护。每局对同一工位只能成功一次。
+            </p>
+            <h3>用股票利润买道具</h3>
+            <p>
+              按 B 打开行情。每局本金 $10,000，单股限仓折合开盘价 $4,000。整股买卖各收 0.1%
+              手续费，向上取整到美分。美元与黄金按 0.1
+              克免手续费互换。消息只影响下一次涨跌的概率。所有报价和资金均为虚构。
+            </p>
+            <p>
+              净卖股利润加上偷到的收益，减去买道具的花费和被偷的金额，最多可用当前美元余额。按 1
+              使用烟雾弹，按 2 使用脉冲器。工位锁安装后自动生效。
+            </p>
             <h3>三局比总分</h3>
             <p>
-              每局从 $10,000 开始，共 {{ desk.Steps }} 次报价变化，每轮最多
-              {{ desk.Duration / 1000 }} 秒。用美元买卖股票或兑换黄金，在收盘时争取更高的净资产。
-            </p>
-            <h3>看消息，选仓位</h3>
-            <p>
-              消息会影响下一轮涨跌的概率，方向不保证。股票按整股交易，买卖各收 0.1%
-              手续费，向上取整到美分。黄金按 0.1 克双向兑换，免手续费。
-            </p>
-            <h3>领先不会增加下局本金</h3>
-            <p>
-              单只股票限仓 100 股星河、50 股海风或 80 股青禾，按开盘价各值
-              $4,000。黄金只受余额限制。没有借款、做空和场外收入。
+              每局 8 轮。净资产每超过一人得 1 分，平手各 0.5 分。每成功潜入一个不同工位再得 1 分，每局最多 6
+              分。下局重置资金、道具和位置，总分并列可共享第一。
             </p>
             <p>
-              收盘按美元、黄金与股票市值合计。每超过一位对手得 1 分，打平各得 0.5 分。单局最多 3
-              分，下一局只保留比分。总分相同则并列。
-            </p>
-            <h3>和朋友一起玩</h3>
-            <p>
-              联机至少两人准备后开场，空位由电脑补齐。全员确认可提前揭晓，超时自动保持原仓位。离开页面后再次登录可接着玩。练习可独自提前揭晓。所有报价与资金均为虚构。
+              2 至 4
+              人联机，未准备的位置由电脑补齐。电脑只交易，真人可互相潜入。全员结束本轮可提前更新报价，超时保留仓位。练习可单独快进。打开交易页不会暂停巡逻。
             </p>
           </div>
         </template>
@@ -369,12 +425,7 @@ onBeforeUnmount(() => {
             <span>可用美元</span><b>{{ usd(desk.Wallet.Cash) }}</b>
           </div>
           <p v-if="!quantities.length">当前全部持有美元。选择股票或黄金即可交易。</p>
-          <button
-            class="line holding"
-            v-for="i in quantities"
-            :key="i"
-            @click="openHolding(i)"
-          >
+          <button class="line holding" v-for="i in quantities" :key="i" @click="openHolding(i)">
             <AssetIcon :id="i" />
             <div>
               {{ desk.Assets[i].Name }}<small>{{ qty(desk.Wallet.Held[i], i) }}</small>
@@ -399,8 +450,8 @@ onBeforeUnmount(() => {
               }}<small>第 {{ fill.Step }} 轮 · {{ price(fill.Price, fill.Asset) }}</small>
             </div>
             <div>
-              {{ fill.Side === 'buy' ? '买入' : '卖出' }} {{ qty(fill.Units, fill.Asset)
-              }}<small>手续费 {{ usd(fill.Fee) }}</small>
+              {{ fill.Forced ? '被卖出' : fill.Side === 'buy' ? '买入' : '卖出' }}
+              {{ qty(fill.Units, fill.Asset) }}<small>手续费 {{ usd(fill.Fee) }}</small>
             </div>
           </div>
         </template>
@@ -418,7 +469,7 @@ onBeforeUnmount(() => {
             {{
               desk.Phase === 'break'
                 ? '本局已收盘，下一局本金重置。'
-                : '每超过一名对手得 1 分，平手各得 0.5 分。'
+                : '每局资产排名最多 3 分，成功潜入每个不同工位再得 1 分。'
             }}
           </p>
           <div class="line result">
@@ -434,9 +485,10 @@ onBeforeUnmount(() => {
           <button v-if="desk.Phase === 'break' && desk.Demo" class="action" @click="order('skip')">
             下一局 · {{ seconds }}s
           </button>
-          <button v-else class="action" @click="modal?.close()">返回交易桌</button>
+          <button v-else class="action" @click="modal?.close()">返回工厂</button>
         </template>
       </div>
+      <div class="modal-toast" role="status" v-if="toast">{{ toast }}</div>
     </dialog>
     <div class="notice" role="status" v-if="toast">{{ toast }}</div>
   </main>

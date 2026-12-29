@@ -51,6 +51,10 @@ func TestSiteDistribution(t *testing.T) {
 		h.ServeHTTP(rr, r)
 		return rr
 	}
+	plan := get("GET", "api/factory", "gzip", "", "")
+	if plan.Code != 200 || plan.Header().Get("Content-Encoding") != "gzip" || plan.Body.Len() >= 18000 {
+		t.Fatal("plan not compressed", plan.Body.Len())
+	}
 	id := get("GET", script, "gzip;q=0, br", "", "")
 	tag := id.Header().Get("ETag")
 	if tag == "" || id.Code != 200 || id.Header().Get("Content-Encoding") != "" || !bytes.Equal(id.Body.Bytes(), js) || id.Header().Get("Vary") != "Accept-Encoding" || !strings.Contains(id.Header().Get("Cache-Control"), "immutable") {
