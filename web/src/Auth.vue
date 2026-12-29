@@ -68,7 +68,7 @@ async function submit() {
             type="password"
             :autocomplete="register ? 'new-password' : 'current-password'"
             required
-            placeholder="8 至 128 个字符"
+            placeholder="请输入密码"
         /></label>
         <label v-if="register"
           >确认密码<input

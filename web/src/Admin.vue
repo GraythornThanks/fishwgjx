@@ -390,7 +390,7 @@ onBeforeUnmount(() => {
               autocomplete="new-password"
               required
               :readonly="busy"
-              :placeholder="action === 'password' ? '12 至 128 个字符' : '8 至 128 个字符'"
+              :placeholder="action === 'password' ? '12 至 128 个字符' : '请输入新密码'"
             />
           </label>
           <label

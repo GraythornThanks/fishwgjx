@@ -80,8 +80,8 @@ func (c credentials) validate() error {
 	if !validUsername(c.Username) {
 		return errors.New("用户名需为 2 至 20 个字符，可用汉字、字母、数字、下划线和短横线")
 	}
-	if !between(utf8.RuneCountInString(c.Password), 8, 128) || strings.TrimSpace(c.Password) == "" {
-		return errors.New("密码需为 8 至 128 个字符，不能全为空格")
+	if strings.TrimSpace(c.Password) == "" {
+		return errors.New("密码不能为空或全为空格")
 	}
 	return nil
 }

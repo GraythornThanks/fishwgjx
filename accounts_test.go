@@ -16,7 +16,7 @@ func TestAccountLifecycle(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "accounts.db")
 	s := testHost(t, path)
 	c := credentials{"月港_ABC", "my-test-password"}
-	for _, invalid := range []credentials{{"", c.Password}, {"a/b", c.Password}, {"蚁", c.Password}, {c.Username, "1234567"}, {c.Username, "        "}, {c.Username, strings.Repeat("星", 129)}} {
+	for _, invalid := range []credentials{{"", c.Password}, {"a/b", c.Password}, {"蚁", c.Password}, {c.Username, ""}, {c.Username, " \t　"}} {
 		if rr := requestJSON(s, "register", invalid, nil); rr.Code != 400 || len(rr.Result().Cookies()) != 0 {
 			t.Fatal("invalid credentials accepted")
 		}
@@ -78,6 +78,38 @@ func TestAccountLifecycle(t *testing.T) {
 	}
 	if err := s.w.validate(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestPlayerPasswordLengths(t *testing.T) {
+	s := testHost(t, ":memory:")
+	short := credentials{"短密码玩家", "7"}
+	long := credentials{"长密码玩家", strings.Repeat("星", 129)}
+	for _, c := range []credentials{short, long} {
+		for _, action := range []string{"register", "login"} {
+			if rr := requestJSON(s, action, c, nil); rr.Code != http.StatusOK {
+				t.Fatalf("%s %s: HTTP %d", action, c.Username, rr.Code)
+			}
+		}
+	}
+	truncated := credentials{long.Username, strings.Repeat("星", 128)}
+	if requestJSON(s, "login", truncated, nil).Code != http.StatusUnauthorized {
+		t.Fatal("the password was truncated")
+	}
+	// The administrator can also set a short or long password on a player account.
+	for _, action := range []string{"create", "reset"} {
+		c := credentials{"预留玩家", short.Password}
+		if action == "reset" {
+			c.Password = long.Password
+		}
+		revision := s.w.Accounts[2].Revision
+		req := adminRequest{Action: action, Seat: 3, Username: c.Username, Password: c.Password, Revision: &revision}
+		if r := s.manageAccount(req); r.status != http.StatusOK {
+			t.Fatalf("%s: HTTP %d", action, r.status)
+		}
+		if requestJSON(s, "login", c, nil).Code != http.StatusOK {
+			t.Fatalf("login after %s", action)
+		}
 	}
 }
 
