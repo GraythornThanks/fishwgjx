@@ -311,6 +311,7 @@ func (s *server) authenticate(r *http.Request, c credentials, register bool) rep
 		return failure(403, "账号已停用，请联系管理员")
 	}
 	a.Pending = false
+	s.w.Market.occupy(id, time.Now().UnixMilli())
 	delete(s.attempts, host)
 	now := time.Now().Unix()
 	a.LastLogin = now

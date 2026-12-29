@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { usd, type Plan } from './market'
 import Glyph from './Glyph.vue'
 
-const props = defineProps<{ plan: Plan; running: boolean }>()
+const props = defineProps<{ plan: Plan }>()
 const emit = defineEmits<{ finish: [] }>()
 // A scripted sample independent of the live exchange. Going back, retrying
 // or using a shortcut never submits an order to either room.
@@ -27,11 +27,11 @@ const lessons = [
   ],
   [
     '用本金买入股票',
-    '每局有 $10,000。正式游戏按 B 打开炒股，先用 1 倍杠杆买 10 股苹果。2 倍和 3 倍会放大盈亏。',
+    '起始资金 $10,000。联机持股离线也有分红，记得收取。正式游戏按 B 打开炒股，先用 1 倍杠杆买 10 股苹果。2 倍和 3 倍会放大盈亏。',
     '买入 10 股苹果',
   ],
   [
-    '卖出才有可花收益',
+    '卖出股票，落袋盈利',
     '示例中，苹果每股涨了 $6。卖出 10 股，减去买卖两次手续费，净赚 $55.94。正式行情也可能下跌。',
     '卖出 10 股苹果',
   ],
@@ -93,7 +93,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
     </div>
     <div aria-live="polite">
       <div class="step-title">
-        <h3>{{ done ? '潜入成功，得 1 分' : lesson[0] }}</h3>
+        <h3>{{ done ? '潜入成功' : lesson[0] }}</h3>
         <span>{{ done ? '教学完成' : step + 1 + ' / ' + lessons.length }}</span>
       </div>
       <div v-if="field" class="training-map">
@@ -179,7 +179,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
       </div>
       <p v-if="done">
         {{ sold ? '已卖出对方 3 股，款项归对方。' : '已偷到 $20。' }}你剩余
-        {{ usd(balance) }} 可花收益。每局每个对手只能成功潜入一次，收盘净资产每超过一人再得 1 分。三局比总分。
+        {{ usd(balance) }} 可花收益。正式游戏仅工作日
+        08:00–18:00（UTC+8）可以偷取或强制卖股。成功后对方工位受保护 60 分钟。
       </p>
       <p v-else>{{ warning || lesson[1] }}</p>
     </div>
@@ -193,7 +194,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', key))
         <kbd v-if="!done && lesson[3]">{{ lesson[3] }}</kbd>
       </button>
     </div>
-    <small>独立演练，不影响资金和比分。{{ running ? '当前对局仍在进行。' : '可随时关闭或重练。' }}</small>
+    <small>教学不影响账户和排行，市场照常运行。</small>
   </section>
 </template>
 

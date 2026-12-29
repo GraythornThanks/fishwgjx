@@ -77,44 +77,6 @@ func TestTradingBoundsAndConversion(t *testing.T) {
 	}
 }
 
-func TestRankingAndReset(t *testing.T) {
-	random := seeded()
-	m := newMatch(1, random)
-	m.begin(10, 1, allHumanSeats())
-	for i, v := range []int{2_000_000, 800000, 800000, 900000} {
-		m.Books[i].Cash = v
-	}
-	m.advance(10+steps*officeMS, 1, random)
-	if m.Phase != "break" || m.Score != [maxPlayers]int{14, 1, 1, 4, 9, 9, 9, 9} {
-		t.Fatal(m.Score)
-	}
-	m.advance(m.Until, 1, random)
-	for _, b := range m.Books {
-		if b.Cash != startCash || b.Held != [assetCount]int{} || b.Seq != 0 || len(b.Fills) != 0 {
-			t.Fatal("wealth carried over")
-		}
-	}
-	for r := 2; r <= rounds; r++ {
-		m.Books[0].Cash--
-		m.Books[1].Cash++
-		m.advance(m.Until+7*officeMS, 1, random)
-		if r < rounds {
-			m.advance(m.Until, 1, random)
-		}
-	}
-	if m.Phase != "done" || m.Until != 0 || m.Score[1] <= m.Score[0] || len(m.Results) != 3 {
-		t.Fatal("comeback or final freeze", m.Score)
-	}
-	before, _ := json.Marshal(m)
-	if m.advance(1<<55, 1, random) {
-		t.Fatal("post-game passive income")
-	}
-	after, _ := json.Marshal(m)
-	if !bytes.Equal(before, after) {
-		t.Fatal("post-game mutation")
-	}
-}
-
 func TestSharedTable(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "game.db")
 	s := testHost(t, path)
@@ -134,15 +96,9 @@ func TestSharedTable(t *testing.T) {
 			t.Fatal(o.Kind, id, out.Code, want)
 		}
 	}
-	o := Order{Kind: "ready", Number: 1, Round: 1}
-	send(0, o, 200)
-	start := o
-	start.Kind = "start"
-	send(1, start, 409)
-	for i := 1; i < 4; i++ {
-		send(i, o, 200)
+	for _, kind := range []string{"ready", "start", "confirm", "skip"} {
+		send(0, Order{Kind: kind, Number: 1, Round: 1}, 409)
 	}
-	send(3, start, 200)
 	if s.w.Market.Human != [maxPlayers]bool{true, true, true, true} {
 		t.Fatal("corners not occupied")
 	}
@@ -163,7 +119,7 @@ func TestSharedTable(t *testing.T) {
 			t.Fatal("leaked", field)
 		}
 	}
-	if r.Body.Len() > 4096 {
+	if r.Body.Len() > 5120 {
 		t.Fatalf("snapshot %d bytes", r.Body.Len())
 	}
 	if requestJSON(s, "state?since="+d.Tag, nil, cookies[1]).Code != 204 {
@@ -203,7 +159,7 @@ func TestPracticeOnly(t *testing.T) {
 	if requestJSON(s, "demo", o, cookie).Code != 200 || requestJSON(s, "order", o, cookie).Code != 401 {
 		t.Fatal("practice isolation")
 	}
-	if s.w.Market.Phase != "waiting" || s.w.reserved(0) {
+	if s.w.Market.Phase != "live" || s.w.Market.Human[0] || s.w.reserved(0) {
 		t.Fatal("guest affected main table")
 	}
 	var other Desk
@@ -278,11 +234,11 @@ func TestBalanceSimulation(t *testing.T) {
 	const samples = 10000
 	rng := seeded()
 	var wins [maxPlayers]float64
-	var firstUnique, overtaken, retained int
+	var scores [maxPlayers]int
 	for n := 0; n < samples; n++ {
 		m := newMatch(n+1, rng)
 		m.begin(1, 1, allHumanSeats())
-		for m.Phase != "done" {
+		for range 24 {
 			if m.Phase == "live" {
 				for i := range maxPlayers {
 					b := &m.Books[i]
@@ -307,32 +263,20 @@ func TestBalanceSimulation(t *testing.T) {
 				}
 			}
 			m.advance(m.Until, 1, rng)
-			if m.Phase == "live" && m.Step == 0 {
-				for _, b := range m.Books {
-					if b.Cash != startCash || b.Held != [assetCount]int{} {
-						t.Fatal("round carry")
-					}
-				}
-			}
 		}
-		best := slices.Max(m.Score[:])
+		for i := range m.Books {
+			scores[i] = m.Books[i].value(m.prices()) - m.Opening[i]
+		}
+		best := slices.Max(scores[:])
 		leaders := 0
-		for _, s := range m.Score[:] {
+		for _, s := range scores[:] {
 			if s == best {
 				leaders++
 			}
 		}
-		for i, s := range m.Score[:] {
+		for i, s := range scores[:] {
 			if s == best {
 				wins[i] += 1 / float64(leaders)
-			}
-			if m.Results[0].Points[i] == 2*(maxPlayers-1) {
-				firstUnique++
-				if s < best {
-					overtaken++
-				} else if leaders == 1 {
-					retained++
-				}
 			}
 		}
 	}
@@ -341,39 +285,18 @@ func TestBalanceSimulation(t *testing.T) {
 			t.Fatal("unexpected corner bias", wins)
 		}
 	}
-	t.Logf("%d matches. First-place shares by seat: %.2f. Unique first-round leaders %d: fell behind %d, tied first %d, sole champion %d.", samples, wins, firstUnique, overtaken, firstUnique-overtaken-retained, retained)
+	t.Logf("%d samples, 24 quotes each. First-place shares by seat: %.2f.", samples, wins)
 }
 
 func TestOfficeTiming(t *testing.T) {
-	s := testHost(t, ":memory:")
 	m := newMatch(1, seeded())
-	m.begin(100, 1, [maxPlayers]bool{true, false, true, false})
+	m.begin(100, 1, [maxPlayers]bool{true})
 	if m.Until != 180100 {
 		t.Fatal("office clock", m.Until)
 	}
-	act := func(id int, kind string, ok bool) {
-		t.Helper()
-		problem := s.execute(&m, id, Order{Kind: kind, Seat: id + 1, Seq: 1, Round: 1, Number: 1}, false, 300)
-		if ok != (problem == "") {
-			t.Fatal(kind, problem)
-		}
-	}
-	act(1, "confirm", false)
-	act(0, "confirm", true)
-	act(0, "trade", false)
-	act(0, "reopen", true)
-	act(2, "confirm", true)
-	if m.Step != 0 {
-		t.Fatal("advanced before everyone agreed")
-	}
-	act(0, "confirm", true)
-	if m.Step != 1 || m.Until != 180300 || m.Confirmed != [maxPlayers]bool{} {
-		t.Fatal("confirmation not settled cleanly")
-	}
-	act(0, "confirm", false)
-	m.Books[0].trade(m.prices(), 1, gold, 35, "buy")
+	m.Books[0].trade(m.prices(), 0, gold, 35, "buy")
 	m.advance(m.Until, 1, seeded())
-	if m.Step != 2 || m.Books[0].Held[gold] != 35 {
+	if m.Step != 1 || m.Books[0].Held[gold] != 35 {
 		t.Fatal("idle position changed")
 	}
 }

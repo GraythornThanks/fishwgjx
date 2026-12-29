@@ -4,8 +4,7 @@ export type Seat = {
   Name: string
   Bot: boolean
   Online: boolean
-  Ready: boolean
-  Confirmed: boolean
+  SafeUntil: number
   Equity: number
   Score: number
 }
@@ -26,15 +25,15 @@ export type Desk = {
   Demo: boolean
   Paused: boolean
   Watching: boolean
-  Phase: 'waiting' | 'live' | 'break' | 'done'
+  Phase: 'live'
   Tag: string
   Username: string
   Number: number
   Round: number
   Step: number
   Me: number
-  Steps: number
-  Rounds: number
+  Hourly: number
+  Raid: { Open: boolean; Now: number; ChangeAt: number; Reason: string }
   Duration: number
   Remaining: number
   Assets: Asset[]
@@ -42,6 +41,8 @@ export type Desk = {
   Quotes: number[][]
   Seats: Seat[]
   Wallet: {
+    Pending: number
+    Banked: number
     Loans: number[]
     Leverage: number[]
     Cash: number
@@ -50,7 +51,6 @@ export type Desk = {
     Seq: number
     Fills: Fill[] | null
   }
-  Results: { Equity: number[]; Points: number[]; Raids: number[] }[] | null
 }
 export type Session = {
   adminURL: string
@@ -106,7 +106,7 @@ export type Runner = {
   Pulses: number
   Hidden: number
   Stunned: number
-  Protected: number
+  SafeUntil: number
   Locked: boolean
   Installed: boolean
   Raided: boolean[]
@@ -122,7 +122,6 @@ export type Factory = {
   Nearby: number
   Stealable: number
   StealBps: number
-  Protection: number
   Stock: number[]
 }
 export type Plan = {

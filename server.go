@@ -20,7 +20,7 @@ type server struct {
 	stop     <-chan struct{}
 	demo     map[string]*practiceRoom
 	seen     [maxPlayers]time.Time
-	ready    [maxPlayers]bool
+	calendar workCalendar
 	attempts map[string]authAttempts
 	hashing  int
 	mu       sync.Mutex

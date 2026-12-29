@@ -89,7 +89,7 @@ func TestShopOnlyUsesNetStockProfit(t *testing.T) {
 		}
 	}
 	smoke := Order{Kind: "shop", Item: "smoke", Serial: 1}
-	if m.act(0, smoke) == "" {
+	if m.act(0, smoke, raidWindow{Open: true, Now: 1}) == "" {
 		t.Fatal("principal paid for item")
 	}
 	trade(gold, 100, "buy")
@@ -97,7 +97,7 @@ func TestShopOnlyUsesNetStockProfit(t *testing.T) {
 	trade(gold, 100, "sell")
 	trade(0, 100, "buy")
 	q[0] += 100
-	if b.availableProfit() != 0 || m.act(0, smoke) == "" {
+	if b.availableProfit() != 0 || m.act(0, smoke, raidWindow{Open: true, Now: 1}) == "" {
 		t.Fatal("used gold or unrealized profits")
 	}
 	trade(0, 100, "sell")
@@ -105,28 +105,28 @@ func TestShopOnlyUsesNetStockProfit(t *testing.T) {
 		t.Fatalf("net stock gain %d", b.availableProfit())
 	}
 	cash := b.Cash
-	if m.act(0, smoke) != "" || m.act(0, smoke) == "" {
+	if m.act(0, smoke, raidWindow{Open: true, Now: 1}) != "" || m.act(0, smoke, raidWindow{Open: true, Now: 1}) == "" {
 		t.Fatal("purchase or replay")
 	}
-	if m.act(0, Order{Kind: "shop", Item: "pulse", Serial: 2}) != "" || m.act(0, Order{Kind: "shop", Item: "lock", Serial: 3}) != "" {
+	if m.act(0, Order{Kind: "shop", Item: "pulse", Serial: 2}, raidWindow{Open: true, Now: 1}) != "" || m.act(0, Order{Kind: "shop", Item: "lock", Serial: 3}, raidWindow{Open: true, Now: 1}) != "" {
 		t.Fatal("shop")
 	}
 	if a.Smokes != 1 || a.Pulses != 1 || !a.Locked || b.availableProfit() != 190 || b.Cash != cash-9000 {
 		t.Fatal(a, b)
 	}
-	if m.act(0, Order{Kind: "shop", Item: "lock", Serial: 4}) == "" {
+	if m.act(0, Order{Kind: "shop", Item: "lock", Serial: 4}, raidWindow{Open: true, Now: 1}) == "" {
 		t.Fatal("reinstall")
 	}
-	if m.act(0, Order{Kind: "smoke", Serial: 4}) != "" || a.Hidden != 32 || a.Smokes != 0 {
+	if m.act(0, Order{Kind: "smoke", Serial: 4}, raidWindow{Open: true, Now: 1}) != "" || a.Hidden != 32 || a.Smokes != 0 {
 		t.Fatal("smoke duration")
 	}
 	b.Cash = 117
 	if b.availableProfit() != 117 {
 		t.Fatal("cash ceiling")
 	}
-	m.openRound(seeded())
-	if a.Installed || a.Smokes+a.Pulses+a.Hidden != 0 || b.Realized != 0 {
-		t.Fatal("benefits carried over")
+	m.newDay(m.DayStart + 86400000)
+	if !a.Installed || a.Pulses != 1 || b.Cash != 117 {
+		t.Fatal("lost inventory or cash at midnight")
 	}
 }
 
@@ -138,34 +138,33 @@ func TestRaidRequiresProximityAndConservesMoney(t *testing.T) {
 	v.Realized = 40000
 	v.Cash += v.Realized
 	grab := Order{Kind: "steal", Serial: 1, Target: 2}
-	if m.act(0, grab) == "" || m.factoryView(0, false).Stealable != 0 {
+	if m.act(0, grab, raidWindow{Open: true, Now: 1}) == "" || m.factoryView(0, false, raidWindow{Open: true, Now: 1}).Stealable != 0 {
 		t.Fatal("remote access")
 	}
 	a.Cell = terminals[1]
-	if m.factoryView(0, true).Stealable != 0 || m.factoryView(0, false).Stealable != 9920 {
+	if m.factoryView(0, true, raidWindow{Open: true, Now: 1}).Stealable != 0 || m.factoryView(0, false, raidWindow{Open: true, Now: 1}).Stealable != 9920 {
 		t.Fatal("proximity visibility")
 	}
-	if m.act(0, grab) != "" || a.Cell != spawn[0] || v.availableProfit() != 30080 || b.availableProfit() != 9920 || v.Cash+b.Cash != 2*startCash+40000 {
+	if m.act(0, grab, raidWindow{Open: true, Now: 1}) != "" || a.Cell != spawn[0] || v.availableProfit() != 30080 || b.availableProfit() != 9920 || v.Cash+b.Cash != 2*startCash+40000 {
 		t.Fatal("missing $99.20 transfer at 31%")
 	}
 	f.Agents[2].Cell = terminals[1]
-	if m.act(2, grab) == "" {
+	if m.act(2, grab, raidWindow{Open: true, Now: 1}) == "" {
 		t.Fatal("protection not enforced")
 	}
 	f.Tick = 81
 	a.Cell = terminals[1]
 	repeat := grab
 	repeat.Serial++
-	if m.act(0, repeat) == "" {
+	if m.act(0, repeat, raidWindow{Open: true, Now: 1}) == "" {
 		t.Fatal("repeat raid")
 	}
 	v.Realized = 3203
-	if m.act(2, grab) != "" || m.Books[2].Realized != 945 {
+	if m.act(2, grab, raidWindow{Open: true, Now: raidCooldownMS + 1}) != "" || m.Books[2].Realized != 945 {
 		t.Fatal("wrong relative share or blocked")
 	}
-	m.settle()
-	if m.Results[0].Raids != [maxPlayers]int{1, 0, 1, 0} || m.Score != [maxPlayers]int{14, 14, 12, 4, 4, 4, 4, 4} {
-		t.Fatal("scoring", m.Results)
+	if a.hits() != 1 || f.Agents[2].hits() != 1 {
+		t.Fatal("daily visits")
 	}
 }
 
@@ -179,22 +178,22 @@ func TestLockedDeskAndForcedSale(t *testing.T) {
 	before := book.Cash
 	stock := gold
 	sell := Order{Kind: "liquidate", Target: 2, Asset: &stock, Serial: 1}
-	if m.factoryView(0, false).Stock != [assetCount]int{} {
+	if m.factoryView(0, false, raidWindow{Open: true, Now: 1}).Stock != [assetCount]int{} {
 		t.Fatal("visible from home")
 	}
 	a.Cell = terminals[1]
 	v.Locked, v.Installed = true, true
-	if m.act(0, sell) == "" || !v.Locked {
+	if m.act(0, sell, raidWindow{Open: true, Now: 1}) == "" || !v.Locked {
 		t.Fatal("gold or invalid order triggered lock")
 	}
 	stock = 0
-	if m.act(0, sell) != "" || v.Locked || v.Protected != 60 || a.Cell != spawn[0] || a.Raided[1] || book.Held[0] != 11 {
+	if m.act(0, sell, raidWindow{Open: true, Now: 1}) != "" || v.Locked || v.SafeUntil != lockCooldownMS+1 || a.Cell != spawn[0] || a.Raided[1] || book.Held[0] != 11 {
 		t.Fatal("lock")
 	}
-	m.Floor.Tick = 60
+	v.SafeUntil = 0
 	a.Cell = terminals[1]
 	sell.Serial++
-	if m.factoryView(0, false).Stock[0] != 3 || m.act(0, sell) != "" {
+	if m.factoryView(0, false, raidWindow{Open: true, Now: 1}).Stock[0] != 3 || m.act(0, sell, raidWindow{Open: true, Now: 1}) != "" {
 		t.Fatal("forced sale")
 	}
 	if book.Held[0] != 8 || book.Cash != before+11988 || book.Realized != -24 || !book.Fills[0].Forced || !a.Raided[1] || m.Books[0].Cash != startCash {
@@ -209,11 +208,11 @@ func TestPatrolContactAndStrike(t *testing.T) {
 	g := f.hat(0)
 	delta := [4]int{1, width, -1, -width}[g.Facing]
 	a.Cell = g.Cell + delta
-	if m.act(0, Order{Kind: "strike", Serial: 1}) == "" || f.exposure(a.Cell, a.Cell) != 1 {
+	if m.act(0, Order{Kind: "strike", Serial: 1}, raidWindow{Open: true, Now: 1}) == "" || f.exposure(a.Cell, a.Cell) != 1 {
 		t.Fatal("front strike or cone")
 	}
 	a.Cell = g.Cell - delta
-	if m.act(0, Order{Kind: "strike", Serial: 1}) != "" || f.Down[0] != 80 || a.Kills != 1 || m.Books[0].Cash != startCash {
+	if m.act(0, Order{Kind: "strike", Serial: 1}, raidWindow{Open: true, Now: 1}) != "" || f.Down[0] != 80 || a.Kills != 1 || m.Books[0].Cash != startCash {
 		t.Fatal("back strike")
 	}
 	if f.exposure(g.Cell, g.Cell) != 0 {
@@ -222,7 +221,7 @@ func TestPatrolContactAndStrike(t *testing.T) {
 	f.Tick = 81
 	a.Cell = f.hat(0).Cell
 	m.walk(1 + tileMS)
-	if a.Cell != spawn[0] || a.Stunned != 94 || m.act(0, Order{Kind: "move", To: &terminals[1], Serial: 2}) == "" {
+	if a.Cell != spawn[0] || a.Stunned != 94 || m.act(0, Order{Kind: "move", To: &terminals[1], Serial: 2}, raidWindow{Open: true, Now: 1}) == "" {
 		t.Fatal("contact and stun", a)
 	}
 	m.walk(1 + tileMS*13)
@@ -233,7 +232,7 @@ func TestPatrolContactAndStrike(t *testing.T) {
 		t.Fatal("smoke did not block detection")
 	}
 	a.Pulses = 1
-	if m.act(0, Order{Kind: "pulse", Serial: 2}) != "" || a.Pulses != 0 || a.Kills != 2 {
+	if m.act(0, Order{Kind: "pulse", Serial: 2}, raidWindow{Open: true, Now: 1}) != "" || a.Pulses != 0 || a.Kills != 2 {
 		t.Fatal("pulse")
 	}
 	if clearLine(cell(5, 3), cell(7, 3)) || clearLine(cell(9, 5), cell(10, 6)) || clearLine(cell(7, 6), cell(8, 5)) {

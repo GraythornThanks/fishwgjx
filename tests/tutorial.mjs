@@ -100,28 +100,25 @@ try {
     return page
   }
   const solo = await register('单人出发')
-  await btn(solo, '准备就绪').click()
-  await btn(solo, '开始比赛').click()
   await btn(solo, '炒股').waitFor()
   const seats = (await h.state(solo)).Seats
   assert.equal(seats.filter((s) => s.Bot && s.Active).length, 7)
   const late = await register('后来加入')
-  await btn(late, '接手人机').click()
   await btn(late, '炒股').waitFor()
   const live = await h.state(late)
   assert.equal(live.Watching, false)
   assert.equal(live.Seats.filter((s) => s.Bot).length, 6)
-  assert.equal(live.Seats[1].Equity, seats[1].Equity)
-  assert.ok(live.Wallet.Held.some(Boolean))
+  assert.equal(live.Seats[1].Equity, 1000000)
+  assert.ok(!live.Wallet.Held.some(Boolean))
   await btn(late, '新手教学').click()
   await late.keyboard.press('d')
   await late.keyboard.press('e')
   await btn(late, '关闭').click()
   const after = await h.state(late)
-  assert.deepEqual(after.Wallet, live.Wallet)
+  assert.deepEqual({ ...after.Wallet, YieldAt: 0 }, { ...live.Wallet, YieldAt: 0 })
   assert.equal(after.Floor.Self.Serial, live.Floor.Self.Serial)
   assert.deepEqual(h.errors, [])
-  console.log('PASS single-person start, pre-funded bot takeover, isolated teaching in multiplayer')
+  console.log('PASS continuous solo market, fresh account, isolated teaching in multiplayer')
 } catch (e) {
   console.error('Browser messages', h.errors.slice(-6))
   throw e

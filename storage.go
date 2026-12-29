@@ -61,6 +61,10 @@ func openServer(path string, speed int) (*server, error) {
 	if !between(speed, 0, maxSpeed) {
 		return nil, fmt.Errorf("倍率应在 1 至 %d 之间", maxSpeed)
 	}
+	calendar, err := loadCalendar(path)
+	if err != nil {
+		return nil, err
+	}
 	fresh := true
 	if path != ":memory:" {
 		f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
@@ -78,7 +82,7 @@ func openServer(path string, speed int) (*server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &server{boot: randomCode(9), storage: storage{db: db, path: path}, speed: speed, rev: time.Now().UnixMilli()}
+	s := &server{calendar: calendar, boot: randomCode(9), storage: storage{db: db, path: path}, speed: speed, rev: time.Now().UnixMilli()}
 	if err := s.load(fresh); err != nil {
 		db.Close()
 		return nil, err
@@ -96,6 +100,7 @@ func (s *server) load(fresh bool) error {
 			s.w.Speed = s.speed
 		}
 		s.speed = s.w.Speed
+		s.w.Market.begin(time.Now().UnixMilli(), s.speed, [maxPlayers]bool{})
 		return createWorld(s.db, s.w, &s.saved)
 	}
 	data, err := readSnapshot(s.db)
@@ -113,7 +118,7 @@ func (s *server) load(fresh bool) error {
 		}
 	}
 	s.w = w
-	// Only a short active match can progress. No idle production exists.
+	// Settle offline positions before applying any new quote speed.
 	w.Market.advance(time.Now().UnixMilli(), w.Speed, rand.IntN)
 	if s.speed != 0 && w.Speed != s.speed {
 		if w.Market.Until > 0 {
@@ -195,14 +200,12 @@ func decodeWorld(data []byte) (*World, int, error) {
 				w.Players[i] = prior.Players[i]
 			}
 		}
-	case 30, 31, 32, saveVersion:
+	case 30, 31, 32, 33, saveVersion:
 		if err := json.Unmarshal(data, &w); err != nil {
 			return nil, 0, err
 		}
-		if raw.Version < saveVersion {
-			w.Version = saveVersion
-			// Keep past results and the roster of an in-progress match intact.
-			w.Market.LegacyRoster = w.Market.Phase != "waiting"
+		w.Version = saveVersion
+		if raw.Version < 33 {
 			// Legacy quotes and positions occupy the first four slots (gold
 			// included). Never reprice a position in the middle of a round.
 			for i := range w.Market.Quotes {
@@ -227,11 +230,29 @@ func decodeWorld(data []byte) (*World, int, error) {
 	default:
 		return nil, 0, fmt.Errorf("不支持存档版本 %d，请使用独立的交易所存档", raw.Version)
 	}
+	if raw.Version < saveVersion {
+		m := &w.Market
+		if m.Phase == "waiting" {
+			w.Market = newMatch(m.Number, rand.IntN)
+		}
+		if len(m.Quotes) < history || !between(w.Speed, 1, maxSpeed) || !between(m.Signal, 0, len(news)-1) {
+			return nil, 0, errors.New("原市场存档异常")
+		}
+		if err := m.validateQuotes(); err != nil {
+			return nil, 0, err
+		}
+		now := time.Now().UnixMilli()
+		// Preserve the last real positions and prices. No retrospective
+		// dividends for time before the continuous market existed.
+		for i := range w.Accounts {
+			if w.claimed(i) {
+				m.occupy(i, now)
+			}
+		}
+		m.begin(now, w.Speed, m.Human)
+	}
 	if err := w.validate(); err != nil {
 		return nil, 0, err
-	}
-	if raw.Version < saveVersion && w.Market.Phase == "waiting" {
-		w.Market = newMatch(w.Market.Number, rand.IntN)
 	}
 	return &w, raw.Version, nil
 }

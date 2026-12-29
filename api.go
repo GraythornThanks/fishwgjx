@@ -85,7 +85,6 @@ func (s *server) handle(r *http.Request, req apiRequest) reply {
 		return s.sessionInfo(r)
 	case "/api/logout":
 		if id := s.seat(r); id >= 0 {
-			s.ready[id] = false
 			s.seen[id] = time.Time{}
 		}
 		return s.logout(r)
@@ -94,19 +93,15 @@ func (s *server) handle(r *http.Request, req apiRequest) reply {
 	if id < 0 {
 		return failure(401, "登录已失效，请重新登录")
 	}
-	for i := range s.ready {
-		if s.ready[i] && !s.online(i) {
-			s.rev++
-			s.ready[i] = false
-		}
-	}
+	now = time.Now()
+	window := s.calendar.window(now.UnixMilli())
 	s.seen[id] = now
 	m := &s.w.Market
 	if r.URL.Path == "/api/order" {
 		if problem := s.execute(m, id, req.Order, false, now.UnixMilli()); problem != "" {
 			return failure(409, problem)
 		}
-		if req.Kind == "ready" || req.Kind == "cancel" || req.Kind == "move" && time.Since(s.flushed) < 3*time.Second {
+		if req.Kind == "move" && time.Since(s.flushed) < 3*time.Second {
 			s.rev++
 		} else if !s.commit() {
 			return failure(500, "委托未保存，已恢复上一笔记录")
@@ -118,11 +113,11 @@ func (s *server) handle(r *http.Request, req apiRequest) reply {
 			mask |= 1 << i
 		}
 	}
-	tag := fmt.Sprintf("%s-%d-%d-%d", s.boot, s.rev, id, mask)
+	tag := fmt.Sprintf("%s-%d-%d-%d-%d-%s-%d", s.boot, s.rev, id, mask, window.ChangeAt, window.Reason, now.Unix()/15)
 	if r.Method == "GET" && r.URL.Query().Get("since") == tag {
 		return reply{status: 204}
 	}
-	return answer(200, s.view(m, id, false, tag))
+	return answer(200, s.view(m, id, false, tag, window))
 }
 
 func (s *server) commit() bool {
@@ -166,6 +161,8 @@ func (s *server) practice(r *http.Request, o Order, now time.Time) reply {
 		token := randomCode(24)
 		cookie = &http.Cookie{Name: "practice", Value: token, Path: "/api/demo", HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode}
 		room = &practiceRoom{Market: newMatch(1, rand.IntN)}
+		room.Market.Practice = true
+		room.Market.begin(now.UnixMilli(), s.speed, [maxPlayers]bool{true})
 		s.demo[digest(token)] = room
 	}
 	room.Last = now
@@ -176,11 +173,12 @@ func (s *server) practice(r *http.Request, o Order, now time.Time) reply {
 			return failure(409, problem)
 		}
 	}
-	tag := fmt.Sprintf("%d-%d-%d-%s-%d-%d", m.Number, m.Round, m.Step, m.Phase, m.Floor.Rev, m.Books[0].Seq)
+	window := s.calendar.window(now.UnixMilli())
+	tag := fmt.Sprintf("%d-%d-%d-%d-%d", m.Step, m.Floor.Rev, m.Books[0].Seq, window.ChangeAt, now.Unix()/15)
 	if cookie == nil && r.Method == "GET" && r.URL.Query().Get("since") == tag {
 		return reply{status: 204}
 	}
-	out := answer(200, s.view(m, 0, true, tag))
+	out := answer(200, s.view(m, 0, true, tag, window))
 	out.cookie = cookie
 	return out
 }
@@ -189,53 +187,11 @@ func (s *server) execute(m *Match, id int, o Order, practice bool, now int64) st
 	if o.Seat != id+1 || o.Number != m.Number || o.Step != m.Step || o.Round != m.Round {
 		return "行情已更新，请核对最新价格"
 	}
-	available := m.Phase == "waiting" || m.Phase == "done"
+	if !m.active(id) || m.Phase != "live" || !m.Human[id] {
+		return "当前无法操作该工位"
+	}
+	b := &m.Books[id]
 	switch o.Kind {
-	case "ready", "cancel":
-		if practice || !available {
-			return "本场已经开始"
-		}
-		s.ready[id] = o.Kind == "ready"
-	case "start":
-		if !available {
-			return "本场已经开始"
-		}
-		seats := [maxPlayers]bool{true}
-		if !practice {
-			seats = s.ready
-			for i := range seats {
-				if !s.online(i) || s.w.Accounts[i].Disabled {
-					seats[i] = false
-				}
-			}
-			if !seats[id] {
-				return "请先准备就绪"
-			}
-			s.ready = [maxPlayers]bool{}
-		}
-		if m.Phase == "done" {
-			*m = newMatch(m.Number+1, rand.IntN)
-		}
-		m.begin(now, s.speed, seats)
-	case "join":
-		// Only the authenticated owner can take over this seat. Leave its
-		// trades, cooldowns and results intact, including raids against it.
-		if practice || m.Phase != "live" || !m.active(id) || m.Human[id] {
-			return "当前无法接手人机"
-		}
-		m.Human[id] = true
-	case "confirm", "reopen":
-		if practice || m.Phase != "live" || !m.Human[id] {
-			return "当前不能确认"
-		}
-		if o.Seq != m.Books[id].Seq+1 {
-			return "持仓已更新，请核对后再确认"
-		}
-		m.Confirmed[id] = o.Kind == "confirm"
-		if m.Confirmed == m.Human {
-			m.Until = now
-			m.advance(now, s.speed, rand.IntN)
-		}
 	case "skip":
 		if !practice || m.Until == 0 {
 			return "仅练习中可提前揭晓"
@@ -243,33 +199,25 @@ func (s *server) execute(m *Match, id int, o Order, practice bool, now int64) st
 		m.Until = now
 		m.advance(now, s.speed, rand.IntN)
 	case "move", "stop", "strike", "shop", "smoke", "pulse", "steal", "liquidate":
-		first := practice && m.Phase == "waiting" && o.Kind == "move"
-		if !first && (m.Phase != "live" || !m.Human[id] || m.Confirmed[id]) {
-			return "当前不能行动，请检查开场与确认状态"
+		return m.act(id, o, s.calendar.window(now))
+	case "collect":
+		if o.Seq != b.Seq+1 {
+			return "账户已更新，请刷新后重试"
 		}
-		if message := m.act(id, o); message != "" {
-			return message
+		if b.Pending == 0 {
+			return "暂无分红可收取"
 		}
-		if first {
-			m.begin(now, s.speed, [maxPlayers]bool{true})
-		}
+		b.Cash += b.Pending
+		b.Banked += b.Pending
+		m.Floor.Agents[id].note(fmt.Sprintf("已收取 $%.2f 分红，存入美元账户。", float64(b.Pending)/100))
+		b.Pending = 0
+		b.Seq++
 	case "trade":
-		if m.Confirmed[id] {
-			return "本轮已确认，请先撤回确认"
-		}
-		first := practice && m.Phase == "waiting"
-		if !first && (m.Phase != "live" || !m.Human[id]) {
-			return "当前不能交易"
-		}
-		b := &m.Books[id]
 		if o.Seq != b.Seq+1 || o.Asset == nil {
 			return "委托已变动，请刷新后重试"
 		}
 		if err := b.order(m.prices(), m.Step, *o.Asset, o.Units, o.Side, o.Leverage); err != nil {
 			return err.Error()
-		}
-		if first {
-			m.begin(now, s.speed, [maxPlayers]bool{true})
 		}
 	default:
 		return "未知操作"
@@ -281,65 +229,49 @@ func (s *server) execute(m *Match, id int, o Order, practice bool, now int64) st
 // full rival books, trade records, or random draws for the next period.
 // A nearby runner only sees the amounts eligible for their raid.
 type SeatView struct {
-	Active                        bool
-	Name                          string
-	Online, Ready, Bot, Confirmed bool
-	Equity, Score                 int
+	Active        bool
+	Name          string
+	Online, Bot   bool
+	SafeUntil     int64
+	Equity, Score int
 }
 type Desk struct {
-	Floor                                  FactoryView
-	Demo, Paused, Watching                 bool
-	Tag, Phase, Username                   string
-	Number, Round, Step, Me, Steps, Rounds int
-	Duration, Remaining                    int64
-	Assets                                 [assetCount]Instrument
-	Signal                                 Signal
-	Quotes                                 []Quote
-	Seats                                  [maxPlayers]SeatView
-	Wallet                                 Wallet
-	Results                                []Result
+	Floor                           FactoryView
+	Demo, Paused, Watching          bool
+	Tag, Phase, Username            string
+	Number, Round, Step, Me, Hourly int
+	Raid                            raidWindow
+	Duration, Remaining             int64
+	Assets                          [assetCount]Instrument
+	Signal                          Signal
+	Quotes                          []Quote
+	Seats                           [maxPlayers]SeatView
+	Wallet                          Wallet
 }
 
-func (s *server) view(m *Match, id int, demo bool, tag string) Desk {
-	duration := m.interval()
-	if demo {
-		duration = practiceMS
-	}
-	d := Desk{Demo: demo, Paused: !demo && s.failed, Tag: tag, Phase: m.Phase, Number: m.Number, Round: m.Round, Step: m.Step, Me: id, Steps: steps, Rounds: rounds,
-		Remaining: max(0, m.Until-time.Now().UnixMilli()), Duration: duration / int64(s.speed), Assets: assetsList, Signal: news[m.Signal], Quotes: m.Quotes, Results: m.Results}
+func (s *server) view(m *Match, id int, demo bool, tag string, window raidWindow) Desk {
+	d := Desk{Demo: demo, Paused: !demo && s.failed, Tag: tag, Phase: m.Phase, Number: m.Number, Round: m.Round, Step: m.Step, Me: id, Raid: window,
+		Remaining: max(0, m.Until-window.Now), Duration: m.interval() / int64(s.speed), Assets: assetsList, Signal: news[m.Signal], Quotes: m.Quotes}
 	if !demo {
 		d.Username = s.w.Accounts[id].Username
 	}
-	d.Watching = m.Phase != "waiting" && !m.Human[id]
-	d.Floor = m.factoryView(id, d.Watching)
+	d.Watching = !m.Human[id]
+	d.Floor = m.factoryView(id, d.Watching, window)
 	if !d.Watching {
 		d.Wallet = m.Books[id]
+		d.Hourly = int(d.Wallet.weight() / 2000)
 	}
 	for i, b := range m.Books {
-		seat := SeatView{Active: m.active(i), Equity: b.value(m.prices()), Score: m.Score[i]}
-		if !seat.Active {
-			if !demo && m.Phase == "done" {
-				seat.Ready = s.ready[i] && s.online(i)
-			}
-			d.Seats[i] = seat
-			continue
-		}
-		if demo {
+		equity := b.value(m.prices())
+		seat := SeatView{Active: true, Equity: equity, Score: equity - m.Opening[i], SafeUntil: m.Floor.Agents[i].SafeUntil, Bot: !m.Human[i]}
+		if seat.Bot {
+			seat.Name = bots[i]
+		} else if demo {
 			seat.Name = "我"
-			seat.Bot = i != 0
-			seat.Online = i == 0
+			seat.Online = true
 		} else {
 			seat.Name = s.w.Accounts[i].Username
 			seat.Online = s.online(i)
-			seat.Ready = s.ready[i] && seat.Online
-			seat.Confirmed = m.Confirmed[i]
-			seat.Bot = !m.Human[i]
-			if m.Phase == "waiting" {
-				seat.Bot = !seat.Online || !s.w.claimed(i) || s.w.Accounts[i].Disabled
-			}
-		}
-		if seat.Bot {
-			seat.Name = bots[i]
 		}
 		d.Seats[i] = seat
 	}

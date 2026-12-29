@@ -4,9 +4,8 @@ import { usd, type Desk, type Plan } from './market'
 import Glyph from './Glyph.vue'
 import Mascot from './Mascot.vue'
 import FactoryMap from './FactoryMap.vue'
-import Trade from './Trade.vue'
 
-const props = defineProps<{ desk: Desk; plan: Plan; pending: boolean; seconds: number }>()
+const props = defineProps<{ desk: Desk; plan: Plan; pending: boolean }>()
 const emit = defineEmits<{
   order: [kind: string, extra?: object]
   show: [name: 'exchange' | 'shop' | 'wallet' | 'log' | 'cup' | 'events']
@@ -16,17 +15,26 @@ const zoom = ref(false)
 const frame = ref(0)
 const floor = computed(() => props.desk.Floor)
 const you = computed(() => floor.value.Self)
-const me = computed(() => props.desk.Seats[props.desk.Me])
 const target = computed(() => floor.value.Nearby)
 const enemy = computed(() => target.value >= 0 && target.value !== props.desk.Me)
 const players = computed(() => props.desk.Seats.map((s, i) => ({ ...s, id: i })).filter((s) => s.Active))
 const groups = computed(() => [0, 1, 2, 3].map((c) => players.value.filter((s) => s.id % 4 === c)))
 const live = computed(() => props.desk.Phase === 'live')
-const canPlay = computed(
-  () =>
-    !props.desk.Watching &&
-    ((live.value && !me.value.Confirmed) || (props.desk.Demo && props.desk.Phase === 'waiting')),
-)
+const canPlay = computed(() => live.value && !props.desk.Watching)
+const serverNow = computed(() => props.desk.Raid.Now + (frame.value - floor.value.Tick) * props.plan.TickMS)
+const open = computed(() => props.desk.Raid.Open && serverNow.value < props.desk.Raid.ChangeAt)
+const schedule = computed(() => {
+  const raid = props.desk.Raid
+  if (serverNow.value >= raid.ChangeAt) return '同步工位状态…'
+  if (open.value) return '工作日 08:00–18:00 可偷'
+  const next = new Date(raid.ChangeAt + 8 * 3600_000).toISOString().slice(5, 10).replace('-', '/')
+  return raid.Reason + ' · ' + next + ' 08:00 开放'
+})
+function protection(i: number) {
+  const seconds = Math.ceil((props.desk.Seats[i].SafeUntil - serverNow.value) / 1000)
+  if (seconds <= 0) return ''
+  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
+}
 const remaining = (until: number) =>
   Math.max(0, Math.ceil(((until - frame.value) * props.plan.TickMS) / 1000))
 const rest = computed(() => remaining(you.value.Stunned))
@@ -86,7 +94,7 @@ function send(kind: string, extra?: object) {
 }
 function move(cell: number) {
   if (!canPlay.value) {
-    emit('say', me.value.Confirmed ? '请先撤回确认' : '开场后才能行动')
+    emit('say', '暂时不能操作该工位')
     return
   }
   if (rest.value) {
@@ -192,21 +200,9 @@ onBeforeUnmount(() => {
             <span>{{ seat.Name ? usd(seat.Equity) : '等待同事' }}</span>
           </div>
           <div class="points">
-            <b>{{ seat.Score / 2 }} 分</b>
+            <b v-if="protection(seat.id)" class="shield"><Glyph name="shield" />{{ protection(seat.id) }}</b>
             <small>{{
-              seat.Ready
-                ? '已准备'
-                : seat.Confirmed
-                  ? '已确认'
-                  : seat.id === desk.Me && !desk.Watching
-                    ? '自己'
-                    : seat.Bot
-                      ? '人机'
-                      : !seat.Name
-                        ? '可加入'
-                        : seat.Online
-                          ? '在线'
-                          : '离线'
+              seat.id === desk.Me ? '自己' : seat.Bot ? '人机' : seat.Online ? '在线' : '离线'
             }}</small>
           </div>
         </div>
@@ -241,17 +237,9 @@ onBeforeUnmount(() => {
             <Glyph name="wallet" />持仓
           </button>
           <button :disabled="desk.Watching" @click="emit('show', 'log')"><Glyph name="log" />成交</button>
-          <button @click="emit('show', 'cup')"><Glyph name="cup" />比分</button>
+          <button @click="emit('show', 'cup')"><Glyph name="cup" />排行</button>
         </div>
-        <Trade
-          v-if="!canPlay"
-          :desk="desk"
-          :asset="0"
-          :seconds="seconds"
-          :pending="pending"
-          @order="(kind, extra) => emit('order', kind, extra)"
-        />
-        <template v-else>
+        <template v-if="canPlay">
           <div class="accounts">
             <div>
               <span>可用美元</span><strong>{{ usd(desk.Wallet.Cash) }}</strong>
@@ -260,14 +248,40 @@ onBeforeUnmount(() => {
               <span>可花收益</span><strong>{{ usd(floor.Profit) }}</strong>
             </div>
           </div>
+          <div class="dividend">
+            <div>
+              <span>待收分红</span><b>{{ usd(desk.Wallet.Pending) }}</b>
+              <small>{{
+                desk.Wallet.Pending >= 54000
+                  ? '已满，收取后继续累积'
+                  : desk.Hourly
+                    ? '每小时约 ' + usd(desk.Hourly) + ' · 收取后防偷'
+                    : desk.Demo
+                      ? '练习存档 · 持股可分红'
+                      : '持有股票，离线也有分红'
+              }}</small>
+            </div>
+            <button
+              :disabled="pending || desk.Paused || !desk.Wallet.Pending"
+              @click="emit('order', 'collect')"
+              aria-label="收取分红"
+            >
+              收取
+            </button>
+          </div>
           <div class="shop-actions">
             <button class="trade" @click="openMarket('exchange')"><Glyph name="trend" />炒股</button>
             <button @click="openMarket('shop')"><Glyph name="bag" />道具商店</button>
           </div>
+          <div class="schedule" :class="{ closed: !open }">
+            <Glyph :name="open ? 'clock' : 'shield'" />
+            <span>{{ schedule }}</span
+            ><small>UTC+8</small>
+          </div>
           <div class="infiltrate" v-if="enemy">
             <h3>{{ target + 1 }} 号工位 · {{ desk.Seats[target].Name }}</h3>
-            <p v-if="you.Raided[target]">本局已得分，换一个工位。</p>
-            <p v-else-if="remaining(floor.Protection)">工位保护剩余 {{ remaining(floor.Protection) }} 秒</p>
+            <p v-if="!open">保护期间不能偷取或卖出对方的股票。</p>
+            <p v-else-if="protection(target)">工位保护剩余 {{ protection(target) }}</p>
             <template v-else>
               <p v-if="floor.Stealable">
                 {{
@@ -278,7 +292,7 @@ onBeforeUnmount(() => {
                       : '你的净资产较高'
                 }}，最多可偷 {{ usd(Math.floor((32000 * floor.StealBps) / 10000)) }}
               </p>
-              <p v-else-if="floor.Stock.some(Boolean)">成功后返回起点并得 1 分</p>
+              <p v-else-if="floor.Stock.some(Boolean)">卖出款归对方，成功后回到起点</p>
               <button
                 v-if="floor.Stealable"
                 class="loot"
@@ -287,7 +301,12 @@ onBeforeUnmount(() => {
               >
                 偷取收益 {{ usd(floor.Stealable) }} · {{ floor.StealBps / 100 }}%
               </button>
-              <div v-if="floor.Stock.some(Boolean)" class="sale-options" role="group" aria-label="可卖出的股票">
+              <div
+                v-if="floor.Stock.some(Boolean)"
+                class="sale-options"
+                role="group"
+                aria-label="可卖出的股票"
+              >
                 <template v-for="(n, i) in floor.Stock" :key="i">
                   <button
                     v-if="n"
@@ -303,11 +322,7 @@ onBeforeUnmount(() => {
               </p>
             </template>
             <button
-              v-if="
-                you.Raided[target] ||
-                remaining(floor.Protection) ||
-                (!floor.Stock.some(Boolean) && !floor.Stealable)
-              "
+              v-if="!open || protection(target) || (!floor.Stock.some(Boolean) && !floor.Stealable)"
               @click="move(plan.Spawns[desk.Me])"
               :disabled="blocked"
             >
@@ -316,31 +331,32 @@ onBeforeUnmount(() => {
           </div>
           <div class="field-status" v-else>
             <div class="progress">
-              <h3>潜入工位</h3>
+              <h3>今日潜入</h3>
               <b>{{ floor.Players[desk.Me].Hits }} / {{ players.length - 1 }}</b>
             </div>
             <div class="targets" :class="{ many: players.length > 4 }">
               <button
                 v-for="{ id: i, Name: name } in players"
                 :key="i"
-                :title="name"
-                :class="{ complete: you.Raided[i] }"
+                :title="protection(i) ? name + ' · 受保护 ' + protection(i) : name"
+                :class="{ complete: protection(i) }"
                 @click="move(i === desk.Me ? plan.Spawns[i] : plan.Desks[i])"
                 :disabled="blocked"
               >
-                {{ i === desk.Me ? '自己' : you.Raided[i] ? '✓ ' + (i + 1) : i + 1 + ' 号' }}
+                <Glyph v-if="protection(i)" name="shield" />{{
+                  i === desk.Me ? '自己' : i + 1 + (protection(i) ? '' : ' 号')
+                }}
               </button>
             </div>
-            <p>潜到其他工位，偷取利润或卖出对手的股票。</p>
+            <p v-if="protection(desk.Me)">我的工位受保护 · {{ protection(desk.Me) }}</p>
+            <p v-else>
+              {{ open ? '潜入后可偷分红、利润或卖出对手股票。' : '工位受保护，持仓照常涨跌和分红。' }}
+            </p>
           </div>
           <div class="action-set">
             <div class="hint" role="status" :class="{ alert: you.Alert || rest }">{{ status }}</div>
             <div class="attack-row">
-              <button
-                :disabled="!live || blocked || closeTarget < 0"
-                @click="send('strike')"
-                class="strike"
-              >
+              <button :disabled="!live || blocked || closeTarget < 0" @click="send('strike')" class="strike">
                 <Glyph name="skull" />{{ cloak ? '近身击杀' : '背后击杀' }} <kbd>E</kbd>
               </button>
               <button :disabled="!you.Path?.length || blocked" @click="stopMoving" aria-label="停止移动">
@@ -360,9 +376,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <button class="record" @click="emit('show', 'events')">
-            <Glyph name="log" /><span>{{
-              you.Messages?.[0] || '行动记录 · 击杀 ' + you.Kills + ' 次'
-            }}</span
+            <Glyph name="log" /><span>{{ you.Messages?.[0] || '行动记录 · 击杀 ' + you.Kills + ' 次' }}</span
             ><b>›</b>
           </button>
         </template>
@@ -1028,6 +1042,113 @@ kbd {
 @media (max-width: 375px) {
   .crowded .operator .mascot {
     display: none;
+  }
+}
+.dividend,
+.schedule,
+.points .shield {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.schedule,
+.dividend {
+  grid-column: 1/-1;
+  font-size: 13px;
+}
+.dividend {
+  justify-content: space-between;
+  border-block: 1px dashed #ccc;
+  padding: 8px 0;
+}
+.dividend b {
+  margin-left: 8px;
+  font-size: 16px;
+}
+.dividend small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: #555;
+}
+.dividend button {
+  background: var(--ink);
+  color: white;
+  min-width: 60px;
+  min-height: 34px;
+}
+.dividend button:disabled {
+  background: #eee;
+  color: #666;
+  opacity: 1;
+}
+.schedule {
+  justify-content: center;
+  line-height: 1.4;
+  font-weight: 600;
+}
+.schedule small {
+  font-size: 10px;
+  font-weight: 500;
+  color: #666;
+}
+.schedule svg {
+  width: 16px;
+  height: 16px;
+}
+.points .shield svg,
+.targets button svg {
+  width: 12px;
+  height: 12px;
+}
+.schedule.closed {
+  border-inline: 3px solid currentColor;
+}
+@media (max-width: 800px) {
+  .dividend {
+    padding: 5px 0;
+  }
+  .dividend button {
+    min-height: 30px;
+  }
+  .schedule {
+    font-size: 12px;
+  }
+  .targets button.complete {
+    gap: 1px;
+  }
+}
+@media (min-width: 801px) and (max-height: 840px) {
+  .control {
+    padding: 9px 0 11px;
+    gap: 6px;
+  }
+  .control :deep(.match) {
+    gap: 2px;
+  }
+  .paper {
+    padding: 9px 15px;
+    gap: 7px;
+  }
+  .tools button {
+    min-height: 32px;
+  }
+  .dividend {
+    padding: 6px 0;
+  }
+  .shop-actions button {
+    min-height: 40px;
+  }
+  .field-status,
+  .infiltrate {
+    padding: 10px;
+  }
+  .targets {
+    margin: 7px 0;
+  }
+  .hint {
+    margin-bottom: 5px;
   }
 }
 </style>

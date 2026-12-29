@@ -6,7 +6,7 @@ try {
   const url = await h.start('-admin', '127.0.0.1:0')
   const p = await h.newPage(1366, 768)
   await p.goto(url)
-  await btn(p, '开始练习').waitFor()
+  await btn(p, '提前揭晓').waitFor()
   assert.equal(await p.title(), '这次真存定期了')
   assert.equal(await p.locator('.operator').count(), 8)
   assert.equal(await p.locator('canvas').count(), 0)
@@ -20,8 +20,7 @@ try {
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), width)
     assert.ok(
       await p.evaluate(
-        () =>
-          document.querySelector('.slot-3 .identity span').getBoundingClientRect().bottom <= innerHeight,
+        () => document.querySelector('.slot-3 .identity span').getBoundingClientRect().bottom <= innerHeight,
       ),
     )
     await shot(p, 'table-' + width)
@@ -60,28 +59,27 @@ try {
   assert.equal(await p.locator('dialog .line').count(), 4)
   await btn(p, '关闭').click()
   await shot(p, 'practice-live')
-  for (let round = 1; round <= 3; round++) {
-    for (let i = 0; i < 8; i++) {
-      const response = p.waitForResponse(
-        (r) => r.url().endsWith('/api/demo') && r.request().method() === 'POST',
-      )
-      await btn(p, '提前揭晓').click()
-      const result = await response
-      assert.ok(result.ok())
-      assert.equal((await result.json()).Step, i + 1)
-    }
-    await p.getByRole('dialog').waitFor()
-    if (round < 3) {
-      await btn(p, /下一局 · /).click()
-      await btn(p, '提前揭晓').waitFor()
-      assert.equal(await p.locator('.accounts strong').first().innerText(), '$10,000.00')
-    }
+  const getPractice = async () => (await p.request.get(url + 'api/demo')).json()
+  let tape = await getPractice()
+  for (let i = 0; i < 27; i++) {
+    const response = p.waitForResponse(
+      (r) => r.url().endsWith('/api/demo') && r.request().method() === 'POST',
+    )
+    await btn(p, '提前揭晓').click()
+    const result = await response
+    assert.ok(result.ok())
+    const next = await result.json()
+    assert.equal(next.Step, tape.Step + 1)
+    assert.equal(next.Phase, 'live')
+    assert.equal(next.Wallet.Cash, 999920)
+    tape = next
   }
+  assert.equal(tape.Quotes.length, 40)
+  await btn(p, '排行').click()
+  await p.getByText('今日盈亏', { exact: true }).waitFor()
   await shot(p, 'score')
   await btn(p, '返回工厂').click()
-  await btn(p, '再来一场').click()
-  await btn(p, '提前揭晓').waitFor()
-  console.log('PASS monochrome layouts, practice, gold, stock caps, settlement and replay')
+  console.log('PASS monochrome layouts, gold, stock caps, continuous trading and daily standings')
   const strikeButton = p.locator('.strike:enabled')
   await strikeButton.waitFor({ timeout: 12000 })
   const hit = p.waitForResponse(
@@ -94,16 +92,28 @@ try {
   const afterStrike = await (await hit).json()
   assert.equal(afterStrike.Floor.Self.Kills, 1)
   assert.equal(afterStrike.Floor.Profit, 0)
-  assert.equal(afterStrike.Wallet.Cash, 1000000)
+  assert.equal(afterStrike.Wallet.Cash, 999920)
   const sneak = await h.newPage(1366, 768)
   await sneak.goto(url)
   await btn(sneak, '2 号').click()
   const demoState = async () => (await sneak.request.get(url + 'api/demo')).json()
-  const liquidate = btn(sneak, /^卖出.+\d+ 股$/).first()
-  await liquidate.waitFor({ timeout: 14000 })
-  await shot(sneak, 'raid')
-  await liquidate.click()
-  await until(async () => (await demoState()).Floor.Self.Raided[1], 'opposing desk')
+  await sneak.locator('.infiltrate').waitFor({ timeout: 14000 })
+  if ((await demoState()).Raid.Open) {
+    const liquidate = btn(sneak, /^卖出.+\d+ 股$/).first()
+    await liquidate.waitFor()
+    await shot(sneak, 'raid')
+    await liquidate.click()
+    await until(async () => (await demoState()).Floor.Self.Raided[1], 'opposing desk')
+    const raided = await demoState()
+    assert.ok(raided.Seats[1].SafeUntil - raided.Raid.Now > 3590000)
+    await sneak.locator('.points .shield').waitFor()
+    await shot(sneak, 'protection')
+  } else {
+    await sneak.getByText(/保护期间不能偷取/).waitFor()
+    assert.equal(await sneak.locator('.sale-options,.loot').count(), 0)
+    await shot(sneak, 'protected-hours')
+    await btn(sneak, '走回自己工位').click()
+  }
   assert.equal((await demoState()).Wallet.Cash, 1000000)
   await sneak.keyboard.press('b')
   await btn(sneak, '黄金兑换').waitFor()
@@ -125,15 +135,12 @@ try {
     await g.getByLabel('确认密码').fill('test-password-42')
     if (i === 0) await shot(g, 'register')
     await btn(g, '注册并进入').click()
-    await btn(g, '准备就绪').click()
-    await btn(g, '取消准备').waitFor()
+    await btn(g, '炒股').waitFor()
     assert.equal((await h.state(g)).Me, i)
   }
   const [first, second] = guests
   await first.reload()
-  await first.getByText(/8 \/ 8 已准备/).waitFor()
-  await btn(first, '开始比赛').click()
-  await btn(first, '2 号').click()
+  await first.getByText(/8 人 · 0 人机/).waitFor()
   await Promise.all(guests.map((g) => btn(g, '炒股').waitFor()))
   await btn(first, '炒股').click()
   await btn(second, '炒股').click()
@@ -141,9 +148,6 @@ try {
   await btn(second, '买入英特尔').click()
   await until(async () => (await h.state(first)).Seats[1].Equity === 999960, 'second buy')
   await btn(second, '关闭').click()
-  await btn(second, /结束本轮/).click()
-  await btn(second, '撤回确认').click()
-  await btn(second, /结束本轮/).waitFor()
   assert.equal(await second.locator('.terminal').count(), 8)
   assert.equal(await second.locator('.operator').count(), 8)
   await until(
@@ -154,16 +158,9 @@ try {
   await btn(first, '买入英特尔').click()
   await until(async () => (await h.state(first)).Wallet.Held[0] === 22, 'first buy')
   await btn(first, '关闭').click()
-  // A 10-share position exposes only the three shares that can be sold.
-  await btn(first, '卖出英特尔 3 股').click({ timeout: 12000 })
-  await until(async () => (await h.state(first)).Floor.Self.Raided[1], 'multiplayer raid')
-  const victim = (await h.state(second)).Wallet
-  assert.equal(victim.Held[0], 7)
-  assert.equal(victim.Cash, 971948)
-  assert.equal(victim.Fills[0].Forced, true)
-  await btn(second, '成交').click()
-  await second.getByText(/被卖出 3 股/).waitFor()
-  await btn(second, '关闭').click()
+  assert.equal((await h.state(first)).Hourly, 88)
+  await first.getByText(/每小时约 .*0.88/).waitFor()
+  assert.equal((await h.state(second)).Wallet.Held[0], 10)
   assert.equal(await first.evaluate(() => document.documentElement.scrollWidth), 390)
   await shot(first, 'office-phone')
   await guests[6].setViewportSize({ width: 1366, height: 768 })
@@ -194,15 +191,11 @@ try {
   await shot(extra, 'position')
   await btn(extra, '关闭').click()
   console.log('PASS 8th player 3x buy, net equity, partial repayment and unleveraged gold')
-  console.log('PASS two live players, correct net proceeds, forced sale marked on recipient')
-  for (const g of guests) {
-    const response = g.waitForResponse(
-      (r) => r.url().endsWith('/api/order') && r.request().postDataJSON().Kind === 'confirm',
-    )
-    await btn(g, /结束本轮/).click()
-    assert.ok((await response).ok())
-  }
-  assert.equal((await h.state(first)).Step, 1)
+  console.log('PASS live player sync and hourly dividends')
+  await until(async () => (await h.state(extra)).Wallet.Pending > 0, 'real-time dividend accrual', 22000)
+  await extra.reload()
+  await btn(extra, '收取分红').click()
+  await until(async () => (await h.state(extra)).Wallet.Banked > 0, 'collect dividend')
   await first.reload()
   await btn(first, '持仓').click()
   await first.getByText('22 股', { exact: true }).last().waitFor()
@@ -232,9 +225,7 @@ try {
   await guests[7].getByLabel('密码', { exact: true }).fill('test-password-42')
   await btn(guests[7], '登录并进入').click()
   await btn(guests[7], '炒股').waitFor()
-  console.log(
-    'PASS eight accounts, presence, quote sync, confirmation, private admin, forced logout and login',
-  )
+  console.log('PASS eight accounts, presence, quote sync, collection, private admin, forced logout and login')
   assert.deepEqual(
     h.errors.filter((m) => !m.includes('401')),
     [],

@@ -34,7 +34,7 @@ const sheets = {
   tutorial: '新手教学',
   wallet: '我的持仓',
   log: '成交记录',
-  cup: '比赛成绩',
+  cup: '今日排行',
 }
 type Sheet = keyof typeof sheets
 const sheet = ref<Sheet>('help')
@@ -48,12 +48,10 @@ const countdown = computed(() =>
     ? seconds.value + 's'
     : Math.floor(seconds.value / 60) + ':' + String(seconds.value % 60).padStart(2, '0'),
 )
-const confirmed = computed(() => desk.value!.Seats.filter((s) => s.Confirmed).length)
 const humans = computed(() => desk.value!.Seats.filter((s) => s.Active && !s.Bot).length)
 const selected = computed(() => desk.value!.Assets[asset.value])
 // Keep the server's instrument IDs stable, but group all stocks before gold.
 const tickers = computed(() => [...desk.value!.Assets.keys()].filter((i) => i !== gold).concat(gold))
-const leader = computed(() => Math.max(...desk.value!.Seats.map((s) => s.Score)))
 const quantities = computed(() => desk.value!.Wallet.Held.flatMap((n, i) => (n ? [i] : [])))
 const podium = computed(() =>
   desk
@@ -65,6 +63,7 @@ let timeout: number,
   messageTimer: number,
   timer: number,
   due = 0,
+  windowChange = 0,
   generation = 0
 function say(message: string) {
   toast.value = message
@@ -100,7 +99,9 @@ function schedule() {
   const idlePractice =
     isPractice.value &&
     (!live || (!walking && state && state.Floor.Self.Cell === plan.value?.Spawns[state.Me]))
-  const delay = offline.value ? 3500 : Math.min(left, idlePractice ? Infinity : step)
+  const delay = offline.value
+    ? 3500
+    : Math.min(left, Math.max(160, windowChange - performance.now() + 50), idlePractice ? Infinity : step)
   if (Number.isFinite(delay)) timeout = window.setTimeout(() => refresh(), delay)
 }
 function update(data: Desk) {
@@ -109,19 +110,13 @@ function update(data: Desk) {
   if (prev && message && prev.Floor.Self.Messages?.[0] !== message) say(message)
   desk.value = data
   offline.value = false
+  windowChange = performance.now() + data.Raid.ChangeAt - data.Raid.Now
   due = data.Remaining ? performance.now() + data.Remaining : 0
   changeClock()
   if (!prev && location.pathname === '/tutorial') {
     nextTick(() => show('tutorial'))
     return
   }
-  if (sheet.value === 'tutorial' && modal.value?.open) return
-  if (data.Phase === 'done' && prev?.Phase !== 'done') nextTick(() => show('cup'))
-  if (prev && (data.Round !== prev.Round || data.Number !== prev.Number)) {
-    modal.value?.close()
-    say('第 ' + data.Round + ' 局开盘，本金已重置')
-  }
-  if (data.Phase === 'break' && prev?.Phase !== 'break') nextTick(() => show('cup'))
 }
 function failed(e: unknown) {
   if (e instanceof RequestError && e.status === 401) {
@@ -166,7 +161,6 @@ async function order(kind: string, extra: object = {}) {
       ...extra,
     })
     update(data)
-    if (kind === 'join') say('已接手 ' + (d.Me + 1) + ' 号工位，可在「持仓」查看股票')
     if (kind === 'trade') {
       const fill = data.Wallet.Fills![0]
       say(
@@ -270,39 +264,20 @@ onBeforeUnmount(() => {
       :desk="desk"
       :plan="plan"
       :pending="busy || offline"
-      :seconds="seconds"
       @order="order"
       @show="show"
       @say="say"
     >
       <div class="match">
         <div class="round-title">
-          <span>{{
-            desk.Demo ? '单人练习' : desk.Watching && desk.Phase !== 'done' ? '联机观战' : '联机对战'
-          }}</span>
-          <i></i><b>第 {{ desk.Round }} / {{ desk.Rounds }} 局</b>
+          <span>{{ desk.Demo ? '单人练习' : '常驻联机' }}</span>
+          <i></i
+          ><b>{{ desk.Demo ? '临时存档' : humans + ' 人 · ' + (desk.Seats.length - humans) + ' 人机' }}</b>
         </div>
         <div v-if="offline || desk.Paused" class="phase warn">{{ offline ? '正在重连' : '存档暂停' }}</div>
-        <div v-else-if="desk.Phase === 'waiting'" class="phase">
-          <button v-if="desk.Demo" class="begin" :disabled="busy" @click="order('start')">
-            <Glyph name="start" />开始练习
-          </button>
-          <span v-else>等待开场</span>
-        </div>
-        <div v-else-if="desk.Phase === 'done'" class="phase">比赛结束</div>
         <div v-else class="phase">
-          <span>{{
-            desk.Phase === 'break' ? '下局开盘' : '第 ' + (desk.Step + 1) + ' / ' + desk.Steps + ' 轮'
-          }}</span>
+          <span>下次报价</span>
           <b :class="{ warn: seconds <= 3 }"><Glyph name="clock" />{{ countdown }}</b>
-          <button
-            v-if="!desk.Demo && !desk.Watching && desk.Phase === 'live'"
-            class="next confirm"
-            :disabled="busy || offline || desk.Seats[desk.Me].Confirmed"
-            @click="order('confirm')"
-          >
-            {{ desk.Seats[desk.Me].Confirmed ? '已确认' : '结束本轮' }} {{ confirmed }}/{{ humans }}
-          </button>
           <button
             v-if="desk.Demo"
             class="next"
@@ -328,17 +303,12 @@ onBeforeUnmount(() => {
       <div v-if="desk" class="inside">
         <div class="modal-heading">
           <h2 id="sheet-title">{{ sheets[sheet] }}</h2>
-          <span v-if="sheet === 'exchange' && desk.Phase === 'live'" class="quote-clock">
+          <span v-if="sheet === 'exchange'" class="quote-clock">
             <span>可花收益 {{ usd(desk.Floor.Profit) }} · </span>下次报价 {{ countdown }}
           </span>
           <button aria-label="关闭" @click="modal?.close()"><Glyph name="close" /></button>
         </div>
-        <Tutorial
-          v-if="sheet === 'tutorial' && plan"
-          :plan="plan"
-          :running="desk.Phase === 'live' || desk.Phase === 'break'"
-          @finish="modal?.close()"
-        />
+        <Tutorial v-if="sheet === 'tutorial' && plan" :plan="plan" @finish="modal?.close()" />
         <div v-else-if="sheet === 'exchange'" class="surface">
           <section class="market">
             <div class="tickers" aria-label="交易品种">
@@ -374,11 +344,12 @@ onBeforeUnmount(() => {
             </div>
             <QuoteChart :quotes="desk.Quotes" :id="asset" :step="desk.Step" />
             <div class="chart-caption">
-              <span>盘前走势</span><span>{{ desk.Step ? '最新报价' : '开盘价' }}</span>
+              <span>最近 {{ desk.Quotes.length }} 个报价</span
+              ><span>{{ desk.Step ? '最新报价' : '开盘价' }}</span>
             </div>
             <div class="bulletin">
-              <Glyph name="news" /><b>{{ desk.Step === desk.Steps ? '本局收盘' : desk.Signal.News }}</b
-              ><span>{{ desk.Step === desk.Steps ? '按收盘价计算净资产' : desk.Signal.Hint }}</span>
+              <Glyph name="news" /><b>{{ desk.Signal.News }}</b
+              ><span>{{ desk.Signal.Hint }}</span>
             </div>
             <small class="simulated">公司名称和代码取自现实，行情与消息均为游戏模拟。</small>
           </section>
@@ -388,7 +359,7 @@ onBeforeUnmount(() => {
         <template v-else-if="sheet === 'shop'">
           <p>
             可花收益 <b>{{ usd(desk.Floor.Profit) }}</b
-            >。卖出盈利的股票或从对手工位偷取收益后可购买。道具只在本局有效。
+            >。收取分红、卖股获利或偷取收益后可购买。道具可以留到明天。
           </p>
           <div class="line purchase" v-for="item in plan?.Catalog" :key="item.Code">
             <Glyph :name="item.Code === 'lock' ? 'shield' : item.Code" />
@@ -415,13 +386,29 @@ onBeforeUnmount(() => {
         </template>
         <template v-else-if="sheet === 'events'">
           <p>
-            本局击杀 {{ desk.Floor.Self.Kills }} 次，成功潜入 {{ desk.Floor.Players[desk.Me].Hits }} 个工位。
+            累计击杀 {{ desk.Floor.Self.Kills }} 次，今天成功潜入
+            {{ desk.Floor.Players[desk.Me].Hits }} 个工位。
           </p>
           <div class="line" v-for="(message, i) in desk.Floor.Self.Messages" :key="i">{{ message }}</div>
-          <p v-if="!desk.Floor.Self.Messages?.length">本局还没有行动记录。</p>
+          <p v-if="!desk.Floor.Self.Messages?.length">还没有行动记录。</p>
         </template>
         <template v-else-if="sheet === 'help'">
           <div class="rules">
+            <h3>什么时候能偷？</h3>
+            <p>
+              仅工作日 08:00 至 18:00
+              前（UTC+8）可偷取和强制卖股。周末、节假日和下班后工位受保护，调休补班按工作日。交易、分红和收取全天开放。
+            </p>
+            <h3>下班持股，上班收分红</h3>
+            <p>
+              联机市场每 3
+              分钟报价。离线后股票继续涨跌，持有股票按实际时间分红。只按自有资金计算，最多计入按参考价折算的自付本金。前
+              $5,000 每小时 0.1%，再往上 $5,000 减半。黄金不分红。
+            </p>
+            <p>
+              待收分红最高
+              $540，收取后转入美元账户，可以买道具，也不会被偷。上班前也能收。加杠杆不会放大分红，离线时仍可能触发平仓。
+            </p>
             <h3>从工位出发</h3>
             <p>
               每个角落最多两台编号电脑。点地面或目标工位自动寻路，也能用 WASD
@@ -434,19 +421,21 @@ onBeforeUnmount(() => {
             </p>
             <h3>到对方电脑旁二选一</h3>
             <p>
-              双方净资产相同时可偷对方可花收益的 25%。对手每比你富 $100，比例提高 1.5 个百分点，反之降低。最低
-              10%，最高 40%，只计算前 $320
-              可花收益。或者卖掉对方一只股票的四分之一，向上取整，扣费还款后余款归对方。不能动黄金。成功后回到起点，对方获得
-              20 秒保护。每局对同一工位只能成功一次。
+              可偷未收分红和可用的已实现利润，优先扣分红，最多按 $320 计算。双方净资产相同时可偷
+              25%。对手每比你富 $100，比例提高 1.5 个百分点，反之降低。最低 10%，最高 40%。
+            </p>
+            <p>
+              也可以卖掉对方一只股票的四分之一，向上取整，扣费还款后余款归对方。不能动黄金。任一操作成功后回到起点，对方工位对所有人保护
+              60 分钟。工位锁挡下入侵后保护 15 分钟。
             </p>
             <h3>用股票利润买道具</h3>
             <p>
-              按 B 打开行情。每局本金 $10,000，1 倍时单股限仓折合开盘价 $4,000。整股买卖各收 0.1%
+              按 B 打开行情。新账号本金 $10,000，1 倍时单股限仓折合参考价 $4,000。整股买卖各收 0.1%
               手续费，向上取整到美分。美元与黄金按 0.1
               克免手续费互换。消息只影响下一次涨跌的概率。所有报价和资金均为虚构。
             </p>
             <p>
-              净卖股利润加上偷到的收益，减去买道具的花费和被偷的金额，最多可用当前美元余额。按 1
+              可花收益包括已收分红、净卖股利润和偷到的收益，扣除花费和被偷的部分，最多可用当前美元余额。按 1
               使用烟雾弹，按 2 使用脉冲器。工位锁安装后自动生效。
             </p>
             <h3>股票杠杆</h3>
@@ -454,15 +443,13 @@ onBeforeUnmount(() => {
               首次买入可选 1、2、3 倍，可买股数上限按倍数增加。2 倍支付一半本金，3
               倍支付三分之一，手续费按全额收取。黄金不能加杠杆。卖出按比例还款，清仓后可换倍数。每次报价后，若扣费还款后的持仓净值不超过初始自付成本的一半，系统自动卖清该股。净资产和偷取比例都扣除融资欠款。
             </p>
-            <h3>三局比总分</h3>
+            <h3>今日排行</h3>
             <p>
-              每局 8 轮。净资产每超过一人得 1 分，平手各 0.5 分。每成功潜入一个不同工位再得 1
-              分，每局最高分为对手人数的两倍。下局重置资金、道具和位置，总分并列可共享第一。
+              按今日净资产变化排名。每天 00:00（UTC+8）刷新排行和潜入计数，资金、持仓、道具和工位保护保留。
             </p>
             <p>
-              1 至 8 人均可开场。空位由人机补齐，人机会交易、参与排名，也能被潜入，但不会主动偷袭。
-              中途登录可接手自己工位的人机，继承持仓和分数。单人每轮 15 秒，多人每轮 3 分钟。
-              所有真人结束本轮即可提前更新报价。练习可单独快进。打开交易页不会暂停巡逻。
+              最多 8 人，空位由人机交易，参与排名但不会主动偷袭。登录后保留个人存档。单人练习每 15
+              秒报价，可以快进，闲置 30 分钟后清空。打开交易页不会暂停巡逻。
             </p>
           </div>
         </template>
@@ -470,6 +457,21 @@ onBeforeUnmount(() => {
           <div class="line">
             <span>可用美元</span><b>{{ usd(desk.Wallet.Cash) }}</b>
           </div>
+          <div class="line">
+            <div>
+              待收分红<small>每小时约 {{ usd(desk.Hourly) }} · 上限 $540</small>
+            </div>
+            <b>{{ usd(desk.Wallet.Pending) }}</b>
+          </div>
+          <button
+            class="action"
+            v-if="desk.Wallet.Pending"
+            :disabled="offline || busy || desk.Paused"
+            @click="order('collect')"
+          >
+            收取分红
+          </button>
+          <p>已收取的分红不会被偷。黄金不参与分红，借款不增加分红。</p>
           <div class="line" v-if="desk.Wallet.Loans.some(Boolean)">
             <span>融资欠款</span><b>{{ usd(desk.Wallet.Loans.reduce((a, b) => a + b, 0)) }}</b>
           </div>
@@ -490,16 +492,16 @@ onBeforeUnmount(() => {
             </div>
           </button>
           <div class="line">
-            <b>本局净资产</b><strong>{{ usd(desk.Seats[desk.Me].Equity) }}</strong>
+            <b>净资产（含待收分红）</b><strong>{{ usd(desk.Seats[desk.Me].Equity) }}</strong>
           </div>
         </template>
         <template v-else-if="sheet === 'log'">
-          <p v-if="!desk.Wallet.Fills?.length">本局还没有成交。</p>
-          <p v-else>本局最近 12 笔成交，黄金报价按克显示。</p>
+          <p v-if="!desk.Wallet.Fills?.length">还没有成交。</p>
+          <p v-else>最近 12 笔成交，黄金报价按克显示。</p>
           <div class="line" v-for="(fill, i) in desk.Wallet.Fills" :key="i">
             <div>
               {{ desk.Assets[fill.Asset].Name
-              }}<small>第 {{ fill.Step }} 轮 · {{ price(fill.Price, fill.Asset) }}</small>
+              }}<small>报价 #{{ fill.Step }} · {{ price(fill.Price, fill.Asset) }}</small>
             </div>
             <div>
               {{
@@ -514,36 +516,17 @@ onBeforeUnmount(() => {
           </div>
         </template>
         <template v-else>
-          <h3 v-if="desk.Phase === 'done'">
-            {{
-              podium
-                .filter((p) => p.Score === leader)
-                .map((p) => p.Name)
-                .join('、')
-            }}
-            获胜
-          </h3>
-          <p v-else>
-            {{
-              desk.Phase === 'break'
-                ? '本局已收盘，下一局本金重置。'
-                : '每超过一名对手得 1 分，成功潜入每个不同工位再得 1 分。'
-            }}
-          </p>
-          <div class="line result">
-            <span>玩家</span><span v-for="n in desk.Rounds" :key="n">第{{ n }}局</span><b>总分</b>
-          </div>
+          <p>按今天的净资产变化排名。每天 00:00（UTC+8）重新计榜，保留所有资产。</p>
+          <div class="line result"><span>工位</span><span>净资产</span><b>今日盈亏</b></div>
           <div class="line result" v-for="p in podium" :key="p.id">
-            <span>{{ p.Name || '空位' }}<small v-if="p.Bot">人机</small></span>
-            <span v-for="n in desk.Rounds" :key="n">{{
-              desk.Results?.[n - 1] ? desk.Results[n - 1].Points[p.id] / 2 : '—'
-            }}</span>
-            <b>{{ p.Score / 2 }}</b>
+            <span
+              >{{ p.id + 1 }} · {{ p.Name
+              }}<small>{{ p.Bot ? '人机' : p.Online ? '在线' : '离线' }}</small></span
+            >
+            <span>{{ usd(p.Equity) }}</span
+            ><b>{{ p.Score > 0 ? '+' : '' }}{{ usd(p.Score) }}</b>
           </div>
-          <button v-if="desk.Phase === 'break' && desk.Demo" class="action" @click="order('skip')">
-            下一局 · {{ seconds }}s
-          </button>
-          <button v-else class="action" @click="modal?.close()">返回工厂</button>
+          <button class="action" @click="modal?.close()">返回工厂</button>
         </template>
       </div>
       <div class="modal-toast" role="status" v-if="toast">{{ toast }}</div>

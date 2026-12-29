@@ -19,7 +19,7 @@ func TestRelativeWealthLoot(t *testing.T) {
 		victim.Cash += 50000
 		victim.Realized = 50000
 		thief.Cash = victim.Cash - tc.delta
-		preview := m.factoryView(0, false)
+		preview := m.factoryView(0, false, raidWindow{Open: true, Now: 1})
 		if preview.StealBps != tc.bps || preview.Stealable != tc.want {
 			t.Fatal(tc, preview.StealBps, preview.Stealable)
 		}
@@ -30,7 +30,7 @@ func TestRelativeWealthLoot(t *testing.T) {
 			t.Fatal("gold changed wealth")
 		}
 		sum := thief.Cash + victim.Cash
-		if msg := m.act(0, Order{Kind: "steal", Serial: 1, Target: 2}); msg != "" {
+		if msg := m.act(0, Order{Kind: "steal", Serial: 1, Target: 2}, raidWindow{Open: true, Now: 1}); msg != "" {
 			t.Fatal(msg)
 		}
 		if thief.availableProfit() != tc.want || thief.Cash+victim.Cash != sum || victim.Realized != 50000-tc.want {
@@ -69,7 +69,7 @@ func TestLeveragedTradesAndRaids(t *testing.T) {
 	m.Quotes[len(m.Quotes)-1][0] = 4200
 	m.Floor.Agents[0].Cell = terminals[1]
 	asset := 0
-	if msg := m.act(0, Order{Kind: "liquidate", Serial: 1, Target: 2, Asset: &asset}); msg != "" {
+	if msg := m.act(0, Order{Kind: "liquidate", Serial: 1, Target: 2, Asset: &asset}, raidWindow{Open: true, Now: 1}); msg != "" {
 		t.Fatal(msg)
 	}
 	if book.Held[0] != 225 || book.Loans[0] != 600000 || book.Realized != 14385 || book.Fills[0].Loan != 200000 || !book.Fills[0].Forced || m.Books[0].Cash != startCash {
@@ -98,7 +98,7 @@ func TestMarginLiquidationAndRounding(t *testing.T) {
 	if err := b.trade(m.prices(), 0, 1, 1, "buy"); err != nil {
 		t.Fatal(err)
 	}
-	m.Quotes[len(m.Quotes)-1][0] = 3400
+	m.Quotes[len(m.Quotes)-1][0] = 3340
 	m.checkMargin()
 	if b.Held[0] != 300 {
 		t.Fatal("premature liquidation")
@@ -134,14 +134,12 @@ func TestEightSeatsAndSparseRoster(t *testing.T) {
 			s.w.Accounts[i] = newAccount(testCredentials(i))
 		}
 		m := &s.w.Market
-		m.begin(time.Now().UnixMilli(), 1, players)
-		count := m.participants()
-		if count != maxPlayers {
-			t.Fatal(count)
+		for _, i := range ids {
+			m.occupy(i, time.Now().UnixMilli())
 		}
 		m.Floor.Agents[2].Cell = terminals[4]
 		if !players[4] {
-			v := m.factoryView(2, false)
+			v := m.factoryView(2, false, raidWindow{Open: true, Now: 1})
 			if v.Nearby != 4 || v.Stock[0] == 0 || v.Stock[gold] != 0 {
 				t.Fatal("secondary bot desk not available", v)
 			}
@@ -157,29 +155,14 @@ func TestEightSeatsAndSparseRoster(t *testing.T) {
 			t.Fatal("leverage reload", err)
 		}
 		m.Floor.Agents[2].home(2)
-		for m.Phase != "done" {
+		for range 48 {
 			m.advance(m.Until, 1, seeded())
 			if err := s.w.validate(); err != nil {
 				t.Fatal(err)
 			}
-			if m.Phase == "live" && m.Step == 0 && m.Books[7].Loans[0] != 0 {
-				t.Fatal("debt survived reset")
-			}
 		}
-		if len(m.Results) != 3 {
-			t.Fatal(m.Results)
-		}
-		for _, res := range m.Results {
-			sum := 0
-			for i, pts := range res.Points {
-				if !m.active(i) && (pts != 0 || res.Equity[i] != 0) {
-					t.Fatal("inactive seat scored")
-				}
-				sum += pts
-			}
-			if sum != count*(count-1) {
-				t.Fatal("points", sum)
-			}
+		if m.Step != 48 || m.Phase != "live" {
+			t.Fatal("market stopped")
 		}
 	}
 }
@@ -226,7 +209,7 @@ func TestUpgradeFactoryV31(t *testing.T) {
 		t.Fatal(prev, err)
 	}
 	a := upgraded.Market.Floor.Agents[1]
-	if a.Smokes != 2 || a.hits() != 1 || len(a.Path) == 0 || upgraded.Market.Books[1].Realized != 15000 || upgraded.Market.Floor.Agents[7].Cell != spawn[7] || upgraded.reserved(7) {
+	if a.Smokes != 2 || a.hits() != 0 || len(a.Path) == 0 || upgraded.Market.Books[1].Realized != 15000 || upgraded.Market.Floor.Agents[7].Cell != spawn[7] || upgraded.reserved(7) {
 		t.Fatal("bad upgrade")
 	}
 }
@@ -239,15 +222,8 @@ func TestSinglePlayerAndLateTakeover(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, seat := range d.Seats {
-		if !seat.Active || seat.Bot != (i != 0) || seat.Name == "" || seat.Equity != 1_000_000 {
+		if !seat.Active || seat.Bot != (i != 0) || seat.Name == "" || (i == 0 && seat.Equity != startCash) {
 			t.Fatalf("lobby seat %d: %+v", i, seat)
-		}
-	}
-	o := Order{Number: 1, Round: 1, Seat: 1}
-	for _, kind := range []string{"ready", "start"} {
-		o.Kind = kind
-		if rr := requestJSON(s, "order", o, host); rr.Code != 200 {
-			t.Fatal(rr.Code, rr.Body)
 		}
 	}
 	m := &s.w.Market
@@ -256,18 +232,13 @@ func TestSinglePlayerAndLateTakeover(t *testing.T) {
 			t.Fatal("bot either blocked registration or did not trade", i)
 		}
 	}
-	if m.interval() != practiceMS {
+	if m.interval() != officeMS {
 		t.Fatal("solo clock")
 	}
-	late := requestJSON(s, "register", testCredentials(1), nil).Result().Cookies()[0]
+	late := requestJSON(s, "register", testCredentials(1), nil)
 	pre := m.Books[1]
-	o.Kind = "join"
-	if requestJSON(s, "order", o, late).Code != 409 {
-		t.Fatal("late player took another seat")
-	}
-	o.Seat = 2
-	if requestJSON(s, "order", o, late).Code != 200 || requestJSON(s, "order", o, late).Code != 409 {
-		t.Fatal("takeover must be one-time")
+	if late.Code != 200 || pre.Cash != startCash || pre.Seq != 0 || pre.value(m.prices()) != startCash {
+		t.Fatal("inherited bot funds")
 	}
 	if !m.Human[1] || m.interval() != officeMS {
 		t.Fatal("wrong participation after joining")
@@ -308,7 +279,7 @@ func TestExpandedMarketAndTutorialExample(t *testing.T) {
 	if err := b.trade(q, 1, apple, 10, "sell"); err != nil || b.availableProfit() != 5594 {
 		t.Fatal("tutorial sale", err)
 	}
-	if m.act(0, Order{Kind: "shop", Item: "smoke", Serial: 1}) != "" || b.availableProfit() != 3594 {
+	if m.act(0, Order{Kind: "shop", Item: "smoke", Serial: 1}, raidWindow{Open: true, Now: 1}) != "" || b.availableProfit() != 3594 {
 		t.Fatal("tutorial purchase of smoke")
 	}
 	last := assetCount - 1
@@ -316,8 +287,8 @@ func TestExpandedMarketAndTutorialExample(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.Floor.Agents[0].Cell = terminals[7]
-	if m.factoryView(0, false).Stock[last] != 3 ||
-		m.act(0, Order{Kind: "liquidate", Target: 8, Serial: 2, Asset: &last}) != "" ||
+	if m.factoryView(0, false, raidWindow{Open: true, Now: 1}).Stock[last] != 3 ||
+		m.act(0, Order{Kind: "liquidate", Target: 8, Serial: 2, Asset: &last}, raidWindow{Open: true, Now: 1}) != "" ||
 		m.Books[7].Held[last] != 9 || m.Books[7].Loans[last] != 37500 {
 		t.Fatal("last security was not correctly liquidated")
 	}
@@ -328,18 +299,18 @@ func TestExpandedMarketAndTutorialExample(t *testing.T) {
 	}
 }
 
-func TestV32SparseTableKeepsLoansAndScores(t *testing.T) {
+func TestV32SparseTableKeepsLoansAndInventory(t *testing.T) {
 	w := newWorld()
 	w.Version = 32
 	w.Accounts[7] = newAccount(testCredentials(7))
 	m := &w.Market
-	m.LegacyRoster = true
+
 	m.Human[7] = true
 	q := Quote{4000, 8000, 5000, 1000}
 	for i := range m.Quotes {
 		m.Quotes[i] = q
 	}
-	for range steps {
+	for range 8 {
 		m.Quotes = append(m.Quotes, q)
 	}
 	if err := m.Books[7].order(q, 0, 1, 50, "buy", 2); err != nil {
@@ -348,9 +319,9 @@ func TestV32SparseTableKeepsLoansAndScores(t *testing.T) {
 	if err := m.Books[7].trade(q, 0, gold, 13, "buy"); err != nil {
 		t.Fatal(err)
 	}
-	m.Phase, m.Until, m.Step = "break", 1000000, steps
+	m.Phase, m.Until, m.Step = "break", 1000000, 8
 	m.Floor.Agents[7].Smokes = 2
-	m.settle()
+
 	data, _ := json.Marshal(w)
 	var old map[string]any
 	if err := json.Unmarshal(data, &old); err != nil {
@@ -373,22 +344,12 @@ func TestV32SparseTableKeepsLoansAndScores(t *testing.T) {
 		t.Fatal(version, err)
 	}
 	n := &next.Market
-	if n.Score != m.Score || n.participants() != 5 || n.prices()[1] != 8000 ||
-		!reflect.DeepEqual(n.Books[7], m.Books[7]) || n.Floor.Agents[7].Smokes != 2 {
-		t.Fatal("lost a secondary desk, shares, loans or old scoring")
+	m.Books[7].YieldAt = n.Books[7].YieldAt
+	if n.Phase != "live" || n.prices()[1] != 8000 || !reflect.DeepEqual(n.Books[7], m.Books[7]) || n.Floor.Agents[7].Smokes != 2 {
+		t.Fatal("lost positions on migration")
 	}
 	n.advance(n.Until, 1, seeded())
-	if err := next.validate(); err != nil || n.prices()[1] != assetsList[1].Open {
-		t.Fatal("next round", err)
-	}
-	n.advance(1<<50, 1, seeded())
-	if err := next.validate(); err != nil || n.Phase != "done" {
-		t.Fatal("old table failed to settle", err)
-	}
-	s := &server{w: next, speed: 1}
-	s.ready[7], s.seen[7] = true, time.Now()
-	if msg := s.execute(n, 7, Order{Seat: 8, Kind: "start", Number: 1, Round: rounds, Step: steps}, false, 100); msg != "" ||
-		n.participants() != maxPlayers || n.LegacyRoster {
-		t.Fatal("new game did not fill all seats", msg)
+	if err := next.validate(); err != nil {
+		t.Fatal(err)
 	}
 }

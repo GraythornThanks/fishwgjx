@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { gold, qty, usd, type Desk } from './market'
-import Glyph from './Glyph.vue'
 const props = defineProps<{ desk: Desk; asset: number; pending: boolean; seconds: number }>()
 const emit = defineEmits<{ order: [kind: string, extra?: object] }>()
 const side = ref<'buy' | 'sell'>('buy')
@@ -37,7 +36,7 @@ const loan = computed(() =>
 const total = computed(() => Math.max(0, cost.value - loan.value + (buying.value ? fee.value : -fee.value)))
 const maximum = computed(() => {
   if (!buying.value) return held.value
-  if (metal.value) return Math.floor(wallet.value.Cash / unitPrice.value)
+  if (metal.value) return Math.min(100000 - held.value, Math.floor(wallet.value.Cash / unitPrice.value))
   let low = 0,
     high = instrument.value.Cap * leverage.value - held.value
   while (low < high) {
@@ -58,9 +57,6 @@ const message = computed(() => {
     return (buying.value ? '最多可买 ' : '最多可卖 ') + qty(maximum.value, props.asset)
   return ''
 })
-const ready = computed(() => props.desk.Seats.filter((s) => s.Ready).length)
-const mine = computed(() => props.desk.Seats[props.desk.Me])
-const inLobby = computed(() => !props.desk.Demo && ['waiting', 'done'].includes(props.desk.Phase))
 const label = computed(() =>
   metal.value
     ? buying.value
@@ -89,50 +85,7 @@ function submit() {
 </script>
 <template>
   <section class="ticket">
-    <div v-if="inLobby" class="centered">
-      <Glyph name="users" />
-      <h2>{{ desk.Phase === 'done' ? '本场结束' : '联机准备' }}</h2>
-      <p>{{ ready }} / {{ desk.Seats.length }} 已准备。一个人也能开场，空位由人机补齐。</p>
-      <button v-if="!mine.Ready" class="action" :disabled="pending" @click="emit('order', 'ready')">
-        准备就绪
-      </button>
-      <template v-else>
-        <p v-if="ready < desk.Seats.length">现在开场将有 {{ desk.Seats.length - ready }} 位人机参赛。</p>
-        <button class="action" :disabled="pending" @click="emit('order', 'start')">开始比赛</button>
-        <button class="text-button" :disabled="pending" @click="emit('order', 'cancel')">取消准备</button>
-      </template>
-    </div>
-    <div v-else-if="desk.Watching" class="centered">
-      <Glyph name="users" />
-      <h2>观战中</h2>
-      <template v-if="mine.Active && mine.Bot && desk.Phase === 'live'">
-        <p>人机正在你的 {{ desk.Me + 1 }} 号工位交易。接手后保留当前的资金、持仓和比分。</p>
-        <button class="action" :disabled="pending" @click="emit('order', 'join')">接手人机</button>
-      </template>
-      <p v-else>{{ mine.Active ? '下一局开盘后即可接手人机。' : '本场结束后即可准备参加下一场。' }}</p>
-    </div>
-    <div v-else-if="desk.Phase === 'break' || desk.Phase === 'done'" class="centered">
-      <Glyph name="cup" />
-      <h2>{{ desk.Phase === 'done' ? '本场结束' : '本局结算' }}</h2>
-      <strong class="big">{{ usd(mine.Equity) }}</strong>
-      <p>本局 +{{ desk.Results!.at(-1)!.Points[desk.Me] / 2 }} 分，累计 {{ mine.Score / 2 }} 分</p>
-      <button
-        class="action"
-        v-if="desk.Demo"
-        :disabled="pending"
-        @click="emit('order', desk.Phase === 'done' ? 'start' : 'skip')"
-      >
-        {{ desk.Phase === 'done' ? '再来一场' : '进入下一局' }}
-      </button>
-      <p v-else>{{ seconds }} 秒后开启下一局</p>
-    </div>
-    <div class="centered" v-else-if="mine.Confirmed">
-      <Glyph name="clock" />
-      <h2>本轮已确认</h2>
-      <p>等待其余玩家。全员确认或时间结束后，更新报价。</p>
-      <button class="action" :disabled="pending" @click="emit('order', 'reopen')">撤回确认</button>
-    </div>
-    <form v-else @submit.prevent="submit">
+    <form @submit.prevent="submit">
       <div class="segmented">
         <button type="button" :aria-pressed="buying" @click="side = 'buy'">
           {{ metal ? '美元兑黄金' : '买入' }}
@@ -215,10 +168,7 @@ function submit() {
       <div class="fee" :class="{ loss: message }">
         {{ message || (metal ? '双向免手续费' : '含手续费 ' + usd(fee)) }}
       </div>
-      <button
-        class="action"
-        :disabled="pending || !!message || desk.Paused || (desk.Phase === 'live' && !seconds)"
-      >
+      <button class="action" :disabled="pending || !!message || desk.Paused || !seconds">
         {{ label }}
       </button>
     </form>

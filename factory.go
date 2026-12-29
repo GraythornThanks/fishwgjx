@@ -5,16 +5,17 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"time"
 )
 
 const (
-	width        = 27
-	height       = 17
-	tileMS       = 250
-	patrolPeriod = 3
-	alarmLimit   = 5
-	guards       = 8
+	width          = 27
+	height         = 17
+	tileMS         = 250
+	patrolPeriod   = 3
+	alarmLimit     = 5
+	guards         = 8
+	raidCooldownMS = 60 * 60 * 1000
+	lockCooldownMS = 15 * 60 * 1000
 )
 
 var floorTiles = [height]string{
@@ -120,7 +121,7 @@ func makePlan() Plan {
 	p := Plan{Grid: floorTiles, Desks: terminals, Spawns: spawn, TickMS: tileMS, Pace: patrolPeriod, AlertMax: alarmLimit, Catalog: []Item{
 		{"smoke", "烟雾弹", "立刻隐身 8 秒，可从任意方向击杀。", 2000},
 		{"pulse", "脉冲器", "击杀 4 格内无遮挡的最近白帽子。", 3000},
-		{"lock", "工位锁", "挡下一次入侵并保护 15 秒。每局限装一次。", 4000},
+		{"lock", "工位锁", "挡下一次入侵并保护 15 分钟。每天限装一次。", 4000},
 	}}
 	for i := range guards {
 		var route []int
@@ -201,14 +202,15 @@ func pathTo(start, end int) []int {
 }
 
 type Runner struct {
-	Cell, Alert, Kills         int
-	Path                       []int
-	Smokes, Pulses             int
-	Hidden, Stunned, Protected int
-	Locked, Installed          bool
-	Raided                     [maxPlayers]bool
-	Messages                   []string
-	Serial                     int
+	Cell, Alert, Kills int
+	Path               []int
+	Smokes, Pulses     int
+	Hidden, Stunned    int
+	SafeUntil          int64
+	Locked, Installed  bool
+	Raided             [maxPlayers]bool
+	Messages           []string
+	Serial             int
 }
 
 func (a *Runner) note(text string) {
@@ -290,7 +292,7 @@ func (f *Factory) strike(a *Runner, ranged bool) int {
 	return target
 }
 
-// Idle patrols are a function of the round clock. Jump over elapsed time
+// Idle patrols are a function of the factory clock. Jump over elapsed time
 // without simulating each frame when every player is safe at their own desk.
 func (m *Match) walk(now int64) {
 	f := &m.Floor
@@ -299,7 +301,15 @@ func (m *Match) walk(now int64) {
 	}
 	count := int((now - f.Last) / tileMS)
 	f.Last += int64(count) * tileMS
+	// There can be at most one grid-sized path per runner. After a
+	// long outage a stationary runner needs only recent patrol cycles.
+	skip := max(0, count-2048)
 	for count > 0 {
+		if skip > 0 && count == skip+1024 {
+			f.Tick += skip
+			count -= skip
+			skip = 0
+		}
 		active := false
 		for i, a := range f.Agents {
 			if len(a.Path) > 0 || a.Cell != spawn[i] {
@@ -344,7 +354,10 @@ func (m *Match) walk(now int64) {
 	}
 }
 
-func (b *Wallet) availableProfit() int { return min(b.Cash, max(0, b.Realized)) }
+func (b *Wallet) availableProfit() int { return min(b.Cash, max(0, b.Realized)+b.Banked) }
+func (b *Wallet) vulnerable() int {
+	return b.Pending + min(max(0, b.Cash-b.Banked), max(0, b.Realized))
+}
 func (f *Factory) near(p int) int {
 	for i, desk := range terminals {
 		if distance(p, desk) <= 2 && clearLine(p, desk) {
@@ -354,7 +367,7 @@ func (f *Factory) near(p int) int {
 	return -1
 }
 
-func (m *Match) act(id int, o Order) string {
+func (m *Match) act(id int, o Order, window raidWindow) string {
 	f := &m.Floor
 	a := &f.Agents[id]
 	b := &m.Books[id]
@@ -407,7 +420,7 @@ func (m *Match) act(id int, o Order) string {
 		}
 		it := plant.Catalog[index]
 		if b.availableProfit() < it.Price {
-			return "可用收益不足，卖出盈利的股票后再来"
+			return "收益不足，先收取分红或卖出盈利的股票"
 		}
 		switch it.Code {
 		case "smoke":
@@ -422,16 +435,18 @@ func (m *Match) act(id int, o Order) string {
 			a.Pulses++
 		case "lock":
 			if a.Installed {
-				return "本局已安装过工位锁"
+				return "今天已安装过工位锁"
 			}
 			a.Locked, a.Installed = true, true
 		}
 		b.Cash -= it.Price
-		b.Realized -= it.Price
+		profit := min(it.Price, max(0, b.Realized))
+		b.Realized -= profit
+		b.Banked -= it.Price - profit
 		b.Seq++
 		a.note("已购买" + it.Name)
 	case "steal", "liquidate":
-		if msg := m.raid(id, o); msg != "" {
+		if msg := m.raid(id, o, window); msg != "" {
 			return msg
 		}
 	default:
@@ -449,31 +464,31 @@ func (m *Match) loot(id, target int) (amount, bps int) {
 	gap := m.Books[target].value(q) - m.Books[id].value(q)
 	// Equal wealth: 25%. A $1,000 gap changes that by 15 percentage points.
 	bps = min(4000, max(1000, 2500+gap*1500/100000))
-	return min(32000, m.Books[target].availableProfit()) * bps / 10000, bps
+	return min(32000, m.Books[target].vulnerable()) * bps / 10000, bps
 }
 
 // A desk interaction is resolved atomically. Only a sale chosen at the
 // terminal can affect another book. Neither sale proceeds nor gold transfer.
-func (m *Match) raid(id int, o Order) string {
+func (m *Match) raid(id int, o Order, window raidWindow) string {
+	if !window.Open {
+		return window.Reason + "中，仅工作日 08:00–18:00（UTC+8）可偷取或强制卖股"
+	}
 	f := &m.Floor
 	a := &f.Agents[id]
 	v := f.near(a.Cell)
 	if !m.active(v) || v == id || o.Target != v+1 {
 		return "请先走到对方工位旁"
 	}
-	if a.Raided[v] {
-		return "本局已成功潜入过该工位"
-	}
 	t := &f.Agents[v]
-	if t.Protected > f.Tick {
-		return "该工位暂时受保护"
+	if t.SafeUntil > window.Now {
+		return "该工位仍在保护期内"
 	}
 	victim := &m.Books[v]
 	amount, _ := m.loot(id, v)
 	stock, n := 0, 0
 	if o.Kind == "steal" {
 		if amount == 0 {
-			return "对方暂无可偷取的已实现利润"
+			return "对方暂无可偷取的分红或利润"
 		}
 	} else {
 		if o.Asset == nil || !between(*o.Asset, 0, assetCount-1) || *o.Asset == gold {
@@ -487,31 +502,33 @@ func (m *Match) raid(id int, o Order) string {
 	}
 	if t.Locked {
 		t.Locked = false
-		t.Protected = f.Tick + 60
-		t.note("工位锁挡下一次入侵。")
+		t.SafeUntil = window.Now + lockCooldownMS
+		t.note("工位锁已生效，保护 15 分钟。")
 		a.note("对方的工位锁触发，已返回起点。")
 		a.home(id)
 		return ""
 	}
 	if o.Kind == "steal" {
-		victim.Realized -= amount
-		victim.Cash -= amount
+		dividend := min(victim.Pending, amount)
+		victim.Pending -= dividend
+		victim.Realized -= amount - dividend
+		victim.Cash -= amount - dividend
 		victim.Seq++
 		m.Books[id].Cash += amount
 		m.Books[id].Realized += amount
 		m.Books[id].Seq++
-		a.note(fmt.Sprintf("从 %d 号工位偷取 $%.2f，潜入得 1 分。", v+1, float64(amount)/100))
-		t.note(fmt.Sprintf("%d 号玩家偷走 $%.2f 收益。", id+1, float64(amount)/100))
+		a.note(fmt.Sprintf("从 %d 号工位偷取 $%.2f，对方受保护 60 分钟。", v+1, float64(amount)/100))
+		t.note(fmt.Sprintf("%d 号玩家偷走 $%.2f 收益，工位受保护 60 分钟。", id+1, float64(amount)/100))
 	} else {
 		if err := victim.trade(m.prices(), m.Step, stock, n, "sell"); err != nil {
 			return err.Error()
 		}
 		victim.Fills[0].Forced = true
-		a.note(fmt.Sprintf("已卖出对方 %d 股%s，潜入得 1 分。", n, assetsList[stock].Name))
-		t.note(fmt.Sprintf("%d 号玩家卖出你的 %d 股%s，款项已入账。", id+1, n, assetsList[stock].Name))
+		a.note(fmt.Sprintf("已卖出对方 %d 股%s，对方受保护 60 分钟。", n, assetsList[stock].Name))
+		t.note(fmt.Sprintf("%d 号玩家卖出你的 %d 股%s，款项已入账，保护 60 分钟。", id+1, n, assetsList[stock].Name))
 	}
 	a.Raided[v] = true
-	t.Protected = f.Tick + 80
+	t.SafeUntil = window.Now + raidCooldownMS
 	a.home(id)
 	return ""
 }
@@ -521,7 +538,7 @@ func (f *Factory) validate() error {
 		return errors.New("工厂时钟异常")
 	}
 	for i, a := range f.Agents {
-		if !passable(a.Cell) || !between(a.Alert, 0, alarmLimit-1) || !between(a.Smokes, 0, 3) || !between(a.Pulses, 0, 2) || a.Raided[i] || len(a.Messages) > 5 || len(a.Path) > width*height || a.Locked && !a.Installed {
+		if a.SafeUntil < 0 || !passable(a.Cell) || !between(a.Alert, 0, alarmLimit-1) || !between(a.Smokes, 0, 3) || !between(a.Pulses, 0, 2) || a.Raided[i] || len(a.Messages) > 5 || len(a.Path) > width*height || a.Locked && !a.Installed {
 			return errors.New("工厂位置或道具异常")
 		}
 		p := a.Cell
@@ -537,21 +554,21 @@ func (f *Factory) validate() error {
 
 type Actor struct{ Cell, Alert, Hidden, Stunned, Hits, Kills int }
 type FactoryView struct {
-	Tick, Partial                 int
-	Down                          [guards]int
-	Players                       [maxPlayers]Actor
-	Self                          Runner
-	Profit                        int
-	Nearby, Stealable, Protection int
-	StealBps                      int
-	Stock                         [assetCount]int
+	Tick, Partial     int
+	Down              [guards]int
+	Players           [maxPlayers]Actor
+	Self              Runner
+	Profit            int
+	Nearby, Stealable int
+	StealBps          int
+	Stock             [assetCount]int
 }
 
-func (m *Match) factoryView(id int, watching bool) FactoryView {
+func (m *Match) factoryView(id int, watching bool, window raidWindow) FactoryView {
 	f := &m.Floor
 	v := FactoryView{Tick: f.Tick, Down: f.Down, Nearby: -1}
 	if m.Phase == "live" {
-		v.Partial = int(max(0, min(tileMS-1, time.Now().UnixMilli()-f.Last)))
+		v.Partial = int(max(0, min(tileMS-1, window.Now-f.Last)))
 	}
 	for i, a := range f.Agents {
 		v.Players[i] = Actor{a.Cell, a.Alert, a.Hidden, a.Stunned, a.hits(), a.Kills}
@@ -566,8 +583,7 @@ func (m *Match) factoryView(id int, watching bool) FactoryView {
 		v.Nearby = -1
 	}
 	if i := v.Nearby; i >= 0 && i != id {
-		v.Protection = f.Agents[i].Protected
-		if !v.Self.Raided[i] {
+		if window.Open && f.Agents[i].SafeUntil <= window.Now {
 			v.Stealable, v.StealBps = m.loot(id, i)
 			for j := range v.Stock {
 				if j != gold {

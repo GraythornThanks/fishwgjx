@@ -4,23 +4,24 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"time"
 )
 
 // Money is always in cents. The gold trading unit is 0.1 g, so even the
 // smallest round-trip is exact. Shares are positions, never spendable tokens.
 const (
-	saveVersion  = 33
+	saveVersion  = 34
 	maxPlayers   = 8
 	baseSeats    = 4
 	maxLeverage  = 3
 	defaultSpeed = 1
 	maxSpeed     = 15
 	startCash    = 1_000_000
-	rounds       = 3
-	steps        = 8
 	practiceMS   = 15_000
 	officeMS     = 180_000
-	breakMS      = 10_000
+	maxQuotes    = 40
+	dividendCap  = 54000
+	dividendUnit = 2_000 * 3_600_000
 	history      = 20
 	gold         = 3 // Stable index for existing holdings and trade receipts.
 	assetCount   = 9
@@ -97,29 +98,26 @@ type Fill struct {
 	Side                           string
 }
 type Wallet struct {
-	Loans, Leverage [assetCount]int
-	Realized        int // net stock profits after trading fees, theft and purchases
-	Cash            int
-	Held, Cost      [assetCount]int
-	Seq             int
-	Fills           []Fill
-}
-type Result struct {
-	Raids  [maxPlayers]int
-	Equity [maxPlayers]int
-	Points [maxPlayers]int // half points keep ties exact
+	Pending, Banked   int // Uncollected dividends and the unspent, collected portion of cash.
+	YieldAt, Fraction int64
+	Loans, Leverage   [assetCount]int
+	Realized          int // net stock profits after trading fees, theft and purchases
+	Cash              int
+	Held, Cost        [assetCount]int
+	Seq               int
+	Fills             []Fill
 }
 type Match struct {
-	LegacyRoster                bool `json:",omitempty"`
+	Practice                    bool `json:"-"`
+	DayStart                    int64
+	Opening                     [maxPlayers]int
 	Floor                       Factory
 	Number, Round, Step, Signal int
 	Phase                       string
 	Until                       int64
-	Human, Confirmed            [maxPlayers]bool
+	Human                       [maxPlayers]bool
 	Books                       [maxPlayers]Wallet
 	Quotes                      []Quote
-	Score                       [maxPlayers]int
-	Results                     []Result
 }
 type Order struct {
 	Leverage                              int
@@ -143,18 +141,13 @@ func newWorld() *World {
 
 func newMatch(number int, random draw) Match {
 	m := Match{Number: number, Round: 1, Phase: "waiting"}
-	m.openRound(random)
-	return m
-}
 
-func (m *Match) openRound(random draw) {
-	m.Step = 0
 	m.Floor = newFactory()
 	m.Signal = random(len(news))
 	for i := range m.Books {
 		m.Books[i] = Wallet{Cash: startCash}
 	}
-	// Pre-open context is decorative history only. Each round opens at the
+	// Pre-open context is decorative history only. Each new market starts at the
 	// same prices, so the fixed share limits start at exactly 40% per stock.
 	m.Quotes = make([]Quote, history)
 	for i, a := range assetsList {
@@ -165,18 +158,11 @@ func (m *Match) openRound(random draw) {
 			p = p + (random(2*width+1)-width)*p/10000
 		}
 	}
+	return m
 }
 
-// A lone player gets short windows. A shared desk leaves time for interruptions. An
-// explicit vote by every human ends only the current trading window early.
 func (m *Match) interval() int64 {
-	count := 0
-	for _, human := range m.Human {
-		if human {
-			count++
-		}
-	}
-	if count == 1 {
+	if m.Practice {
 		return practiceMS
 	}
 	return officeMS
@@ -185,13 +171,88 @@ func (m *Match) interval() int64 {
 func (m *Match) begin(now int64, speed int, human [maxPlayers]bool) {
 	m.Human = human
 	m.Floor.Last = now
+	for i := range m.Books {
+		m.Books[i].YieldAt = now
+	}
+	m.newDay(dayStart(now))
 	m.planBots(rand.IntN)
 	m.Phase = "live"
 	m.Until = now + m.interval()/int64(speed)
 }
+
+// A new user takes the slot, never the bot's portfolio. Logging back in
+// must leave the entire human portfolio and protection timer untouched.
+func (m *Match) occupy(i int, now int64) {
+	if m.Human[i] {
+		return
+	}
+	m.Human[i] = true
+	m.Opening[i] = startCash
+	m.Books[i] = Wallet{Cash: startCash, YieldAt: now}
+	a := &m.Floor.Agents[i]
+	*a = Runner{SafeUntil: a.SafeUntil, Cell: spawn[i]}
+}
+
+func dayStart(ms int64) int64 {
+	t := time.UnixMilli(ms).In(officeZone)
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, officeZone).UnixMilli()
+}
+
+func (m *Match) newDay(start int64) {
+	m.DayStart = start
+	for i := range m.Books {
+		m.Opening[i] = m.Books[i].value(m.prices())
+		a := &m.Floor.Agents[i]
+		a.Raided = [maxPlayers]bool{}
+		a.Installed = a.Locked
+	}
+}
+
+// Twice the eligible principal in cents. Use the smaller of the share
+// reference basis and the player's funded cost, excluding borrowed money.
+func (b *Wallet) weight() int64 {
+	base := 0
+	for i, n := range b.Held {
+		if i != gold && n > 0 {
+			// Remove the 0.1% fee from basis before deducting financing.
+			funded := max(0, b.Cost[i]*1000/1001-b.Loans[i])
+			base += min(n*assetsList[i].Open/max(1, b.Leverage[i]), funded)
+		}
+	}
+	return int64(min(base, 500000) + min(base, 1000000))
+}
+
+// Carry sub-cent amounts across trades and restarts. Using wall time here
+// keeps dividends independent of quote speed and client polling frequency.
+func (b *Wallet) accrue(now int64) {
+	if now <= b.YieldAt {
+		return
+	}
+	if b.YieldAt > 0 && b.Pending < dividendCap {
+		// Limit the product to the time needed to fill the dividend cap.
+		weight := b.weight()
+		if weight > 0 {
+			elapsed := min(now-b.YieldAt, (dividendCap*dividendUnit)/weight+1)
+			total := b.Fraction + elapsed*weight
+			b.Pending = min(dividendCap, b.Pending+int(total/dividendUnit))
+			b.Fraction = total % dividendUnit
+			if b.Pending == dividendCap {
+				b.Fraction = 0
+			}
+		}
+	}
+	b.YieldAt = now
+}
+
+func (m *Match) accrue(now int64) {
+	for i := range m.Books {
+		m.Books[i].accrue(now)
+	}
+}
+
 func (m *Match) prices() Quote { return m.Quotes[len(m.Quotes)-1] }
 func (b *Wallet) value(q Quote) int {
-	total := b.Cash
+	total := b.Cash + b.Pending
 	for i, n := range b.Held {
 		total += q[i]*n - b.Loans[i]
 	}
@@ -229,6 +290,9 @@ func (b *Wallet) order(q Quote, step, asset, units int, side string, leverage in
 	case "buy":
 		if held > 0 && leverage != max(1, b.Leverage[asset]) {
 			return errors.New("请先清仓，再更换这只股票的杠杆")
+		}
+		if asset == gold && held+units > 100000 {
+			return errors.New("最多持有 10,000 克黄金")
 		}
 		if cap := assetsList[asset].Cap * leverage; cap > 0 && units+held > cap {
 			return fmt.Errorf("当前杠杆下最多持有 %d 股", cap)
@@ -268,12 +332,12 @@ func (b *Wallet) order(q Quote, step, asset, units int, side string, leverage in
 		return errors.New("请选择买入或卖出")
 	}
 	b.Seq++
-	fill := Fill{Step: min(steps, step+1), Asset: asset, Units: units, Price: price, Fee: cost, Side: side, Leverage: leverage, Loan: loan}
+	fill := Fill{Step: step + 1, Asset: asset, Units: units, Price: price, Fee: cost, Side: side, Leverage: leverage, Loan: loan}
 	b.Fills = append([]Fill{fill}, b.Fills[:min(len(b.Fills), 11)]...)
 	return nil
 }
 
-// Check every new quote, including the closing one, before scoring or
+// Check every new quote before
 // accepting more orders. Only the affected position is liquidated.
 func (m *Match) checkMargin() {
 	q := m.prices()
@@ -298,24 +362,13 @@ func (m *Match) checkMargin() {
 	}
 }
 
-// A game that already started before v33 keeps its original entrants and
-// scoring rules until it ends. New tables always have eight participants.
 func (m *Match) active(id int) bool {
-	return id >= 0 && id < maxPlayers && (!m.LegacyRoster || id < baseSeats || m.Human[id])
-}
-func (m *Match) participants() int {
-	n := 0
-	for i := range m.Human {
-		if m.active(i) {
-			n++
-		}
-	}
-	return n
+	return id >= 0 && id < maxPlayers
 }
 
 func (m *Match) planBots(random draw) {
 	for i, human := range m.Human {
-		if !human && m.active(i) {
+		if !human {
 			m.automate(i, random)
 		}
 	}
@@ -384,10 +437,11 @@ func (m *Match) automate(id int, random draw) {
 			}
 		}
 	case 7:
-		// Build positions gradually, then take profits before the close.
+		// Build and unwind positions over a repeating cycle.
+		stage := m.Step / 10 % 8
 		for i := range target {
 			if i != gold {
-				allocate(i, 26000*min(m.Step+1, steps-m.Step))
+				allocate(i, 26000*min(stage+1, 8-stage))
 			}
 		}
 	}
@@ -413,50 +467,37 @@ func (m *Match) automate(id int, random draw) {
 	}
 }
 
-// Every pair of active desks shares one point. Empty desks never affect rank.
-func (m *Match) settle() {
-	var r Result
-	q := m.prices()
-	for i := range m.Books {
-		if m.active(i) {
-			r.Equity[i] = m.Books[i].value(q)
-		}
+// Only the daily comparison resets. Midnight belongs to the new day,
+// including a quote that lands exactly on the boundary.
+func (m *Match) settleTime(now int64) bool {
+	rollover := now >= m.DayStart+86400000
+	if rollover {
+		start := dayStart(now)
+		m.accrue(start)
+		m.newDay(start)
 	}
-	for i, v := range r.Equity {
-		if !m.active(i) {
-			continue
-		}
-		for j, u := range r.Equity {
-			if i == j || !m.active(j) {
-				continue
-			}
-			if v > u {
-				r.Points[i] += 2
-			} else if v == u {
-				r.Points[i]++
-			}
-		}
-		r.Raids[i] = m.Floor.Agents[i].hits()
-		r.Points[i] += 2 * r.Raids[i]
-		m.Score[i] += r.Points[i]
-	}
-	m.Results = append(m.Results, r)
+	m.accrue(now)
+	return rollover
 }
 
-// A match lasts at most 26 transitions, including breaks. A late client
-// cannot submit a trade against a stale price, even after a long suspension.
+// Keep a bounded tape. Replay missed quotes at their scheduled times so
+// margin calls and dividends agree with running the server continuously.
 func (m *Match) advance(now int64, speed int, random draw) bool {
+	if m.Until == 0 {
+		return false
+	}
 	changed := false
-	for m.Until > 0 && now >= m.Until {
+	interval := m.interval() / int64(speed)
+	// After a very long outage, retain the last price during the excess
+	// time and still credit that whole span before replaying recent prices.
+	const maxReplay = 7 * 24 * 60 / 3
+	if missed := (now-m.Until)/interval + 1; missed > maxReplay {
+		m.Step += int(missed - maxReplay)
+		m.Until += (missed - maxReplay) * interval
+	}
+	for now >= m.Until {
 		changed = true
-		m.Confirmed = [maxPlayers]bool{}
-		if m.Phase == "break" {
-			m.Round++
-			m.openRound(random)
-			m.begin(m.Until, speed, m.Human)
-			continue
-		}
-		m.walk(m.Until)
+		m.settleTime(m.Until)
 		q := m.prices()
 		common := random(201) - 100
 		for i, p := range q {
@@ -466,28 +507,32 @@ func (m *Match) advance(now int64, speed int, random draw) bool {
 				market = -common / 3
 			}
 			bps := news[m.Signal].bias[i] + market + random(width*2+1) - width
-			q[i] = p + (p*bps)/10000
+			ref := assetsList[i].Open
+			// A light pull towards the reference price limits long-term drift.
+			delta := (p*bps + (ref-p)*800) / 40000
+			q[i] = min(ref*165/100, max(ref*55/100, p+delta))
 		}
 		m.Quotes = append(m.Quotes, q)
+		if len(m.Quotes) > maxQuotes {
+			m.Quotes = m.Quotes[1:]
+		}
 		m.Step++
 		m.checkMargin()
-		if m.Step == steps {
-			m.settle()
-			if m.Round == rounds {
-				m.Phase = "done"
-				m.Until = 0
-			} else {
-				m.Phase = "break"
-				m.Until += breakMS / int64(speed)
-			}
-		} else {
-			m.Signal = (m.Signal + 1 + random(len(news)-1)) % len(news)
-			m.Until += m.interval() / int64(speed)
+		m.Signal = (m.Signal + 1 + random(len(news)-1)) % len(news)
+		m.Until += interval
+		if m.Step%10 == 0 || m.Practice {
 			m.planBots(random)
 		}
 	}
-	if m.Phase == "live" {
-		m.walk(now)
+	changed = m.settleTime(now) || changed
+	m.walk(now)
+	for i := range m.Floor.Agents {
+		a := &m.Floor.Agents[i]
+		if a.SafeUntil > 0 && now >= a.SafeUntil {
+			a.SafeUntil = 0
+			m.Floor.Rev++
+			changed = true
+		}
 	}
 	return changed
 }
@@ -500,81 +545,21 @@ func (w *World) validate() error {
 	if err := m.Floor.validate(); err != nil {
 		return err
 	}
-	if m.Phase == "live" && m.Floor.Last <= 0 {
-		return errors.New("缺少工厂时钟")
-	}
-	if w.Version != saveVersion || !between(w.Speed, 1, maxSpeed) || m.Number < 1 || !between(m.Round, 1, rounds) ||
-		!between(m.Step, 0, steps) || !between(m.Signal, 0, len(news)-1) || len(m.Quotes) != history+m.Step {
+	if w.Version != saveVersion || !between(w.Speed, 1, maxSpeed) || m.Number < 1 || m.Round < 1 ||
+		m.Step < 0 || !between(m.Signal, 0, len(news)-1) || !between(len(m.Quotes), history, maxQuotes) {
 		return errors.New("行情存档异常")
 	}
-	switch m.Phase {
-	case "waiting":
-		if m.Until != 0 || m.Round != 1 || m.Step != 0 {
-			return errors.New("等候状态异常")
-		}
-	case "live":
-		if m.Until <= 0 || m.Step >= steps {
-			return errors.New("交易状态异常")
-		}
-	case "break":
-		if m.Until <= 0 || m.Step != steps || m.Round >= rounds {
-			return errors.New("结算状态异常")
-		}
-	case "done":
-		if m.Until != 0 || m.Step != steps || m.Round != rounds {
-			return errors.New("终场状态异常")
-		}
-	default:
-		return errors.New("未知比赛阶段")
+	if m.Phase != "live" || m.Until <= 0 || m.Floor.Last <= 0 || m.DayStart != dayStart(m.DayStart) {
+		return errors.New("市场时钟异常")
 	}
-	completed := m.Round - 1
-	if m.Step == steps {
-		completed++
-	}
-	if len(m.Results) != completed {
-		return errors.New("成绩记录异常")
-	}
-	nActive := m.participants()
-	var scores [maxPlayers]int
-	for _, r := range m.Results {
-		sum := 0
-		for i, n := range r.Points {
-			if !m.active(i) {
-				if n != 0 || r.Equity[i] != 0 || r.Raids[i] != 0 {
-					return errors.New("空工位不应参与计分")
-				}
-				continue
-			}
-			if !between(r.Raids[i], 0, nActive-1) || !between(n-2*r.Raids[i], 0, 2*(nActive-1)) || r.Equity[i] <= 0 {
-				return errors.New("结算记录异常")
-			}
-			scores[i] += n
-			sum += n - 2*r.Raids[i]
-		}
-		if sum != nActive*(nActive-1) {
-			return errors.New("局分合计异常")
-		}
-	}
-	if scores != m.Score {
-		return errors.New("总分异常")
-	}
-	for _, q := range m.Quotes {
-		for _, p := range q {
-			if !between(p, 1, 100000) {
-				return errors.New("报价异常")
-			}
-		}
+	if err := m.validateQuotes(); err != nil {
+		return err
 	}
 	for i, b := range m.Books {
-		for other, hit := range m.Floor.Agents[i].Raided {
-			if hit && (!m.active(i) || !m.active(other)) {
-				return errors.New("无效的工位入侵记录")
-			}
+		if !between(b.Pending, 0, dividendCap) || b.Banked < 0 || b.YieldAt <= 0 || b.Fraction < 0 || b.Fraction >= dividendUnit {
+			return errors.New("持仓分红异常")
 		}
-		if m.Confirmed[i] && (!m.Human[i] || m.Phase != "live") {
-			return errors.New("确认状态异常")
-		}
-		if m.Human[i] && !w.claimed(i) || !between(b.Cash, 0, 100_000_000) || len(b.Fills) > 12 || b.Seq < 0 {
+		if m.Human[i] != w.claimed(i) || b.Cash < 0 || len(b.Fills) > 12 || b.Seq < 0 {
 			return errors.New("交易账户异常")
 		}
 		for j, n := range b.Held {
@@ -584,6 +569,17 @@ func (w *World) validate() error {
 			}
 			if !between(n, 0, 100000) || j != gold && n > assetsList[j].Cap*max(1, l) || b.Cost[j] < 0 || n == 0 && b.Cost[j] != 0 {
 				return errors.New("持仓异常")
+			}
+		}
+	}
+	return nil
+}
+
+func (m *Match) validateQuotes() error {
+	for _, q := range m.Quotes {
+		for _, p := range q {
+			if !between(p, 1, 100000) {
+				return errors.New("报价异常")
 			}
 		}
 	}

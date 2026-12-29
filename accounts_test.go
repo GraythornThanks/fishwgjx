@@ -21,11 +21,11 @@ func TestAccountLifecycle(t *testing.T) {
 			t.Fatal("invalid credentials accepted")
 		}
 	}
-	if s.w.Market.Until != 0 || s.w.claimed(0) {
-		t.Fatal("validation started a world")
+	if s.w.Market.Until == 0 || s.w.claimed(0) {
+		t.Fatal("invalid credentials changed a seat")
 	}
 	register := requestJSON(s, "register", c, nil)
-	if register.Code != 200 || s.w.Market.Until != 0 || !s.w.claimed(0) {
+	if register.Code != 200 || s.w.Market.Until == 0 || !s.w.claimed(0) {
 		t.Fatal("registration did not bind")
 	}
 	first := register.Result().Cookies()[0]
@@ -132,7 +132,7 @@ func TestLoginBoundary(t *testing.T) {
 	if requestJSON(s, "login", testCredentials(0), nil).Code != 429 {
 		t.Fatal("missing limit")
 	}
-	if s.w.Market.Until != 0 {
-		t.Fatal("failed logins started the clock")
+	if s.w.Market.Until == 0 {
+		t.Fatal("failed logins stopped the clock")
 	}
 }

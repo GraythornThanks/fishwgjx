@@ -124,7 +124,9 @@ func (s *server) manageAccount(req adminRequest) reply {
 				a.Revision++
 			}
 		}
-		s.ready[id] = false
+		if w.claimed(id) {
+			w.Market.occupy(id, time.Now().UnixMilli())
+		}
 		s.seen[id] = time.Time{}
 	}
 	if !s.commit() {

@@ -115,5 +115,5 @@ func inspectSummary(path string) (string, error) {
 	if err != nil {
 		return "", storageError(path, err)
 	}
-	return fmt.Sprintf("存档检查通过 · 版本 %d · 第 %d 场第 %d 局 · 上次 %d 倍速", version, w.Market.Number, w.Market.Round, w.Speed), nil
+	return fmt.Sprintf("存档检查通过 · 版本 %d · 常驻市场 · 第 %d 次报价 · 上次 %d 倍速", version, w.Market.Step+1, w.Speed), nil
 }
