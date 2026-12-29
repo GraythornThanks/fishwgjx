@@ -195,12 +195,23 @@ func decodeWorld(data []byte) (*World, int, error) {
 				w.Players[i] = prior.Players[i]
 			}
 		}
-	case 30, 31, saveVersion:
+	case 30, 31, 32, saveVersion:
 		if err := json.Unmarshal(data, &w); err != nil {
 			return nil, 0, err
 		}
 		if raw.Version < saveVersion {
 			w.Version = saveVersion
+			// Keep past results and the roster of an in-progress match intact.
+			w.Market.LegacyRoster = w.Market.Phase != "waiting"
+			// Legacy quotes and positions occupy the first four slots (gold
+			// included). Never reprice a position in the middle of a round.
+			for i := range w.Market.Quotes {
+				for j := 4; j < assetCount; j++ {
+					w.Market.Quotes[i][j] = assetsList[j].Open
+				}
+			}
+		}
+		if raw.Version < 32 {
 			for i := baseSeats; i < maxPlayers; i++ {
 				w.Players[i].Name = corners[i]
 				w.Market.Books[i] = Wallet{Cash: startCash}
@@ -218,6 +229,9 @@ func decodeWorld(data []byte) (*World, int, error) {
 	}
 	if err := w.validate(); err != nil {
 		return nil, 0, err
+	}
+	if raw.Version < saveVersion && w.Market.Phase == "waiting" {
+		w.Market = newMatch(w.Market.Number, rand.IntN)
 	}
 	return &w, raw.Version, nil
 }

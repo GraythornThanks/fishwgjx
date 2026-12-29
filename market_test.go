@@ -14,6 +14,14 @@ import (
 )
 
 func seeded() draw { return rand.New(rand.NewPCG(1001, 7129)).IntN }
+func allHumanSeats() [maxPlayers]bool {
+	var humans [maxPlayers]bool
+	for i := range humans {
+		humans[i] = true
+	}
+	return humans
+}
+
 func TestTradingBoundsAndConversion(t *testing.T) {
 	w := newWorld()
 	q := w.Market.prices()
@@ -72,17 +80,17 @@ func TestTradingBoundsAndConversion(t *testing.T) {
 func TestRankingAndReset(t *testing.T) {
 	random := seeded()
 	m := newMatch(1, random)
-	m.begin(10, 1, [maxPlayers]bool{true, true, true, true})
+	m.begin(10, 1, allHumanSeats())
 	for i, v := range []int{2_000_000, 800000, 800000, 900000} {
 		m.Books[i].Cash = v
 	}
 	m.advance(10+steps*officeMS, 1, random)
-	if m.Phase != "break" || m.Score != [maxPlayers]int{6, 1, 1, 4} {
+	if m.Phase != "break" || m.Score != [maxPlayers]int{14, 1, 1, 4, 9, 9, 9, 9} {
 		t.Fatal(m.Score)
 	}
 	m.advance(m.Until, 1, random)
 	for _, b := range m.Books {
-		if b.Cash != startCash || b.Held != [4]int{} || b.Seq != 0 || len(b.Fills) != 0 {
+		if b.Cash != startCash || b.Held != [assetCount]int{} || b.Seq != 0 || len(b.Fills) != 0 {
 			t.Fatal("wealth carried over")
 		}
 	}
@@ -130,7 +138,7 @@ func TestSharedTable(t *testing.T) {
 	send(0, o, 200)
 	start := o
 	start.Kind = "start"
-	send(0, start, 409)
+	send(1, start, 409)
 	for i := 1; i < 4; i++ {
 		send(i, o, 200)
 	}
@@ -264,19 +272,19 @@ func TestAccountUpgradeAndAdmin(t *testing.T) {
 	}
 }
 
-// The four identical policies choose independently and get exactly the same
+// The eight identical policies choose independently and get exactly the same
 // tape. Fractional first places only affect this diagnostic, never a wallet.
 func TestBalanceSimulation(t *testing.T) {
 	const samples = 10000
 	rng := seeded()
-	var wins [4]float64
+	var wins [maxPlayers]float64
 	var firstUnique, overtaken, retained int
 	for n := 0; n < samples; n++ {
 		m := newMatch(n+1, rng)
-		m.begin(1, 1, [maxPlayers]bool{true, true, true, true})
+		m.begin(1, 1, allHumanSeats())
 		for m.Phase != "done" {
 			if m.Phase == "live" {
-				for i := range baseSeats {
+				for i := range maxPlayers {
 					b := &m.Books[i]
 					q := m.prices()
 					if m.Step == 0 || rng(4) == 0 {
@@ -287,7 +295,7 @@ func TestBalanceSimulation(t *testing.T) {
 								}
 							}
 						}
-						asset := rng(4)
+						asset := rng(assetCount)
 						count := min(400000/q[asset], 100000)
 						if asset != gold {
 							count = min(count, assetsList[asset].Cap)
@@ -301,24 +309,24 @@ func TestBalanceSimulation(t *testing.T) {
 			m.advance(m.Until, 1, rng)
 			if m.Phase == "live" && m.Step == 0 {
 				for _, b := range m.Books {
-					if b.Cash != startCash || b.Held != [4]int{} {
+					if b.Cash != startCash || b.Held != [assetCount]int{} {
 						t.Fatal("round carry")
 					}
 				}
 			}
 		}
-		best := slices.Max(m.Score[:baseSeats])
+		best := slices.Max(m.Score[:])
 		leaders := 0
-		for _, s := range m.Score[:baseSeats] {
+		for _, s := range m.Score[:] {
 			if s == best {
 				leaders++
 			}
 		}
-		for i, s := range m.Score[:baseSeats] {
+		for i, s := range m.Score[:] {
 			if s == best {
 				wins[i] += 1 / float64(leaders)
 			}
-			if m.Results[0].Points[i] == 6 {
+			if m.Results[0].Points[i] == 2*(maxPlayers-1) {
 				firstUnique++
 				if s < best {
 					overtaken++
@@ -329,11 +337,11 @@ func TestBalanceSimulation(t *testing.T) {
 		}
 	}
 	for _, n := range wins {
-		if n < samples*.22 || n > samples*.28 {
+		if n < samples*.10 || n > samples*.15 {
 			t.Fatal("unexpected corner bias", wins)
 		}
 	}
-	t.Logf("%d matches. First-place shares NW/NE/SW/SE: %.2f%% %.2f%% %.2f%% %.2f%%. Unique first-round leaders %d: fell behind %d, tied first %d, sole champion %d.", samples, wins[0]/100, wins[1]/100, wins[2]/100, wins[3]/100, firstUnique, overtaken, firstUnique-overtaken-retained, retained)
+	t.Logf("%d matches. First-place shares by seat: %.2f. Unique first-round leaders %d: fell behind %d, tied first %d, sole champion %d.", samples, wins, firstUnique, overtaken, firstUnique-overtaken-retained, retained)
 }
 
 func TestOfficeTiming(t *testing.T) {

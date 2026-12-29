@@ -92,21 +92,24 @@ function submit() {
     <div v-if="inLobby" class="centered">
       <Glyph name="users" />
       <h2>{{ desk.Phase === 'done' ? '本场结束' : '联机准备' }}</h2>
-      <p>{{ ready }} / {{ desk.Seats.length }} 已准备。两人即可开场，前四个工位由电脑补齐空缺。</p>
+      <p>{{ ready }} / {{ desk.Seats.length }} 已准备。一个人也能开场，空位由人机补齐。</p>
       <button v-if="!mine.Ready" class="action" :disabled="pending" @click="emit('order', 'ready')">
         准备就绪
       </button>
       <template v-else>
-        <button class="action" :disabled="pending || ready < 2" @click="emit('order', 'start')">
-          {{ ready < 2 ? '等待其他玩家' : '开始比赛' }}
-        </button>
+        <p v-if="ready < desk.Seats.length">现在开场将有 {{ desk.Seats.length - ready }} 位人机参赛。</p>
+        <button class="action" :disabled="pending" @click="emit('order', 'start')">开始比赛</button>
         <button class="text-button" :disabled="pending" @click="emit('order', 'cancel')">取消准备</button>
       </template>
     </div>
     <div v-else-if="desk.Watching" class="centered">
       <Glyph name="users" />
       <h2>观战中</h2>
-      <p>本场结束后即可准备参加下一场。</p>
+      <template v-if="mine.Active && mine.Bot && desk.Phase === 'live'">
+        <p>人机正在你的 {{ desk.Me + 1 }} 号工位交易。接手后保留当前的资金、持仓和比分。</p>
+        <button class="action" :disabled="pending" @click="emit('order', 'join')">接手人机</button>
+      </template>
+      <p v-else>{{ mine.Active ? '下一局开盘后即可接手人机。' : '本场结束后即可准备参加下一场。' }}</p>
     </div>
     <div v-else-if="desk.Phase === 'break' || desk.Phase === 'done'" class="centered">
       <Glyph name="cup" />
@@ -181,9 +184,7 @@ function submit() {
         </button>
       </div>
       <div class="stepper">
-        <button type="button" aria-label="减少数量" @click="choose(Math.max(1, (units || 1) - 1))">
-          −
-        </button>
+        <button type="button" aria-label="减少数量" @click="choose(Math.max(1, (units || 1) - 1))">−</button>
         <input
           id="amount"
           :inputmode="metal ? 'decimal' : 'numeric'"

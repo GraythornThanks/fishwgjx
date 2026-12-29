@@ -96,6 +96,7 @@ function move(cell: number) {
   send('move', { To: cell })
 }
 function forward(key: string) {
+  if (document.querySelector('dialog[open]')) return keyup()
   if (!key || blocked.value || !canPlay.value) return
   const columns = props.plan.Grid[0].length
   const directions: Record<string, number> = {
@@ -200,7 +201,7 @@ onBeforeUnmount(() => {
                   : seat.id === desk.Me && !desk.Watching
                     ? '自己'
                     : seat.Bot
-                      ? '电脑'
+                      ? '人机'
                       : !seat.Name
                         ? '可加入'
                         : seat.Online
@@ -286,15 +287,17 @@ onBeforeUnmount(() => {
               >
                 偷取收益 {{ usd(floor.Stealable) }} · {{ floor.StealBps / 100 }}%
               </button>
-              <template v-for="(n, i) in floor.Stock" :key="i">
-                <button
-                  v-if="n"
-                  :disabled="blocked"
-                  @click="send('liquidate', { Target: target + 1, Asset: i })"
-                >
-                  卖出{{ desk.Assets[i].Name }} {{ n }} 股
-                </button>
-              </template>
+              <div v-if="floor.Stock.some(Boolean)" class="sale-options" role="group" aria-label="可卖出的股票">
+                <template v-for="(n, i) in floor.Stock" :key="i">
+                  <button
+                    v-if="n"
+                    :disabled="blocked"
+                    @click="send('liquidate', { Target: target + 1, Asset: i })"
+                  >
+                    卖出{{ desk.Assets[i].Name }} {{ n }} 股
+                  </button>
+                </template>
+              </div>
               <p v-if="!floor.Stock.some(Boolean) && !floor.Stealable">
                 对方暂时没有可偷的收益或可卖的股票。
               </p>
@@ -660,6 +663,17 @@ onBeforeUnmount(() => {
 .infiltrate button {
   min-height: 32px;
   background: #fff;
+}
+.sale-options {
+  display: grid;
+  gap: 5px;
+  max-height: 128px;
+  padding: 3px;
+  overflow-y: auto;
+}
+.sale-options button {
+  padding: 3px;
+  font-size: 13px;
 }
 .hint {
   margin-bottom: 9px;

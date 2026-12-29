@@ -8,7 +8,7 @@ if [[ ! -x "$binary" ]]; then
   exit 1
 fi
 if (( $# == 0 )); then
-  set -- market
+  set -- market tutorial
 fi
 for scenario in "$@"; do
   if [[ ! "$scenario" =~ ^[a-z][a-z0-9-]*$ || ! -f "tests/$scenario.mjs" || "$scenario" == harness ]]; then

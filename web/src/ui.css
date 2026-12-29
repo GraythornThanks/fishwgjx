@@ -221,42 +221,65 @@ svg {
 }
 .tickers {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 5px;
-  margin: -3px -4px 0;
 }
 .tickers button {
-  border-radius: 12px;
-  gap: 9px;
-  min-height: 63px;
-  padding: 6px clamp(5px, 1vw, 14px);
+  justify-content: space-between;
+  min-width: 0;
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  padding: 7px 10px;
   text-align: left;
-  border: 1.5px solid transparent;
 }
-.asset-icon {
-  width: 34px;
+.tickers span:last-child {
+  text-align: right;
 }
 .tickers b,
 .tickers small {
   display: block;
   white-space: nowrap;
-}
-.tickers b {
   font-size: 14px;
 }
 .tickers small {
-  margin-top: 3px;
-  font-weight: 700;
-  font-size: 13px;
+  margin-top: 2px;
+  color: var(--dim);
+  font-size: 12px;
 }
 .tickers button:hover,
 .holding:hover {
   background: #f2f2f2;
 }
 .tickers button[aria-pressed='true'] {
-  background: #f0f0f0;
-  border-color: #1b1b1b;
-  box-shadow: 0 1px 0 #1b1b1b;
+  background: var(--ink);
+  border-color: var(--ink);
+  color: white;
+}
+.tickers button[aria-pressed='true'] small {
+  color: #eee;
+}
+.simulated {
+  color: var(--dim);
+  font-size: 12px;
+  margin-top: 8px;
+}
+.holding-code {
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  padding: 7px 4px;
+  width: 48px;
+  flex: none;
+  font-size: 12px;
+  font-weight: 750;
+  text-align: center;
+}
+.result span small {
+  display: inline;
+  margin-left: 4px;
+  color: var(--dim);
+}
+.sheet.teaching {
+  width: min(510px, calc(100% - 24px));
 }
 .quote {
   display: grid;
@@ -645,15 +668,10 @@ svg {
     grid-template-columns: minmax(0, 1fr) 295px;
   }
   .tickers button {
-    gap: 5px;
-    justify-content: center;
-    padding: 4px 2px;
+    padding: 6px;
   }
   .tickers b {
-    font-size: 13px;
-  }
-  .tickers .asset-icon {
-    width: 25px;
+    font-size: 12px;
   }
 }
 @media (min-width: 801px) and (max-height: 760px) {
@@ -676,9 +694,6 @@ svg {
   }
   .balances {
     padding: 5px 0 8px;
-  }
-  .tickers button {
-    min-height: 55px;
   }
   .quote {
     margin-top: 14px;
@@ -760,27 +775,23 @@ svg {
     min-height: clamp(238px, 33dvh, 335px);
   }
   .tickers {
-    gap: 2px;
-    margin: -2px -5px 0;
+    gap: 3px;
+    margin: -2px -4px 0;
   }
   .tickers button {
-    display: grid;
-    grid-template-columns: 1fr;
-    position: relative;
-    text-align: center;
-    border-radius: 8px;
-    min-height: 45px;
-    padding: 4px 2px;
-  }
-  .tickers .asset-icon {
-    display: none;
+    border-radius: 7px;
+    padding: 4px 5px;
   }
   .tickers b {
-    font-size: 13px;
+    font-size: 12px;
   }
   .tickers small {
-    font-size: 12px;
-    margin-top: 2px;
+    font-size: 10px;
+    margin-top: 1px;
+  }
+  .simulated {
+    font-size: 10px;
+    margin-top: 4px;
   }
   .quote {
     display: flex;
@@ -959,7 +970,12 @@ svg {
     font-size: 11px;
     gap: 4px;
   }
-  .tickers b,
+  .tickers b {
+    font-size: 11px;
+  }
+  .tickers button {
+    padding-inline: 3px;
+  }
   .balances b {
     font-size: 12px;
   }
@@ -1142,19 +1158,6 @@ svg {
     min-height: 34px;
   }
 }
-/* Black ink on paper. Direction and decisions are legible without color. */
-.tickers button[aria-pressed='true'] {
-  color: white;
-  background: #1e1e1e;
-  box-shadow: none;
-}
-.tickers button[aria-pressed='true'] small {
-  color: #efefef;
-}
-.tickers button[aria-pressed='true'] .asset-icon {
-  outline: 1px solid #888;
-  border-radius: 10px;
-}
 .phase .warn {
   text-decoration: underline;
   text-underline-offset: 4px;
@@ -1310,5 +1313,41 @@ svg {
 @media (max-width: 365px) {
   .nav .admin-link {
     display: none;
+  }
+}
+
+@media (max-width: 490px) {
+  .nav .learn > span > span,
+  .nav .learn svg {
+    display: none;
+  }
+  .nav {
+    gap: 7px;
+  }
+}
+@media (max-width: 405px) {
+  .nav button svg:not(:only-child) {
+    display: none;
+  }
+  .mast:has(.nav .admin-link) .wordmark h1 {
+    font-size: 15px;
+  }
+}
+@media (max-width: 370px) {
+  .mast {
+    margin-inline: 2px;
+  }
+  .nav {
+    gap: 5px;
+  }
+  .nav .login {
+    padding-inline: 4px;
+  }
+  .wordmark img {
+    width: 22px;
+    height: 22px;
+  }
+  .tickers span:last-child b {
+    font-size: 10px;
   }
 }

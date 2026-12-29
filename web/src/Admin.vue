@@ -50,7 +50,7 @@ const title = computed(() =>
 )
 const destructive = computed(() => ['revoke', 'disable'].includes(action.value))
 const notices = computed(() => ({
-  create: '先为玩家保留这个位置。首次登录后才加入游戏。',
+  create: '人机不占账号名额。创建后会为玩家保留此位置，登录后可接手人机。',
   bind: '保留原位置与本场记录。绑定成功后，原浏览器需要使用新账号登录。',
   rename: '仅修改登录名，位置和本场记录不变。所有设备都需重新登录。',
   reset: '所有设备都需使用新密码登录。账号的停用状态不会改变。',
@@ -69,7 +69,7 @@ let messageTimer: number
 function status(row: Row) {
   if (row.Disabled) return '已停用'
   if (row.Legacy) return '待绑定'
-  if (!row.Username) return '空位'
+  if (!row.Username) return '人机补位'
   if (row.Pending) return '待登录'
   return row.Online ? '在线' : '离线'
 }

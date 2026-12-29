@@ -45,7 +45,7 @@ const (
 )
 
 // A pre-created account reserves its corner until the owner's first login.
-// A match only starts after at least two players ready up.
+// Bots are match participants only and never reserve a login.
 func (w *World) claimed(id int) bool {
 	return w.reserved(id) && !w.Accounts[id].Pending
 }

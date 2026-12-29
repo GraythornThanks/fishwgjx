@@ -49,7 +49,7 @@ async function submit() {
     <form class="sheet" @submit.prevent="submit" @input="error = ''">
       <div class="lineup"><Mascot v-for="i in 4" :seat="i - 1" :key="i" /></div>
       <h1>{{ info?.bind ? '绑定旧账号' : register ? '注册联机账号' : '登录联机' }}</h1>
-      <p>{{ info?.bind ? '原有位置会为你保留。' : '这次真存定期了 · 2 至 8 人联机' }}</p>
+      <p>{{ info?.bind ? '原有位置会为你保留。' : '这次真存定期了 · 最多 8 人，空位由人机补齐' }}</p>
       <p v-if="register && !info?.bind && (info?.closed || info?.available === 0)">
         {{ info.closed ? '管理员已暂停注册。' : '8 个工位已满，请使用已有账号登录。' }}
       </p>

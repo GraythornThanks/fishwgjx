@@ -118,9 +118,9 @@ func frame(at, next int) PatrolFrame {
 
 func makePlan() Plan {
 	p := Plan{Grid: floorTiles, Desks: terminals, Spawns: spawn, TickMS: tileMS, Pace: patrolPeriod, AlertMax: alarmLimit, Catalog: []Item{
-		{"smoke", "烟雾弹", "立刻隐身 8 秒，可从任意方向击杀。", 1200},
-		{"pulse", "脉冲器", "击杀 4 格内无遮挡的最近白帽子。", 1800},
-		{"lock", "工位锁", "挡下一次入侵并保护 15 秒。每局限装一次。", 2500},
+		{"smoke", "烟雾弹", "立刻隐身 8 秒，可从任意方向击杀。", 2000},
+		{"pulse", "脉冲器", "击杀 4 格内无遮挡的最近白帽子。", 3000},
+		{"lock", "工位锁", "挡下一次入侵并保护 15 秒。每局限装一次。", 4000},
 	}}
 	for i := range guards {
 		var route []int
@@ -476,7 +476,7 @@ func (m *Match) raid(id int, o Order) string {
 			return "对方暂无可偷取的已实现利润"
 		}
 	} else {
-		if o.Asset == nil || !between(*o.Asset, 0, gold-1) {
+		if o.Asset == nil || !between(*o.Asset, 0, assetCount-1) || *o.Asset == gold {
 			return "只能卖出股票"
 		}
 		stock = *o.Asset
@@ -544,7 +544,7 @@ type FactoryView struct {
 	Profit                        int
 	Nearby, Stealable, Protection int
 	StealBps                      int
-	Stock                         [3]int
+	Stock                         [assetCount]int
 }
 
 func (m *Match) factoryView(id int, watching bool) FactoryView {
@@ -570,7 +570,9 @@ func (m *Match) factoryView(id int, watching bool) FactoryView {
 		if !v.Self.Raided[i] {
 			v.Stealable, v.StealBps = m.loot(id, i)
 			for j := range v.Stock {
-				v.Stock[j] = (m.Books[i].Held[j] + 3) / 4
+				if j != gold {
+					v.Stock[j] = (m.Books[i].Held[j] + 3) / 4
+				}
 			}
 		}
 	}

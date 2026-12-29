@@ -48,7 +48,7 @@ func (s *server) api(rw http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// Neither a slow request body nor a slow response reader can stall the
-	// world's clock or the other three players. Snapshot bytes are immutable.
+	// world's clock or the other players. Snapshot bytes are immutable.
 	writeReply(rw, s.handle(r, req))
 }
 
@@ -203,16 +203,13 @@ func (s *server) execute(m *Match, id int, o Order, practice bool, now int64) st
 		seats := [maxPlayers]bool{true}
 		if !practice {
 			seats = s.ready
-			count := 0
-			for i, ok := range seats {
-				if ok && s.online(i) && !s.w.Accounts[i].Disabled {
-					count++
-				} else {
+			for i := range seats {
+				if !s.online(i) || s.w.Accounts[i].Disabled {
 					seats[i] = false
 				}
 			}
-			if !seats[id] || count < 2 {
-				return "至少两位玩家准备后可以开场"
+			if !seats[id] {
+				return "请先准备就绪"
 			}
 			s.ready = [maxPlayers]bool{}
 		}
@@ -220,6 +217,13 @@ func (s *server) execute(m *Match, id int, o Order, practice bool, now int64) st
 			*m = newMatch(m.Number+1, rand.IntN)
 		}
 		m.begin(now, s.speed, seats)
+	case "join":
+		// Only the authenticated owner can take over this seat. Leave its
+		// trades, cooldowns and results intact, including raids against it.
+		if practice || m.Phase != "live" || !m.active(id) || m.Human[id] {
+			return "当前无法接手人机"
+		}
+		m.Human[id] = true
 	case "confirm", "reopen":
 		if practice || m.Phase != "live" || !m.Human[id] {
 			return "当前不能确认"
@@ -288,7 +292,7 @@ type Desk struct {
 	Tag, Phase, Username                   string
 	Number, Round, Step, Me, Steps, Rounds int
 	Duration, Remaining                    int64
-	Assets                                 [4]Instrument
+	Assets                                 [assetCount]Instrument
 	Signal                                 Signal
 	Quotes                                 []Quote
 	Seats                                  [maxPlayers]SeatView
@@ -313,9 +317,6 @@ func (s *server) view(m *Match, id int, demo bool, tag string) Desk {
 	}
 	for i, b := range m.Books {
 		seat := SeatView{Active: m.active(i), Equity: b.value(m.prices()), Score: m.Score[i]}
-		if !seat.Active && !demo && m.Phase == "waiting" {
-			seat.Active = s.w.reserved(i)
-		}
 		if !seat.Active {
 			if !demo && m.Phase == "done" {
 				seat.Ready = s.ready[i] && s.online(i)
@@ -329,10 +330,13 @@ func (s *server) view(m *Match, id int, demo bool, tag string) Desk {
 			seat.Online = i == 0
 		} else {
 			seat.Name = s.w.Accounts[i].Username
-			seat.Bot = m.Phase != "waiting" && !m.Human[i]
 			seat.Online = s.online(i)
 			seat.Ready = s.ready[i] && seat.Online
 			seat.Confirmed = m.Confirmed[i]
+			seat.Bot = !m.Human[i]
+			if m.Phase == "waiting" {
+				seat.Bot = !seat.Online || !s.w.claimed(i) || s.w.Accounts[i].Disabled
+			}
 		}
 		if seat.Bot {
 			seat.Name = bots[i]

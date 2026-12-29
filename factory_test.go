@@ -28,7 +28,7 @@ func TestFactoryRoutes(t *testing.T) {
 	}
 	random := seeded()
 	m := newMatch(1, random)
-	m.begin(1, 1, [maxPlayers]bool{true, true, true, true})
+	m.begin(1, 1, allHumanSeats())
 	// One complete cycle for the 14- and 24-step patrols at three ticks per step.
 	const cycle = 504
 	for id, home := range spawn {
@@ -73,7 +73,7 @@ func TestFactoryRoutes(t *testing.T) {
 
 func factoryMatch() Match {
 	m := newMatch(1, seeded())
-	m.begin(1, 1, [maxPlayers]bool{true, true, true, true})
+	m.begin(1, 1, allHumanSeats())
 	return m
 }
 
@@ -111,7 +111,7 @@ func TestShopOnlyUsesNetStockProfit(t *testing.T) {
 	if m.act(0, Order{Kind: "shop", Item: "pulse", Serial: 2}) != "" || m.act(0, Order{Kind: "shop", Item: "lock", Serial: 3}) != "" {
 		t.Fatal("shop")
 	}
-	if a.Smokes != 1 || a.Pulses != 1 || !a.Locked || b.availableProfit() != 3690 || b.Cash != cash-5500 {
+	if a.Smokes != 1 || a.Pulses != 1 || !a.Locked || b.availableProfit() != 190 || b.Cash != cash-9000 {
 		t.Fatal(a, b)
 	}
 	if m.act(0, Order{Kind: "shop", Item: "lock", Serial: 4}) == "" {
@@ -164,7 +164,7 @@ func TestRaidRequiresProximityAndConservesMoney(t *testing.T) {
 		t.Fatal("wrong relative share or blocked")
 	}
 	m.settle()
-	if m.Results[0].Raids != [maxPlayers]int{1, 0, 1, 0} || m.Score != [maxPlayers]int{6, 6, 4, 0} {
+	if m.Results[0].Raids != [maxPlayers]int{1, 0, 1, 0} || m.Score != [maxPlayers]int{14, 14, 12, 4, 4, 4, 4, 4} {
 		t.Fatal("scoring", m.Results)
 	}
 }
@@ -179,7 +179,7 @@ func TestLockedDeskAndForcedSale(t *testing.T) {
 	before := book.Cash
 	stock := gold
 	sell := Order{Kind: "liquidate", Target: 2, Asset: &stock, Serial: 1}
-	if m.factoryView(0, false).Stock != [3]int{} {
+	if m.factoryView(0, false).Stock != [assetCount]int{} {
 		t.Fatal("visible from home")
 	}
 	a.Cell = terminals[1]

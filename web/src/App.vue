@@ -13,7 +13,7 @@ import {
   type Plan,
 } from './market'
 import Trade from './Trade.vue'
-import AssetIcon from './AssetIcon.vue'
+import Tutorial from './Tutorial.vue'
 import Glyph from './Glyph.vue'
 import Factory from './Factory.vue'
 import QuoteChart from './QuoteChart.vue'
@@ -31,6 +31,7 @@ const sheets = {
   events: '行动记录',
   exchange: '股票与黄金',
   help: '玩法规则',
+  tutorial: '新手教学',
   wallet: '我的持仓',
   log: '成交记录',
   cup: '比赛成绩',
@@ -50,6 +51,8 @@ const countdown = computed(() =>
 const confirmed = computed(() => desk.value!.Seats.filter((s) => s.Confirmed).length)
 const humans = computed(() => desk.value!.Seats.filter((s) => s.Active && !s.Bot).length)
 const selected = computed(() => desk.value!.Assets[asset.value])
+// Keep the server's instrument IDs stable, but group all stocks before gold.
+const tickers = computed(() => [...desk.value!.Assets.keys()].filter((i) => i !== gold).concat(gold))
 const leader = computed(() => Math.max(...desk.value!.Seats.map((s) => s.Score)))
 const quantities = computed(() => desk.value!.Wallet.Held.flatMap((n, i) => (n ? [i] : [])))
 const podium = computed(() =>
@@ -73,6 +76,11 @@ function say(message: string) {
 function show(value: Sheet) {
   sheet.value = value
   if (!modal.value?.open) modal.value?.showModal()
+}
+function closeSheet() {
+  if (sheet.value !== 'tutorial') return
+  sheet.value = 'help'
+  if (location.pathname === '/tutorial') history.replaceState(null, '', '/')
 }
 function openHolding(id: number) {
   asset.value = id
@@ -103,6 +111,11 @@ function update(data: Desk) {
   offline.value = false
   due = data.Remaining ? performance.now() + data.Remaining : 0
   changeClock()
+  if (!prev && location.pathname === '/tutorial') {
+    nextTick(() => show('tutorial'))
+    return
+  }
+  if (sheet.value === 'tutorial' && modal.value?.open) return
   if (data.Phase === 'done' && prev?.Phase !== 'done') nextTick(() => show('cup'))
   if (prev && (data.Round !== prev.Round || data.Number !== prev.Number)) {
     modal.value?.close()
@@ -153,6 +166,7 @@ async function order(kind: string, extra: object = {}) {
       ...extra,
     })
     update(data)
+    if (kind === 'join') say('已接手 ' + (d.Me + 1) + ' 号工位，可在「持仓」查看股票')
     if (kind === 'trade') {
       const fill = data.Wallet.Fills![0]
       say(
@@ -235,6 +249,9 @@ onBeforeUnmount(() => {
           aria-label="账号管理"
           ><Glyph name="shield" /><span>账号管理</span></a
         >
+        <button class="learn" aria-label="新手教学" :disabled="!desk" @click="show('tutorial')">
+          <Glyph name="book" /><span><span>新手</span>教学</span>
+        </button>
         <button :disabled="!desk" @click="show('help')"><Glyph name="help" />规则</button>
         <a v-if="!signedIn" href="/login" class="login"><Glyph name="users" />登录联机</a>
         <template v-else>
@@ -304,7 +321,8 @@ onBeforeUnmount(() => {
       ref="modal"
       aria-labelledby="sheet-title"
       class="sheet"
-      :class="{ exchange: sheet === 'exchange' }"
+      :class="{ exchange: sheet === 'exchange', teaching: sheet === 'tutorial' }"
+      @close="closeSheet"
       @click.self="modal?.close()"
     >
       <div v-if="desk" class="inside">
@@ -315,22 +333,29 @@ onBeforeUnmount(() => {
           </span>
           <button aria-label="关闭" @click="modal?.close()"><Glyph name="close" /></button>
         </div>
-        <div v-if="sheet === 'exchange'" class="surface">
+        <Tutorial
+          v-if="sheet === 'tutorial' && plan"
+          :plan="plan"
+          :running="desk.Phase === 'live' || desk.Phase === 'break'"
+          @finish="modal?.close()"
+        />
+        <div v-else-if="sheet === 'exchange'" class="surface">
           <section class="market">
             <div class="tickers" aria-label="交易品种">
               <button
-                v-for="(a, i) in desk.Assets"
-                :key="a.Symbol"
+                v-for="i in tickers"
+                :key="i"
                 :aria-pressed="asset === i"
-                :aria-label="i === gold ? '黄金兑换' : a.Name"
+                :aria-label="i === gold ? '黄金兑换' : desk.Assets[i].Name"
                 @click="asset = i"
               >
-                <AssetIcon :id="i" />
                 <span
-                  ><b>{{ a.Name }}</b
-                  ><small :class="q[i] < prior[i] ? 'loss' : 'gain'">{{
-                    delta(q[i], prior[i])
-                  }}</small></span
+                  ><b>{{ desk.Assets[i].Name }}</b
+                  ><small>{{ desk.Assets[i].Symbol }}</small></span
+                >
+                <span
+                  ><b>{{ price(q[i], i) }}</b
+                  ><small>{{ delta(q[i], prior[i]) }}</small></span
                 >
               </button>
             </div>
@@ -355,6 +380,7 @@ onBeforeUnmount(() => {
               <Glyph name="news" /><b>{{ desk.Step === desk.Steps ? '本局收盘' : desk.Signal.News }}</b
               ><span>{{ desk.Step === desk.Steps ? '按收盘价计算净资产' : desk.Signal.Hint }}</span>
             </div>
+            <small class="simulated">公司名称和代码取自现实，行情与消息均为游戏模拟。</small>
           </section>
           <Trade :desk="desk" :asset="asset" :seconds="seconds" :pending="busy || offline" @order="order" />
         </div>
@@ -389,8 +415,7 @@ onBeforeUnmount(() => {
         </template>
         <template v-else-if="sheet === 'events'">
           <p>
-            本局击杀 {{ desk.Floor.Self.Kills }} 次，成功潜入
-            {{ desk.Floor.Players[desk.Me].Hits }} 个工位。
+            本局击杀 {{ desk.Floor.Self.Kills }} 次，成功潜入 {{ desk.Floor.Players[desk.Me].Hits }} 个工位。
           </p>
           <div class="line" v-for="(message, i) in desk.Floor.Self.Messages" :key="i">{{ message }}</div>
           <p v-if="!desk.Floor.Self.Messages?.length">本局还没有行动记录。</p>
@@ -409,8 +434,8 @@ onBeforeUnmount(() => {
             </p>
             <h3>到对方电脑旁二选一</h3>
             <p>
-              双方净资产相同时可偷对方可花收益的 25%。对手每比你富 $100，比例提高 1.5
-              个百分点，反之降低。最低 10%，最高 40%，只计算前 $320
+              双方净资产相同时可偷对方可花收益的 25%。对手每比你富 $100，比例提高 1.5 个百分点，反之降低。最低
+              10%，最高 40%，只计算前 $320
               可花收益。或者卖掉对方一只股票的四分之一，向上取整，扣费还款后余款归对方。不能动黄金。成功后回到起点，对方获得
               20 秒保护。每局对同一工位只能成功一次。
             </p>
@@ -435,8 +460,9 @@ onBeforeUnmount(() => {
               分，每局最高分为对手人数的两倍。下局重置资金、道具和位置，总分并列可共享第一。
             </p>
             <p>
-              2 至 8
-              人联机，前四个工位的空缺由电脑补齐，其他工位按准备情况开放。电脑只交易，真人可互相潜入。全员结束本轮可提前更新报价，超时保留仓位。练习可单独快进。打开交易页不会暂停巡逻。
+              1 至 8 人均可开场。空位由人机补齐，人机会交易、参与排名，也能被潜入，但不会主动偷袭。
+              中途登录可接手自己工位的人机，继承持仓和分数。单人每轮 15 秒，多人每轮 3 分钟。
+              所有真人结束本轮即可提前更新报价。练习可单独快进。打开交易页不会暂停巡逻。
             </p>
           </div>
         </template>
@@ -449,7 +475,7 @@ onBeforeUnmount(() => {
           </div>
           <p v-if="!quantities.length">当前全部持有美元。选择股票或黄金即可交易。</p>
           <button class="line holding" v-for="i in quantities" :key="i" @click="openHolding(i)">
-            <AssetIcon :id="i" />
+            <span class="holding-code">{{ desk.Assets[i].Symbol }}</span>
             <div>
               {{ desk.Assets[i].Name }}<b v-if="desk.Wallet.Loans[i]"> · {{ desk.Wallet.Leverage[i] }}×</b
               ><small>{{ qty(desk.Wallet.Held[i], i) }}</small>
@@ -477,13 +503,7 @@ onBeforeUnmount(() => {
             </div>
             <div>
               {{
-                fill.MarginCall
-                  ? '自动平仓'
-                  : fill.Forced
-                    ? '被卖出'
-                    : fill.Side === 'buy'
-                      ? '买入'
-                      : '卖出'
+                fill.MarginCall ? '自动平仓' : fill.Forced ? '被卖出' : fill.Side === 'buy' ? '买入' : '卖出'
               }}
               {{ qty(fill.Units, fill.Asset)
               }}<small v-if="fill.Loan"
@@ -514,7 +534,7 @@ onBeforeUnmount(() => {
             <span>玩家</span><span v-for="n in desk.Rounds" :key="n">第{{ n }}局</span><b>总分</b>
           </div>
           <div class="line result" v-for="p in podium" :key="p.id">
-            <span>{{ p.Name || '空位' }}</span>
+            <span>{{ p.Name || '空位' }}<small v-if="p.Bot">人机</small></span>
             <span v-for="n in desk.Rounds" :key="n">{{
               desk.Results?.[n - 1] ? desk.Results[n - 1].Points[p.id] / 2 : '—'
             }}</span>

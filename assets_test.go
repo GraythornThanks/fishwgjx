@@ -84,7 +84,7 @@ func TestSiteDistribution(t *testing.T) {
 	if response := get("GET", script, "gzip", "", "bytes=3-8"); response.Code != 206 || !bytes.Equal(response.Body.Bytes(), js[3:9]) || response.Header().Get("Content-Encoding") != "" {
 		t.Fatal("range", response.Code)
 	}
-	for _, name := range []string{"", "index.html", "assets/game.css"} {
+	for _, name := range []string{"", "index.html", "tutorial", "assets/game.css"} {
 		resp := get("GET", name, "gzip", "", "")
 		if resp.Code != 200 || resp.Header().Get("Cache-Control") != "no-cache" || resp.Header().Get("Content-Encoding") != "" {
 			t.Fatal("stale front page", resp.Code)

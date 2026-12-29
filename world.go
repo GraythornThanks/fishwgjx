@@ -9,7 +9,7 @@ import (
 // Money is always in cents. The gold trading unit is 0.1 g, so even the
 // smallest round-trip is exact. Shares are positions, never spendable tokens.
 const (
-	saveVersion  = 32
+	saveVersion  = 33
 	maxPlayers   = 8
 	baseSeats    = 4
 	maxLeverage  = 3
@@ -22,7 +22,8 @@ const (
 	officeMS     = 180_000
 	breakMS      = 10_000
 	history      = 20
-	gold         = 3
+	gold         = 3 // Stable index for existing holdings and trade receipts.
+	assetCount   = 9
 )
 
 func between(v, low, high int) bool { return low <= v && v <= high }
@@ -37,37 +38,56 @@ type World struct {
 type Player struct{ Name string }
 
 var corners = [maxPlayers]string{"西北", "东北", "西南", "东南", "西北副位", "东北副位", "西南副位", "东南副位"}
-var bots = [4]string{"小满", "阿鹅", "瓜瓜", "小白"}
+var bots = [maxPlayers]string{"小满", "阿鹅", "瓜瓜", "小白", "豆包", "阿栗", "团子", "小麦"}
 
 type Instrument struct {
 	Name, Symbol string
 	Open, Cap    int
 }
 
-var assetsList = [4]Instrument{
-	{"星河科技", "STAR", 4000, 100},
-	{"海风航运", "WAVE", 8000, 50},
-	{"青禾消费", "LEAF", 5000, 80},
-	{"黄金", "GOLD", 1000, 0},
+// Company names and tickers identify the instruments. Opening prices,
+// headlines and all subsequent quotes belong exclusively to the game.
+const stockBudget = startCash * 40 / 100
+
+func stock(name, symbol string, price int) Instrument {
+	return Instrument{name, symbol, price, stockBudget / price}
 }
+
+var assetsList = [assetCount]Instrument{
+	stock("英特尔", "INTC", 4000),
+	stock("美国银行", "BAC", 5000),
+	stock("福特汽车", "F", 1600),
+	{"黄金", "GOLD", 1200, 0}, // $120 per gram, quoted in tenths
+	stock("苹果", "AAPL", 20000),
+	stock("微软", "MSFT", 40000),
+	stock("英伟达", "NVDA", 16000),
+	stock("特斯拉", "TSLA", 25000),
+	stock("可口可乐", "KO", 6250),
+}
+
+type Quote [assetCount]int
 
 type Signal struct {
 	News, Hint string
-	bias       [4]int // basis points; never reveal a future quote
+	bias       Quote // basis points; never reveal a future quote
 }
+
+// Same column order as assetsList. Gold remains at index 3 for v30–32 saves.
+var volatility = Quote{420, 255, 320, 92, 300, 285, 480, 510, 170}
 
 var news = [...]Signal{
-	{"芯片订单增长", "科技偏强，黄金承压", [4]int{210, 25, 0, -35}},
-	{"港口运力紧张", "航运偏强，消费承压", [4]int{-20, 185, -80, 0}},
-	{"假日消费升温", "消费偏强，航运受益", [4]int{0, 60, 135, -20}},
-	{"避险需求升温", "黄金偏强，科技承压", [4]int{-190, -90, -20, 80}},
-	{"燃油价格回落", "航运偏强，黄金承压", [4]int{35, 175, 20, -50}},
-	{"零售库存增加", "消费承压，科技偏强", [4]int{165, 0, -115, 20}},
-	{"信贷环境收紧", "股票承压，黄金偏强", [4]int{-145, -95, -55, 70}},
-	{"运输成本上升", "航运承压，消费偏强", [4]int{0, -170, 110, 25}},
+	{"芯片订单增长", "英特尔、英伟达偏强", Quote{175, 0, 0, -35, 20, 40, 210, 0, 0}},
+	{"贷款需求回升", "美国银行偏强，黄金承压", Quote{0, 175, 45, -30, 0, 0, 0, 25, 0}},
+	{"燃油价格回落", "福特偏强，特斯拉承压", Quote{0, 0, 180, 0, 0, 0, 0, -95, 30}},
+	{"避险需求升温", "黄金偏强，芯片股承压", Quote{-155, -70, -20, 80, -30, -30, -180, -65, 25}},
+	{"手机换机潮", "苹果偏强，芯片股受益", Quote{65, 0, 0, -15, 190, 0, 45, 0, 0}},
+	{"云服务扩容", "微软、英伟达偏强", Quote{55, 0, 0, -15, 0, 160, 130, 0, 0}},
+	{"电池成本下降", "特斯拉、福特偏强", Quote{0, 0, 90, 0, 0, 0, 0, 220, 0}},
+	{"夏季饮料热销", "可口可乐偏强", Quote{0, 0, 0, 0, 0, 0, 0, 0, 125}},
+	{"信贷环境收紧", "银行、汽车承压，黄金偏强", Quote{-30, -145, -135, 70, -30, -20, -55, -185, 25}},
+	{"数据中心推迟采购", "芯片股、微软承压", Quote{-145, 0, 0, 35, 0, -115, -195, 0, 30}},
 }
 
-type Quote [4]int
 type Fill struct {
 	MarginCall                     bool `json:",omitempty"`
 	Leverage                       int  `json:",omitempty"`
@@ -77,10 +97,10 @@ type Fill struct {
 	Side                           string
 }
 type Wallet struct {
-	Loans, Leverage [4]int
+	Loans, Leverage [assetCount]int
 	Realized        int // net stock profits after trading fees, theft and purchases
 	Cash            int
-	Held, Cost      [4]int
+	Held, Cost      [assetCount]int
 	Seq             int
 	Fills           []Fill
 }
@@ -90,6 +110,7 @@ type Result struct {
 	Points [maxPlayers]int // half points keep ties exact
 }
 type Match struct {
+	LegacyRoster                bool `json:",omitempty"`
 	Floor                       Factory
 	Number, Round, Step, Signal int
 	Phase                       string
@@ -140,13 +161,13 @@ func (m *Match) openRound(random draw) {
 		p := a.Open
 		for j := history - 1; j >= 0; j-- {
 			m.Quotes[j][i] = p
-			width := []int{210, 155, 105, 50}[i]
+			width := volatility[i] / 2
 			p = p + (random(2*width+1)-width)*p/10000
 		}
 	}
 }
 
-// Practice is short; a shared desk leaves time for interruptions. An
+// A lone player gets short windows. A shared desk leaves time for interruptions. An
 // explicit vote by every human ends only the current trading window early.
 func (m *Match) interval() int64 {
 	count := 0
@@ -190,7 +211,7 @@ func (b *Wallet) trade(q Quote, step, asset, units int, side string) error {
 // Each stock has a single financing rate until sold out. The loan pays the
 // broker directly and is never credited to the spendable dollar balance.
 func (b *Wallet) order(q Quote, step, asset, units int, side string, leverage int) error {
-	if !between(asset, 0, gold) || !between(units, 1, 100000) {
+	if !between(asset, 0, assetCount-1) || !between(units, 1, 100000) {
 		return errors.New("请选择品种和有效数量")
 	}
 	if leverage == 0 {
@@ -258,7 +279,7 @@ func (m *Match) checkMargin() {
 	q := m.prices()
 	for i := range m.Books {
 		b := &m.Books[i]
-		for stock := range gold {
+		for stock := range assetsList {
 			debt := b.Loans[stock]
 			if debt == 0 {
 				continue
@@ -277,10 +298,10 @@ func (m *Match) checkMargin() {
 	}
 }
 
-// Four permanent corner desks keep practice and small games unchanged.
-// Secondary desks only participate when their owners ready up.
+// A game that already started before v33 keeps its original entrants and
+// scoring rules until it ends. New tables always have eight participants.
 func (m *Match) active(id int) bool {
-	return id >= 0 && id < maxPlayers && (id < baseSeats || m.Human[id])
+	return id >= 0 && id < maxPlayers && (!m.LegacyRoster || id < baseSeats || m.Human[id])
 }
 func (m *Match) participants() int {
 	n := 0
@@ -304,38 +325,78 @@ func (m *Match) planBots(random draw) {
 // Styles differ so that a practice match includes several recognizable risks.
 func (m *Match) automate(id int, random draw) {
 	b, q := &m.Books[id], m.prices()
-	var target [4]int
+	var target [assetCount]int
 	bias := news[m.Signal].bias
+	// Each strategy allocates a dollar budget. A $400 stock must not
+	// consume ten times as much of a bot's capital as a $40 stock.
+	allocate := func(i, budget int) {
+		target[i] = budget / q[i]
+		if i != gold {
+			target[i] = min(target[i], assetsList[i].Cap)
+		}
+	}
 	switch id {
 	case 0, 1:
 		chosen := 0
-		for i := 1; i < 4; i++ {
+		for i := range bias {
 			if bias[i] > bias[chosen] {
 				chosen = i
 			}
 		}
 		if random(4) == 0 {
-			chosen = random(4)
+			chosen = random(assetCount)
 		}
-		target[chosen] = min(400000/q[chosen], assetsList[chosen].Cap)
-		if chosen == gold {
-			target[gold] = 600000 / q[gold]
-		}
+		allocate(chosen, stockBudget)
 	case 2:
-		target = [4]int{25, 15, 65, 200}
+		for i := range target {
+			allocate(i, startCash/(assetCount+1))
+		}
 	case 3:
 		previous := m.Quotes[len(m.Quotes)-2]
-		for i := range gold {
+		for i := range target {
 			if q[i] > previous[i] {
-				target[i] = assetsList[i].Cap * 2 / 3
+				allocate(i, startCash/(assetCount+1))
 			}
 		}
+	case 4:
+		// Buy the stock furthest below its opening price.
+		pick := 0
+		for i, asset := range assetsList {
+			if i != gold && q[i]*assetsList[pick].Open < q[pick]*asset.Open {
+				pick = i
+			}
+		}
+		allocate(pick, stockBudget*3/4)
+	case 5:
+		// Defensive stocks and a larger gold position on risk-off news.
+		allocate(1, 140000)
+		allocate(8, 240000)
+		allocate(gold, 120000)
 		if bias[gold] > 0 {
-			target[gold] = 300000 / q[gold]
+			allocate(gold, 490000)
+		}
+	case 6:
+		for i, tilt := range bias {
+			if tilt > 0 {
+				allocate(i, 200000)
+			} else if tilt == 0 && i != gold {
+				allocate(i, 35000)
+			}
+		}
+	case 7:
+		// Build positions gradually, then take profits before the close.
+		for i := range target {
+			if i != gold {
+				allocate(i, 26000*min(m.Step+1, steps-m.Step))
+			}
 		}
 	}
-	if target[0]+target[1]+target[2] == 0 {
-		target[id%3] = 12
+	hasStock := false
+	for i, units := range target {
+		hasStock = hasStock || i != gold && units > 0
+	}
+	if !hasStock {
+		allocate(0, 50000)
 	}
 	for i, n := range target {
 		if d := b.Held[i] - n; d > 0 {
@@ -399,7 +460,7 @@ func (m *Match) advance(now int64, speed int, random draw) bool {
 		q := m.prices()
 		common := random(201) - 100
 		for i, p := range q {
-			width := []int{480, 360, 235, 92}[i]
+			width := volatility[i]
 			market := common
 			if i == gold {
 				market = -common / 3
