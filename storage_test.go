@@ -126,6 +126,9 @@ func TestRejectInvalidWorld(t *testing.T) {
 		change func(*World)
 	}{
 		{"future", func(w *World) { w.Version = saveVersion + 1 }},
+		{"level-clock", func(w *World) { w.LevelAt = w.Time + 1 }},
+		{"aid", func(w *World) { w.Players[0].Aid = maxAid + 1 }},
+		{"lag", func(w *World) { w.Players[3].Lag = aidInterval }},
 		{"fog", func(w *World) { w.Players[0].Seen = nil }},
 		{"job", func(w *World) { w.Players[0].Jobs[0] = &Task{Index: 999, Start: 3, End: 30} }},
 		{"terrain", func(w *World) { w.Players[3].Buildings[0].Point = Point{79, 79} }},

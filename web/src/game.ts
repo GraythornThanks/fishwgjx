@@ -373,6 +373,14 @@ export interface State {
   Speed: number
   Rate: number
   Gap: number
+  Development: {
+    Median: number
+    Target: number
+    Pending: number
+    Discount: number
+    AidAt: number
+    Checks: { At: number; Need: number }[] | null
+  }
   Land: number
   Population: number
   Capacity: number

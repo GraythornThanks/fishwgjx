@@ -29,7 +29,7 @@ func (w *World) quote(p *Player, lane, i int) Quote {
 		q.Reason = "需先升级指挥中心"
 	}
 	gap := w.gap(p)
-	pct := 100 - min(50, gap*5)
+	pct := 100 - discount(gap)
 	q.Cost = (costs[lv-1]*pct + 99) / 100
 	q.Duration = (durations[lv-1]*pct + 99) / 100
 	if lane == 1 && w.owns(p, "archive") {
@@ -164,9 +164,9 @@ func (w *World) hour() {
 			p.Aid = 0
 		} else {
 			p.Lag++
-			if p.Lag == 72 {
+			if p.Lag == aidInterval {
 				p.Lag = 0
-				if p.Aid < 6 {
+				if p.Aid < maxAid {
 					p.Aid++
 					p.Totals.AidGranted++
 					p.log(w.Time, "追赶补助到账，下一项落后升级免费")
@@ -207,9 +207,7 @@ func (w *World) hour() {
 		}
 		w.Beacon = 0
 	}
-	days := (w.Time - w.LevelAt) / Day
-	// Six days for a fast group, seven normally, eight at the latest.
-	if w.Level < 8 && (days >= 8 || days >= 7 && w.median() >= 6*(w.Level-2)+2 || days >= 6 && w.median() >= 6*(w.Level-1)) {
+	if w.canOpenLevel() {
 		w.Level++
 		w.LevelAt = w.Time
 		w.chart(w.Level)

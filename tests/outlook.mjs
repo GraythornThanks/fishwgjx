@@ -20,6 +20,10 @@ try {
   assert.equal(await panel.locator('.plot polyline').count(), 1)
   await btn(p, '72 世界小时').tap()
   assert.equal(await btn(p, '72 世界小时').getAttribute('aria-pressed'), 'true')
+  await btn(p, '7 世界日').tap()
+  assert.equal(await btn(p, '7 世界日').getAttribute('aria-pressed'), 'true')
+  assert.match(await panel.locator('.details').innerText(), /指挥中心 Lv/)
+  assert.match(await panel.locator('.ticks').innerText(), /168h/)
   await delay(650)
   assert.equal(posts, 1, 'clock and horizon changes must reuse the same result')
   await btn(p, '发展计划').tap()
@@ -36,7 +40,7 @@ try {
   assert.match(await panel.locator('.issue').innerText(), /保留额/)
   assert.equal(await panel.locator('.stock b').nth(1).innerText(), '0')
   assert.equal((await h.state(p)).Me.Seq, first.Me.Seq)
-  await btn(p, '72 世界小时').tap()
+  await btn(p, '7 世界日').tap()
   for (const [width, height] of [
     [320, 180],
     [320, 280],
@@ -79,7 +83,7 @@ try {
   assert.equal((await h.state(p)).Me.Seq, first.Me.Seq + 3)
   assert.deepEqual(h.errors, [])
   console.log(
-    'PASS: current and draft cash flow, 24/72 h, invalid input, no mutations, same-seat conflict, 320×180 to desktop',
+    'PASS: current and draft cash flow, 24/72/168 h, invalid input, no mutations, same-seat conflict, 320×180 to desktop',
   )
 } finally {
   await h.cleanup()

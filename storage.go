@@ -350,7 +350,7 @@ func (w *World) validate() error {
 	if !between(w.Speed, 1, maxSpeed) {
 		return errors.New("世界倍率异常")
 	}
-	if !between(w.Level, 2, len(costs)+1) || w.Time < 0 || w.War < 0 || w.War > w.Time || w.LastMS < 0 || !between(w.Fraction, 0, 999) || len(w.Sites) == 0 {
+	if !between(w.Level, 2, len(costs)+1) || w.Time < 0 || !between(w.LevelAt, 0, w.Time) || w.War < 0 || w.War > w.Time || w.LastMS < 0 || !between(w.Fraction, 0, 999) || len(w.Sites) == 0 {
 		return errors.New("世界时间、等级或地图异常")
 	}
 	if w.PactAt != 0 && (w.PactAt < 0 || !between(w.PactCandidates[0], 0, 3) || !between(w.PactCandidates[1], 0, 3) || w.PactCandidates[1] <= w.PactCandidates[0]) {
@@ -373,6 +373,9 @@ func (w *World) validate() error {
 		}
 		if p.Report != nil && !between(p.Report.NewSpecial, 0, 3) {
 			return fmt.Errorf("席位 %d 离线报告异常", i+1)
+		}
+		if !between(p.Lag, 0, aidInterval-1) || !between(p.Aid, 0, maxAid) {
+			return fmt.Errorf("席位 %d 追赶进度无效", i+1)
 		}
 		if !between(p.LastExpansion, 0, w.War) || !between(p.ExchangeAt, 0, w.War+Day) {
 			return fmt.Errorf("席位 %d 战线整备时间无效", i+1)

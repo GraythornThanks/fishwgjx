@@ -51,17 +51,19 @@ func TestEconomyPathEquivalentToHostShutdown(t *testing.T) {
 		if !bytes.Equal(before, after) {
 			t.Fatal("simulation mutated the host")
 		}
-		for h := 1; h <= 72; h++ {
+		for h := 1; h <= 168; h++ {
 			w.advance(1+int64(h)*Hour*1000, 1, false)
 			if got.Balances[h] != p.Metal {
 				t.Fatalf("seat %d hour %d got %d want %d", seat, h, got.Balances[h], p.Metal)
 			}
-			if h != 24 && h != 72 {
+			if h != 24 && h != 72 && h != 168 {
 				continue
 			}
 			q := got.Day
 			if h == 72 {
 				q = got.ThreeDays
+			} else if h == 168 {
+				q = got.SevenDays
 			}
 			if !reflect.DeepEqual(q, w.projection(p)) || q.Metal != got.Balances[0]+q.Mined+q.Refunded-q.Spent[0]-q.Spent[1]-q.Spent[2] {
 				t.Fatalf("seat %d hour %d got %+v want %+v", seat, h, q, w.projection(p))

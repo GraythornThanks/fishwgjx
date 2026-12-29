@@ -118,7 +118,7 @@ export function agenda(v: State, unread: boolean): Suggestion[] {
       '使用追赶优惠',
       p.Aid
         ? '还有 ' + p.Aid + ' 份补助 · 落后升级可免费'
-        : '当前费用与工期减免 ' + Math.min(50, v.Gap * 5) + '% · 可手动排队',
+        : '当前费用与工期减免 ' + v.Development.Discount + '% · 可手动排队',
       lane ? 'research' : 'upgrade',
     )
   }

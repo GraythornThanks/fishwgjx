@@ -2,6 +2,7 @@
 import { computed, onMounted, onBeforeUnmount, ref, nextTick, watch } from 'vue'
 import Icon from './Icon.vue'
 import Briefing from './Briefing.vue'
+import WorldProgress from './WorldProgress.vue'
 import { agenda, type Suggestion } from './agenda'
 import Field from './Field.vue'
 import { layers, overlay, inspectTile, type Layer } from './layers'
@@ -174,6 +175,7 @@ const title: Record<string, string> = {
   glance: '速览',
   more: '更多',
   brief: '今日安排',
+  progress: '世界进度',
   plan: '托管',
   outlook: '托管',
   jobs: '队列',
@@ -754,7 +756,7 @@ scaleWindow()
           @cancel="close"
         />
         <div class="hud" v-if="!draft && !scanning && !inspecting">
-          <button class="time" @click="show('info')">
+          <button class="time" title="世界进度" @click="show('progress')">
             <Icon :name="phase(v.Time) === 3 ? 'moon' : 'sun'" :size="22" />{{ phases[phase(v.Time)] }}
             <span>第 {{ 1 + Math.floor(v.Time / 86400) }} 天</span><b>世界 Lv.{{ v.Level }}</b>
           </button>
@@ -951,6 +953,7 @@ scaleWindow()
             @page="show"
             @visit="goTo"
           />
+          <WorldProgress v-if="tab === 'progress'" :v="v" @page="show" />
           <template v-if="tab === 'more'">
             <div class="menu">
               <button
@@ -965,6 +968,9 @@ scaleWindow()
               <Icon name="logs" /><span
                 >今日安排<small>{{ lead.title }}</small></span
               ><em>›</em>
+            </button>
+            <button class="row" @click="show('progress')">
+              <Icon name="sun" />世界进度<em>Lv.{{ v.Level }} ›</em>
             </button>
             <button class="row" @click="show('chart')"><Icon name="locate" />战区图<em>›</em></button>
             <button v-if="!tiny" class="row" @click="toggleLayers" aria-label="地图图层">
@@ -1190,6 +1196,11 @@ scaleWindow()
               </button>
             </template>
             <button v-if="lane === 2" class="primary" @click="show('explore')">前往探索与出征</button>
+            <button v-if="lane !== 2" class="row" @click="show('progress')">
+              <Icon name="sun" />世界进度<em
+                >{{ v.Gap ? '追赶减免 ' + v.Development.Discount + '%' : '上限 Lv.' + v.Level }} ›</em
+              >
+            </button>
             <Special v-if="lane === 1" :v="v" :send="send" />
             <p>
               每列可再排 3 项。开工时扣费，受等级或金属限制的任务会等待。时间已按 {{ v.Speed }} 倍速换算。
@@ -1615,7 +1626,7 @@ scaleWindow()
               库存 {{ me.Metal }} / 24,000 · 每小时 +{{ v.Rate }} 金属<br />领地 {{ v.Land }} · 世界上限 Lv.{{
                 v.Level
               }}
-              · 追赶折扣 {{ Math.min(50, v.Gap * 5) }}% · 补助 {{ me.Aid }}
+              · 追赶折扣 {{ v.Development.Discount }}% · 补助 {{ me.Aid }}
             </p>
             <p v-if="me.PendingRefund">待退 {{ me.PendingRefund }} 金属，有空位后自动入库。</p>
             <button class="row" @click="show('defense')">

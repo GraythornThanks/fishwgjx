@@ -411,21 +411,12 @@ func (p *Player) power() int {
 	return n
 }
 func (w *World) median() int {
-	a := []int{}
+	var a [4]int
 	for i := range w.Players {
-		a = append(a, w.Players[i].power())
+		a[i] = w.Players[i].power()
 	}
-	sort.Ints(a)
+	sort.Ints(a[:])
 	return (a[1] + a[2]) / 2
-}
-func (w *World) gap(p *Player) int {
-	d := max(6*(w.Level-2), w.median()) - p.power()
-	for i := 0; i < 2; i++ {
-		if p.Jobs[i] != nil {
-			d--
-		}
-	}
-	return max(0, d)
 }
 func (w *World) lands(p *Player) int {
 	n := p.count("outpost")

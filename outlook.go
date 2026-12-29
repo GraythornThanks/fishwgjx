@@ -8,6 +8,7 @@ import (
 // Projections use the same economic clock as a stopped host. Military actions,
 // new orders and other players' private plans are outside this scenario.
 type Projection struct {
+	Gap, HQ                                              int
 	Level, Power, Metal, Rate, Mined, Refunded, Overflow int
 	AidUsed, Honor, Refits, PendingRefund, Repaired      int
 	Completed, Spent                                     [3]int
@@ -15,8 +16,8 @@ type Projection struct {
 }
 
 type EconomyPath struct {
-	Day, ThreeDays Projection
-	Balances       [73]int // stock now and at each subsequent world hour
+	Day, ThreeDays, SevenDays Projection
+	Balances                  [169]int // stock now and at each subsequent world hour
 }
 
 type Outlook struct {
@@ -75,7 +76,7 @@ func (w *World) economySnapshot(id int) *World {
 
 func (w *World) projection(p *Player) Projection {
 	d := p.Totals
-	return Projection{Level: w.Level, Power: p.power(), Metal: p.Metal, Rate: w.rate(p),
+	return Projection{Gap: w.gap(p), HQ: p.Lv[0], Level: w.Level, Power: p.power(), Metal: p.Metal, Rate: w.rate(p),
 		Mined: d.Mined, Refunded: d.Refunded, Overflow: d.Overflow, AidUsed: d.AidUsed, Honor: d.Honor,
 		Refits: d.Refits, PendingRefund: p.PendingRefund, Repaired: d.Repaired,
 		Completed: d.Completed, Spent: d.Spent, Blocker: w.blocker(p)}
@@ -87,11 +88,14 @@ func simulateEconomy(sim *World, id int) (path EconomyPath) {
 	for i := 1; i < len(path.Balances); i++ {
 		sim.advance(sim.LastMS+Hour*1000, 1, false)
 		path.Balances[i] = p.Metal
-		if i == 24 {
+		switch i {
+		case 24:
 			path.Day = sim.projection(p)
+		case 72:
+			path.ThreeDays = sim.projection(p)
 		}
 	}
-	path.ThreeDays = sim.projection(p)
+	path.SevenDays = sim.projection(p)
 	return
 }
 

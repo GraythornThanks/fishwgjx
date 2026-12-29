@@ -86,7 +86,11 @@ const rest = computed(() => duration((86400 - (props.v.Time % 86400)) / props.v.
       </div>
     </div>
     <button class="row" @click="emit('page', 'outlook')">
-      <Icon name="metal" :size="24" />托管试算 <em>24 / 72 小时 ›</em>
+      <Icon name="metal" :size="24" />托管试算 <em>最长 7 世界日 ›</em>
+    </button>
+    <button class="row" @click="emit('page', 'progress')">
+      <Icon name="sun" :size="24" />世界进度
+      <em>{{ v.Gap ? '还差 ' + v.Gap + ' 点' : 'Lv.' + v.Level }} ›</em>
     </button>
     <div class="links">
       <button @click="emit('page', 'auto')">托管设置</button>

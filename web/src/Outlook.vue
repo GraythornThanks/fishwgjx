@@ -5,6 +5,8 @@ import { usePreview } from './preview'
 type Projection = {
   Level: number
   Power: number
+  HQ: number
+  Gap: number
   Metal: number
   Rate: number
   Mined: number
@@ -22,6 +24,7 @@ type Projection = {
 interface Path {
   Day: Projection
   ThreeDays: Projection
+  SevenDays: Projection
   Balances: number[]
 }
 interface Prediction {
@@ -62,7 +65,7 @@ const context = computed(() => {
   ])
 })
 const { result, failed, refresh } = usePreview<Prediction>(request, context, 'outlook')
-const key = computed(() => (hours.value === 24 ? 'Day' : 'ThreeDays'))
+const key = computed(() => (hours.value === 24 ? 'Day' : hours.value === 72 ? 'ThreeDays' : 'SevenDays'))
 const trial = computed(() => result.value?.Result[key.value])
 const base = computed(() => result.value?.Current?.[key.value])
 const differences = computed(() => {
@@ -103,13 +106,13 @@ const block = computed(() => {
   <section class="outlook">
     <div class="segments">
       <button
-        v-for="h in [24, 72]"
+        v-for="h in [24, 72, 168]"
         :key="h"
         :class="{ on: hours === h }"
         :aria-pressed="hours === h"
         @click="hours = h"
       >
-        {{ h }} 世界小时
+        {{ h === 168 ? '7 世界日' : h + ' 世界小时' }}
       </button>
     </div>
     <div v-if="failed" class="box">本次试算失败，计划未改动。<button @click="refresh">重试试算</button></div>
@@ -178,7 +181,11 @@ const block = computed(() => {
       </div>
       <div class="details">
         <div>采矿入库 {{ trial.Mined }} · 期末产量 {{ trial.Rate }} / 时</div>
-        <div>世界 Lv.{{ trial.Level }} · 发展 {{ trial.Power }} · 新增荣誉 {{ trial.Honor }}</div>
+        <div>世界 Lv.{{ trial.Level }} · 指挥中心 Lv.{{ trial.HQ }} · 荣誉 +{{ trial.Honor }}</div>
+        <div>
+          发展 {{ v.Peers[v.Me.ID].Power }} → {{ trial.Power }} ·
+          <em>{{ trial.Gap ? '距目标还差 ' + trial.Gap + ' 点' : '达到追赶目标' }}</em>
+        </div>
         <div v-if="trial.Refunded || trial.PendingRefund">
           退款入库 {{ trial.Refunded }} · 待退 {{ trial.PendingRefund }}
         </div>
@@ -202,6 +209,15 @@ const block = computed(() => {
 <style scoped>
 .outlook {
   font-variant-numeric: tabular-nums;
+}
+.segments button {
+  padding: 0 2px;
+  font-size: 13px;
+}
+@media (max-width: 312px) {
+  .segments button {
+    font-size: 12px;
+  }
 }
 .stock,
 .source,

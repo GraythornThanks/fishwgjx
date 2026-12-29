@@ -20,6 +20,13 @@ func TestBrowserFixture(t *testing.T) {
 		w.Keys[id] = randomCode(5)
 	}
 	switch os.Getenv("WGJX_FIXTURE_KIND") {
+	case "progress", "final-tier":
+		w.Players[3].Auto = [3]bool{}
+		if os.Getenv("WGJX_FIXTURE_KIND") == "progress" {
+			step(w, 10*Day+Hour/2, true)
+		} else {
+			step(w, 43*Day, true)
+		}
 	case "special":
 		run(t, w, &w.Players[0], Action{Kind: "special", Index: 0})
 		step(w, Day-480, true)
